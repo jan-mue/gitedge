@@ -172,8 +172,6 @@ ignore_names = [
     "metadata",
     "model_config",
     # Group: Restate/PydanticAI hook interface, consumed by the SDK
-    "request_context",
-    "turnstile",
     # Group: dependency providers consumed by test fixtures
     "get_workspace_session_deps",
     # Group: Agent Trace and workspace serialized fields

@@ -6,7 +6,6 @@ from pydantic_ai import Agent, AgentRunResult
 
 from app.agents.dependencies import AgentDeps
 from app.agents.providers import resolve_model
-from app.agents.restate import RestateToolOrdering
 from app.agents.runner import run_agent
 
 if TYPE_CHECKING:
@@ -24,7 +23,6 @@ def create_chat_agent(model: str | Model, instructions: str = "") -> Agent[Agent
     return Agent(
         resolve_model(model) if isinstance(model, str) else model,
         deps_type=AgentDeps,
-        capabilities=[RestateToolOrdering()],
         instructions=instructions or DEFAULT_INSTRUCTIONS,
     )
 
