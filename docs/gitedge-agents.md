@@ -3,12 +3,14 @@
 Agents execute in the Python backend, with Restate journaling model and tool
 calls. Only tool commands execute in sandboxes. `/api/v1/agents` requires the
 existing Bearer authentication and checks ownership and repository access.
-Conversations are serialized by a Restate virtual object keyed by session ID.
-Model/tool execution runs in a private `GitEdgeAgentTurns` service. Its completed
-message result is a durable child-call result, so parent replay never restarts
-the agent against a VM that later cleanup has deleted. Conversation data is
-saved before stopping compute; failure status/events are saved before best-effort
-cleanup.
+Each submission starts one `GitEdgeAgentRuns` service invocation. The run loads
+its authorized session and conversation, prepares compute, executes the agent,
+persists the conversation, and records the terminal state. Restate is responsible
+for durable execution of that run only; conversation records and immutable
+message entries live in PostgreSQL behind a `ConversationStore` implementation.
+Postgres revisions reject concurrent saves instead of serializing all runs
+through a Restate virtual object. Conversation data is saved before stopping
+compute; failure status/events are saved before best-effort cleanup.
 
 ## Configuration
 
@@ -114,9 +116,10 @@ Git bundles, without forge access tokens. Each repository is checked out below
 
 A coding session requires a successful setup snapshot and forks that image.
 Each turn resumes its session image, runs the backend harness, captures file and
-line attribution, snapshots the machine, stops compute, and saves conversation
-messages. Messages are stored individually; Agent Trace headers and ranges have
-separate relational tables.
+line attribution, snapshots the machine, stops compute, and saves the
+PydanticAI conversation. Conversation heads and immutable message entries use
+separate relational tables guarded by optimistic revisions; Agent Trace headers
+and ranges have their own tables.
 
 Vercel uses native filesystem snapshots and `SnapshotSource` to create new
 sandboxes from them. Snapshot capture stops the Vercel session. Snapshots expire

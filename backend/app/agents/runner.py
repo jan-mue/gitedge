@@ -9,7 +9,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from ag_ui.core import BaseEvent, CustomEvent, MessagesSnapshotEvent, UserMessage
 from pydantic import TypeAdapter
-from pydantic_ai import Agent, AgentRunResultEvent, RunContext
+from pydantic_ai import Agent, AgentRunResult, AgentRunResultEvent, RunContext
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import StreamedResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
@@ -25,7 +25,8 @@ from app.config import settings
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, AsyncIterator
 
-    from pydantic_ai.messages import CapabilityEvent, ModelMessage
+    from pydantic_ai.conversation import Conversation
+    from pydantic_ai.messages import CapabilityEvent
     from pydantic_ai.workspaces import WorkspaceBackend
 
 
@@ -67,9 +68,9 @@ async def run_agent[AgentDepsT: AgentDeps](
     run_id: str,
     session_id: str,
     prompt: str,
-    history: list[ModelMessage] | None = None,
+    conversation: Conversation | None = None,
     finish_stream: bool = True,
-) -> list[ModelMessage]:
+) -> AgentRunResult:
     """Journal model/tool results, persist tokens before delivery, and recover interrupted streams.
 
     A callback is skipped when Restate replays a completed model step. If a model
@@ -78,6 +79,7 @@ async def run_agent[AgentDepsT: AgentDeps](
     Sandbox-free agents can omit the workspace; setup/coding wrappers require it.
     """
     streams = deps.streams
+    base_history = conversation.messages if conversation is not None else []
 
     async def publish(identity: str, event: BaseEvent) -> None:
         await streams.append(run_id, identity, event.model_dump_json(by_alias=True, exclude_none=True))
@@ -104,7 +106,7 @@ async def run_agent[AgentDepsT: AgentDeps](
         nonlocal transformer
         if record.get("reset"):
             transformer = transformer_for(record["id"])
-            messages = AGUIAdapter.dump_messages(history or [])
+            messages = AGUIAdapter.dump_messages(base_history)
             messages.append(UserMessage(id=str(uuid5(NAMESPACE_URL, f"{run_id}:user")), content=prompt))
             await publish(record["id"], MessagesSnapshotEvent(messages=messages))
             return
@@ -155,7 +157,7 @@ async def run_agent[AgentDepsT: AgentDeps](
             durable.run,
             prompt,
             run_id=run_id,
-            message_history=history,
+            conversation=conversation,
             usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
             # Redis already journals/deduplicates events; the SDK's auto-wrap callback
             # returns an unawaited coroutine in restate-sdk 1.5.2.
@@ -173,4 +175,4 @@ async def run_agent[AgentDepsT: AgentDeps](
         if finish_stream or event.type != "RUN_FINISHED":
             await publish(f"result:{index}", event)
             index += 1
-    return result.all_messages()
+    return result

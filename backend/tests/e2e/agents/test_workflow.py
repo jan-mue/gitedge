@@ -37,7 +37,7 @@ def failure_details(run: RunPublic) -> str:
         return f"status={run.status}, error={run.error}, invocation={run.invocation_id}; Restate CLI unavailable"
     env = {**os.environ, "RESTATE_AUTH_TOKEN": ""}
     children = subprocess.run(
-        [cli, "invocations", "list", "--service", "GitEdgeAgentTurns", "--all", "--json"],
+        [cli, "invocations", "list", "--service", "GitEdgeAgentRuns", "--all", "--json"],
         env=env,
         capture_output=True,
         text=True,

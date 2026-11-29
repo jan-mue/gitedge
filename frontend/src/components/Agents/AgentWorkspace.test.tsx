@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest"
 import type { CredentialPublic } from "@/client"
 import {
   handleAgentsCredentials,
+  handleAgentsDeleteSession,
   handleAgentsEnvironments,
   handleAgentsModels,
   handleAgentsProviders,
@@ -11,10 +12,11 @@ import {
   handleAgentsSessions,
 } from "@/client/msw.gen"
 import { server } from "@/test/server"
-import { render, screen, waitFor } from "@/test/test-utils"
+import { render, screen, waitFor, within } from "@/test/test-utils"
 import { AgentWorkspace } from "./AgentWorkspace"
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useSearch: () => ({}) }))
+const routerSearch = vi.hoisted(() => ({ session: undefined as string | undefined }))
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useSearch: () => routerSearch }))
 
 const models = [
   "ollama:local",
@@ -98,5 +100,44 @@ describe("OpenCode workspace model discovery", () => {
     expect(screen.queryByText("unit-test-key")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Remove Free OpenCode" }))
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Free OpenCode" })).not.toBeInTheDocument())
+  })
+
+  test("deletes a conversation after confirmation", async () => {
+    const sessionId = "11111111-1111-4111-8111-111111111111"
+    routerSearch.session = sessionId
+    const deleted: string[] = []
+    server.use(
+      handleAgentsEnvironments({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsSessions(() =>
+        HttpResponse.json(
+          deleted.length
+            ? []
+            : [
+                {
+                  id: sessionId,
+                  environment_id: "22222222-2222-4222-8222-222222222222",
+                  title: "Old conversation",
+                  kind: "coding",
+                  pinned: false,
+                  archived: false,
+                  active_run: null,
+                },
+              ],
+        ),
+      ),
+      handleAgentsDeleteSession(({ params }) => {
+        deleted.push(params.session_id)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { user } = render(<AgentWorkspace />)
+    await user.click(await screen.findByRole("button", { name: "Old conversation" }))
+    await user.click(screen.getByRole("button", { name: "Delete chat" }))
+    const dialog = await screen.findByRole("dialog", { name: "Delete chat?" })
+    await user.click(within(dialog).getByRole("button", { name: "Delete chat" }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Old conversation" })).not.toBeInTheDocument())
+    expect(deleted).toEqual([sessionId])
+    routerSearch.session = undefined
   })
 })

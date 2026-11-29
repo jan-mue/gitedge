@@ -61,16 +61,23 @@ class AgentRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class AgentMessage(Base):
-    """Individual model messages, preserving typed PydanticAI parts for continuation."""
+class AgentConversation(Base):
+    """Revision-checked conversation head persisted independently of a single run."""
 
-    __tablename__ = "agent_message"
-    __table_args__ = (UniqueConstraint("run_id", "position"),)
-    run_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("agent_run.id", ondelete="CASCADE"), index=True)
-    position: Mapped[int] = mapped_column(Integer)
-    role: Mapped[str] = mapped_column(String(20))
-    parts: Mapped[list[dict]] = mapped_column(JSON)
-    message_metadata: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    __tablename__ = "agent_conversation"
+    head_id: Mapped[uuid.UUID | None] = mapped_column(UUID, index=True)
+    revision: Mapped[str] = mapped_column(String(100))
+    scope: Mapped[str | None] = mapped_column(String(250), index=True)
+    record: Mapped[dict] = mapped_column(JSON)
+
+
+class AgentConversationEntry(Base):
+    """One immutable PydanticAI message, linked to the entry before it."""
+
+    __tablename__ = "agent_conversation_entry"
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID, index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="message")
+    message: Mapped[dict] = mapped_column(JSON)
 
 
 class AgentTrace(Base):

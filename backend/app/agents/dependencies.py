@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Annotated
 
 from fastapi import BackgroundTasks
 from pydantic_ai.capabilities import AbstractCapability
-from pydantic_ai.models import Model
 from pydantic_ai_harness.docker_sandbox import DockerSandbox
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -27,8 +26,10 @@ from vercel.sandbox import SandboxClient
 
 from app.agents.providers import account_model
 from app.clients.activity import ActivityStore, SQLActivityStore
+from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agent_credentials import AgentCredentialStore
 from app.clients.agent_repositories import AgentRepositoryClient
-from app.clients.agent_streams import AgentStreamStore
+from app.clients.agent_streams import AgentEventStore, AgentStreamStore
 from app.clients.agents import AgentStore
 from app.clients.authorization import AuthorizationStore, SQLAuthorizationStore
 from app.clients.blob_storage import BlobStorageClient, S3Client, VercelBlobClient
@@ -67,7 +68,7 @@ from app.services.repositories import RepositoryService
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from app.clients.agent_streams import AgentEventStore
+    from pydantic_ai.models import Model
 
 
 def inject[**P, R](function: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
@@ -149,6 +150,22 @@ def get_agent_store(session: SessionDep) -> AgentStore:
 
 
 AgentStoreDep = Annotated[AgentStore, Depends(get_agent_store)]
+
+
+def get_agent_conversations(session: SessionDep) -> PostgresConversationStore:
+    """Build the conversation store on the invocation-scoped database session."""
+    return PostgresConversationStore(session)
+
+
+AgentConversationsDep = Annotated[PostgresConversationStore, Depends(get_agent_conversations)]
+
+
+def get_agent_credentials(session: SessionDep) -> AgentCredentialStore:
+    """Share the invocation database session with provider credential access."""
+    return AgentCredentialStore(session)
+
+
+AgentCredentialsDep = Annotated[AgentCredentialStore, Depends(get_agent_credentials)]
 UserStoreDep = Annotated[UserStore, Depends(SQLUserStore, db=Depends(get_session))]
 RepositoryStoreDep = Annotated[RepositoryStore, Depends(SQLRepositoryStore, db=Depends(get_session))]
 OrganizationStoreDep = Annotated[OrganizationStore, Depends(SQLOrganizationStore, db=Depends(get_session))]
@@ -444,30 +461,55 @@ SetupDepsDep = Annotated[SetupAgentDeps, Depends(get_setup_deps)]
 
 
 @dataclass(kw_only=True)
-class AgentSessionDeps:
-    """Stores and compute resources for one authorized conversation invocation."""
+class AgentRunResources:
+    """Database authorization and conversation resources for one durable run."""
 
     store: AgentStore
+    conversations: PostgresConversationStore
     users: UserStore
     repositories: RepositoryStore
     authorization: AuthorizationService
-    agent: SetupAgentDeps
+    credentials: AgentCredentialStore
+    streams: AgentEventStore
 
 
-def get_session_deps(
+def get_run_resources(
     store: AgentStoreDep,
+    conversations: AgentConversationsDep,
     users: UserStoreDep,
     repositories: RepositoryStoreDep,
     authorization: AuthorizationDep,
-    agent: SetupDepsDep,
-) -> AgentSessionDeps:
-    """Cache common stores and resources once within this invocation's dependency chain."""
-    return AgentSessionDeps(
-        store=store, users=users, repositories=repositories, authorization=authorization, agent=agent
+    credentials: AgentCredentialsDep,
+    streams: StreamsDep,
+) -> AgentRunResources:
+    """Cache stores once within this run's dependency chain."""
+    return AgentRunResources(
+        store=store,
+        conversations=conversations,
+        users=users,
+        repositories=repositories,
+        authorization=authorization,
+        credentials=credentials,
+        streams=streams,
     )
 
 
-AgentSessionDepsDep = Annotated[AgentSessionDeps, Depends(get_session_deps)]
+AgentRunResourcesDep = Annotated[AgentRunResources, Depends(get_run_resources)]
+
+
+@dataclass(kw_only=True)
+class WorkspaceSessionDeps:
+    """Stored session metadata plus sandbox resources for verification tooling."""
+
+    store: AgentStore
+    agent: SetupAgentDeps
+
+
+def get_workspace_session_deps(store: AgentStoreDep, agent: SetupDepsDep) -> WorkspaceSessionDeps:
+    """Recreate the resources needed to inspect a saved workspace image."""
+    return WorkspaceSessionDeps(store=store, agent=agent)
+
+
 TurnRequestDep = Annotated[AgentTurnRequest, CallArgument("request")]
 
 
@@ -501,14 +543,11 @@ async def get_run_deps(request: TurnRequestDep) -> AsyncGenerator[SetupAgentDeps
         yield factory(**arguments)
 
 
-RunDepsDep = Annotated[SetupAgentDeps | CodingAgentDeps, Depends(get_run_deps)]
-
-
 @asynccontextmanager
-async def get_account_model(request: TurnRequestDep, factory: SessionFactoryDep) -> AsyncGenerator[Model]:
+async def get_account_model(request: TurnRequestDep, credentials: AgentCredentialStore) -> AsyncGenerator[Model]:
     """Resolve account credentials from the trusted turn input outside the durable journal."""
-    async with account_model(request.model, request.user_id, factory, session_id=request.session_id) as model, model:
+    async with (
+        account_model(request.model, request.user_id, credentials, session_id=request.session_id) as model,
+        model,
+    ):
         yield model
-
-
-AccountModelDep = Annotated[Model, Depends(get_account_model)]

@@ -35,7 +35,7 @@ async def test_interrupted_model_replaces_partial_tokens(
                     session_id="retry-session",
                     prompt=prompt,
                 )
-                return str(len(messages))
+                return str(len(messages.all_messages()))
 
         async with restate.create_test_harness(
             restate.app([service], protocol="request_response"), restate_image=RESTATE_IMAGE, always_replay=True

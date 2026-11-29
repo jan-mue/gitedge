@@ -1,4 +1,4 @@
-"""SQL stores for agent workspace metadata and conversation history."""
+"""SQL stores for agent workspace metadata, runs, and trace attribution."""
 
 import uuid
 from datetime import UTC, datetime
@@ -14,7 +14,6 @@ from app.config import settings
 from app.entities.agents import (
     AgentEnvironment,
     AgentEnvironmentRepository,
-    AgentMessage,
     AgentRun,
     AgentSession,
     AgentTrace,
@@ -130,20 +129,8 @@ class AgentStore(SQLStore[AgentSession]):
         run.status = "running"
         await self.save_run(run)
 
-    async def history(self, session_id: uuid.UUID) -> list[dict]:
-        """Read individual messages in turn order for model continuation."""
-        messages = await self.db.scalars(
-            select(AgentMessage)
-            .join(AgentRun, AgentRun.id == AgentMessage.run_id)
-            .where(AgentRun.session_id == session_id)
-            .order_by(AgentRun.created_at, AgentMessage.position)
-        )
-        return [{**message.message_metadata, "kind": message.role, "parts": message.parts} for message in messages]
-
-    async def finish(
-        self, run: AgentRun, session: AgentSession, snapshot: str, messages: list[dict], traces: list[RepositoryTrace]
-    ) -> None:
-        """Commit conversation, latest image, and successful terminal state together."""
+    async def finish(self, run: AgentRun, session: AgentSession, snapshot: str, traces: list[RepositoryTrace]) -> None:
+        """Commit the latest image and successful terminal state together."""
         persisted = await self.db.scalar(select(AgentRun.status).where(AgentRun.id == run.id))
         if persisted == "completed":
             return
@@ -170,18 +157,6 @@ class AgentStore(SQLStore[AgentSession]):
                     for file in item["files"]
                 ]
             )
-        self.db.add_all(
-            [
-                AgentMessage(
-                    run_id=run.id,
-                    position=index,
-                    role=message["kind"],
-                    parts=message["parts"],
-                    message_metadata={key: value for key, value in message.items() if key not in {"kind", "parts"}},
-                )
-                for index, message in enumerate(messages)
-            ]
-        )
         if session.kind == "setup":
             environment = await self.environment(session.environment_id)
             if environment is not None:

@@ -17,10 +17,12 @@ import {
   Settings,
   SquarePen,
   SquareTerminal,
+  Trash2,
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import {
   agentsCreateSessionMutation,
+  agentsDeleteSessionMutation,
   agentsEnvironmentsOptions,
   agentsModelsOptions,
   agentsSessionsOptions,
@@ -32,6 +34,8 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogTitle,
   Input,
   Popover,
@@ -375,9 +379,10 @@ export const AgentWorkspace = () => {
   const [environmentDialog, setEnvironmentDialog] = useState(false)
   const [editing, setEditing] = useState<EnvironmentPublic>()
   const [credentials, setCredentials] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [mobile, setMobile] = useState(false)
   const envs = useQuery(agentsEnvironmentsOptions())
-  const sessions = useQuery({ ...agentsSessionsOptions(), refetchInterval: 5000 })
+  const sessions = useQuery(agentsSessionsOptions())
   const models = useQuery(agentsModelsOptions())
   const selected = sessions.data?.find((chat) => chat.id === search.session)
   const environment = envs.data?.find((env) => env.id === (selected?.environment_id || environmentId))
@@ -401,6 +406,17 @@ export const AgentWorkspace = () => {
   const patch = useMutation({
     ...agentsUpdateSessionMutation(),
     onSuccess: () => query.invalidateQueries({ queryKey: agentsSessionsQueryKey() }),
+  })
+  const remove = useMutation({
+    ...agentsDeleteSessionMutation(),
+    onSuccess: async (_, variables) => {
+      query.setQueryData<SessionPublic[]>(agentsSessionsQueryKey(), (old) =>
+        old?.filter((chat) => chat.id !== variables.path.session_id),
+      )
+      setDeleteOpen(false)
+      if (search.session === variables.path.session_id) select()
+      await query.invalidateQueries({ queryKey: agentsSessionsQueryKey() })
+    },
   })
   const createSession = useMutation({ ...agentsCreateSessionMutation() })
   const submit = useMutation({ ...agentsSubmitMutation() })
@@ -483,6 +499,15 @@ export const AgentWorkspace = () => {
               >
                 <Archive className="size-4" />
               </Button>
+              <Button
+                variant="agentTopbar"
+                size="icon-sm"
+                aria-label="Delete chat"
+                disabled={!!selected.active_run}
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
               <Popover>
                 <PopoverTrigger appearance="agentDetails" aria-label="Show details">
                   <PanelRight className="size-4" />
@@ -501,7 +526,7 @@ export const AgentWorkspace = () => {
             </>
           )}
         </div>
-        <WorkspaceError error={envs.error ?? sessions.error ?? patch.error ?? setup.error} />
+        <WorkspaceError error={envs.error ?? sessions.error ?? patch.error ?? remove.error ?? setup.error} />
         {selected ? (
           <AgentConversation
             key={selected.id}
@@ -533,6 +558,27 @@ export const AgentWorkspace = () => {
         }}
       />
       <CredentialDialog open={credentials} onOpenChange={setCredentials} />
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent appearance="compact">
+          <DialogTitle>Delete chat?</DialogTitle>
+          <DialogDescription>
+            This permanently deletes “{selected?.title}” and its conversation history.
+          </DialogDescription>
+          <DialogFooter>
+            <Button variant="outline" size="compact" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="compact"
+              loading={remove.isPending}
+              onClick={() => selected && remove.mutate({ path: { session_id: selected.id } })}
+            >
+              Delete chat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={mobile} onOpenChange={setMobile}>
         <DialogContent appearance="compact">
           <DialogTitle>Chats</DialogTitle>

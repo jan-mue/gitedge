@@ -1,6 +1,7 @@
 import inspect
 import json
 import uuid
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
@@ -8,17 +9,17 @@ import restate
 from anyio import Path as AsyncPath
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic_ai.conversation import Conversation, ConversationTypeAdapter
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.workspaces import WorkspaceBackend, WorkspaceError, WorkspaceRef
 from pydantic_ai_harness.docker_sandbox import DockerSandbox, DockerSandboxBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 from vercel.sandbox import Sandbox, SandboxClient
 
-from app.agents.dependencies import AgentForgeScope, AgentSessionDeps, CodingAgentDeps, SetupAgentDeps
+from app.agents.dependencies import AgentRunResources, SetupAgentDeps
 from app.agents.main import (
-    agent_sessions,
+    agent_runs,
     run,
-    run_agent_turn,
     snapshot_workspace,
     stop_workspace,
     workspace_backend,
@@ -32,19 +33,17 @@ from app.entities.agents import AgentRun, AgentSession
 from app.sandboxes.vercel import VercelSandboxBackend
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
     from pathlib import Path
 
     from pytest_mock import MockerFixture
-
-    from app.schemas.agent_turns import AgentTurnRequest
 
 
 @pytest.mark.parametrize("cleanup_failure", ["snapshot", "stop"])
 async def test_permanent_error_records_terminal_status_despite_failed_cleanup(
     mocker: MockerFixture, cleanup_failure: str
 ) -> None:
-    session = AgentSession(id=uuid.uuid4(), user_id=uuid.uuid4(), environment_id=uuid.uuid4(), kind="coding")
+    session = AgentSession(id=uuid.uuid4(), user_id=uuid.uuid4(), environment_id=uuid.uuid4(), kind="setup")
     turn = AgentRun(id=uuid.uuid4(), session_id=session.id, model="local:model", status="pending")
     db = mocker.create_autospec(AsyncSession, instance=True)
     store = AgentStore(db)
@@ -55,7 +54,7 @@ async def test_permanent_error_records_terminal_status_despite_failed_cleanup(
     mocker.patch("app.agents.main.workspace_backend", return_value=machine)
     mocker.patch("app.agents.main.capture_worktrees", return_value=[])
     mocker.patch("app.agents.main.configure_git")
-    mocker.patch("app.agents.main.run_coding_agent", side_effect=WorkspaceError("private damaged-output details"))
+    mocker.patch("app.agents.main.run_setup_agent", side_effect=WorkspaceError("private damaged-output details"))
     snapshot = mocker.patch("app.agents.main.snapshot_workspace", return_value="checkpoint")
     stop = mocker.patch("app.agents.main.stop_workspace")
     if cleanup_failure == "snapshot":
@@ -65,11 +64,13 @@ async def test_permanent_error_records_terminal_status_despite_failed_cleanup(
     streams = mocker.create_autospec(AgentStreamStore, instance=True)
     streams.cancelled.return_value = False
     deps = SetupAgentDeps(streams=streams, blobs=mocker.Mock(), sandbox=mocker.Mock())
-    ctx = mocker.create_autospec(restate.ObjectContext, instance=True)
-    ctx.key.return_value = str(session.id)
+    conversations = mocker.Mock()
+    conversations.load = mocker.AsyncMock(return_value=None)
+    ctx = mocker.create_autospec(restate.Context, instance=True)
+    conversation = Conversation(conversation_id=str(session.id))
 
     async def execute(name: str, action: Callable[[], Awaitable[object]], _options: restate.RunOptions) -> object:
-        if name == "load authorized turn":
+        if name == "load authorized run":
             return {
                 "status": "pending",
                 "prompt": "work",
@@ -80,28 +81,31 @@ async def test_permanent_error_records_terminal_status_despite_failed_cleanup(
                 "snapshot": None,
                 "setup": False,
                 "instructions": "",
-                "history": [],
+                "conversation": ConversationTypeAdapter.dump_json(conversation).decode(),
                 "repositories": [],
             }
         return await action()
 
     ctx.run_typed.side_effect = execute
 
-    async def invoke(_handler: object, *, arg: AgentTurnRequest) -> object:
-        coding = CodingAgentDeps(
-            streams=deps.streams,
-            blobs=deps.blobs,
-            sandbox=mocker.Mock(),
-            forge=mocker.Mock(),
-            forge_scope=AgentForgeScope(
-                user_id=arg.user_id, session_id=uuid.UUID(arg.session_id), repository_ids=tuple(arg.repository_ids)
-            ),
-        )
-        return await run_agent_turn(ctx, arg, deps=coding, model=TestModel())
+    @asynccontextmanager
+    async def run_deps(_request: object) -> AsyncGenerator[object]:
+        yield deps
 
-    ctx.service_call.side_effect = invoke
-    resources = AgentSessionDeps(
-        store=store, users=mocker.Mock(), repositories=mocker.Mock(), authorization=mocker.Mock(), agent=deps
+    @asynccontextmanager
+    async def account_model(_request: object, _factory: object) -> AsyncGenerator[object]:
+        yield TestModel()
+
+    mocker.patch("app.agents.main.get_run_deps", run_deps)
+    mocker.patch("app.agents.main.get_account_model", account_model)
+    resources = AgentRunResources(
+        store=store,
+        conversations=conversations,
+        users=mocker.Mock(),
+        repositories=mocker.Mock(),
+        authorization=mocker.Mock(),
+        credentials=mocker.Mock(),
+        streams=streams,
     )
     assert await run(ctx, str(turn.id), resources=resources) == str(turn.id)
     assert turn.status == "failed"
@@ -195,7 +199,6 @@ async def test_docker_snapshot_reuses_the_running_container(mocker: MockerFixtur
         AgentStore.start,
         AgentStore.finish,
         AgentStore.fail,
-        run_agent_turn,
     ],
 )
 def test_restate_callback_annotations_resolve_at_runtime(callback: Callable[..., Awaitable[object]]) -> None:
@@ -226,7 +229,7 @@ async def test_vercel_uses_native_snapshots(mocker: MockerFixture) -> None:
 
 def test_discovery_advertises_bounded_invocation_retries() -> None:
     app = FastAPI()
-    app.mount("/restate", restate.app(services=[agent_sessions], protocol="request_response"))
+    app.mount("/restate", restate.app(services=[agent_runs], protocol="request_response"))
     with TestClient(app) as client:
         response = client.get(
             "/restate/discover", headers={"Accept": "application/vnd.restate.endpointmanifest.v4+json"}

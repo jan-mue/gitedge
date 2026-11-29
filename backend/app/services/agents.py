@@ -13,6 +13,9 @@ from app.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.schemas.agents import CredentialPublic, EnvironmentPublic, SessionPublic
 
 if TYPE_CHECKING:
+    from pydantic_ai.conversation_store import ConversationStore
+    from pydantic_ai.messages import ModelMessage
+
     from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agent_repositories import AgentRepositoryClient
     from app.clients.agents import AgentStore
@@ -39,6 +42,7 @@ class AgentService:
         store: AgentStore,
         repositories: RepositoryStore,
         authorization: AuthorizationService,
+        conversations: ConversationStore,
         invocations: AgentInvocationClient | None = None,
     ) -> None:
         """Inject storage and the existing repository permission engine."""
@@ -48,6 +52,7 @@ class AgentService:
         self.store = store
         self.repositories = repositories
         self.authorization = authorization
+        self.conversations = conversations
 
     async def environment(self, environment_id: uuid.UUID, user: User) -> AgentEnvironment:
         """Hide another user's environment and recheck all repository permissions."""
@@ -134,7 +139,7 @@ class AgentService:
             raise ConflictError("Request ID already used for a different turn")
         if turn.invocation_id:
             return turn
-        turn.invocation_id = await self.invocations.submit(session.id, turn.id)
+        turn.invocation_id = await self.invocations.submit(turn.id)
         await self.store.save_run(turn)
         return turn
 
@@ -180,6 +185,20 @@ class AgentService:
             raise NotFoundError("Run not found")
         await self.session(turn.session_id, user)
         return turn
+
+    async def messages(self, session_id: uuid.UUID, user: User) -> list[ModelMessage]:
+        """Read the authorized conversation's persisted PydanticAI messages."""
+        session = await self.session(session_id, user)
+        conversation = await self.conversations.load(str(session.id), scope=str(user.id))
+        return conversation.messages if conversation is not None else []
+
+    async def delete_session(self, session_id: uuid.UUID, user: User) -> None:
+        """Delete an idle owned conversation and its persisted messages."""
+        session = await self.session(session_id, user)
+        if await self.store.active_run(session.id):
+            raise ConflictError("Wait for the active run before deleting this chat")
+        await self.conversations.delete(str(session.id), scope=str(user.id))
+        await self.store.delete(session)
 
     async def provider_connections(self, user: User) -> list[CredentialPublic]:
         """List metadata only; encrypted keys have no read endpoint."""

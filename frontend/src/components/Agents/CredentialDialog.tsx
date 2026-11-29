@@ -6,6 +6,7 @@ import { z } from "zod"
 import {
   agentsCredentialsOptions,
   agentsCredentialsQueryKey,
+  agentsModelsQueryKey,
   agentsProvidersOptions,
   agentsRemoveCredentialsMutation,
   agentsSaveCredentialsMutation,
@@ -45,12 +46,19 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
     ...agentsSaveCredentialsMutation(),
     onSuccess: async () => {
       form.reset({ provider, label: "", secret: "" })
-      await query.invalidateQueries({ queryKey: agentsCredentialsQueryKey() })
+      await Promise.all([
+        query.invalidateQueries({ queryKey: agentsCredentialsQueryKey() }),
+        query.invalidateQueries({ queryKey: agentsModelsQueryKey() }),
+      ])
     },
   })
   const remove = useMutation({
     ...agentsRemoveCredentialsMutation(),
-    onSuccess: () => query.invalidateQueries({ queryKey: agentsCredentialsQueryKey() }),
+    onSuccess: () =>
+      Promise.all([
+        query.invalidateQueries({ queryKey: agentsCredentialsQueryKey() }),
+        query.invalidateQueries({ queryKey: agentsModelsQueryKey() }),
+      ]),
   })
   const close = (value: boolean) => {
     if (!value) form.reset()

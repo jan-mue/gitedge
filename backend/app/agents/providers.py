@@ -24,8 +24,6 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import AsyncGenerator
 
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
 
 def resolve_opencode_model(provider: str, name: str, api_key: str, *, session_id: str | None = None) -> Model:
     """Use the native OpenCode wire format with explicit backend credentials."""
@@ -74,43 +72,41 @@ def resolve_model(identifier: str, *, session_id: str | None = None) -> Model:
 async def account_model(
     identifier: str,
     user_id: uuid.UUID,
-    session_factory: async_sessionmaker[AsyncSession],
+    store: AgentCredentialStore,
     *,
     session_id: str | None = None,
 ) -> AsyncGenerator[Model]:
     """Resolve fresh credentials outside the execution journal and serialize OAuth rotation."""
     provider, _, name = identifier.partition(":")
-    async with session_factory() as db:
-        store = AgentCredentialStore(db)
-        connection = await store.connection(user_id, provider, lock=False)
-        if connection is None:
-            yield resolve_model(identifier, session_id=session_id)
-            return
-        if provider in OPENCODE_SERVICES:
-            model = resolve_opencode_model(provider, name, store.decrypt(connection), session_id=session_id)
-        elif provider == "openai-chatgpt":
-            model = OpenAIResponsesModel(
-                name, provider=OpenAIChatGPTProvider(credential_source=ChatGPTCredentialSource(store, connection))
-            )
-        elif provider == "anthropic":
-            model = AnthropicModel(name, provider=AnthropicProvider(api_key=store.decrypt(connection)))
-        elif provider == "ollama":
-            model = OllamaModel(
-                name,
-                provider=OllamaProvider(
-                    base_url=settings.AGENTS_OPENAI_ENDPOINTS.get(provider), api_key=store.decrypt(connection)
-                ),
-            )
-        else:
-            base_url = settings.AGENTS_OPENAI_ENDPOINTS.get(provider, "https://api.openai.com/v1")
-            transport = OpenAIProvider(base_url=base_url, api_key=store.decrypt(connection))
-            model = (
-                OpenAIResponsesModel(name, provider=transport)
-                if provider == "openai"
-                else OpenAIChatModel(name, provider=transport)
-            )
-        try:
-            yield model
-        finally:
-            # The row lock spans token refresh, including an interrupted run.
-            await db.commit()
+    connection = await store.connection(user_id, provider, lock=False)
+    if connection is None:
+        yield resolve_model(identifier, session_id=session_id)
+        return
+    if provider in OPENCODE_SERVICES:
+        model = resolve_opencode_model(provider, name, store.decrypt(connection), session_id=session_id)
+    elif provider == "openai-chatgpt":
+        model = OpenAIResponsesModel(
+            name, provider=OpenAIChatGPTProvider(credential_source=ChatGPTCredentialSource(store, connection))
+        )
+    elif provider == "anthropic":
+        model = AnthropicModel(name, provider=AnthropicProvider(api_key=store.decrypt(connection)))
+    elif provider == "ollama":
+        model = OllamaModel(
+            name,
+            provider=OllamaProvider(
+                base_url=settings.AGENTS_OPENAI_ENDPOINTS.get(provider), api_key=store.decrypt(connection)
+            ),
+        )
+    else:
+        base_url = settings.AGENTS_OPENAI_ENDPOINTS.get(provider, "https://api.openai.com/v1")
+        transport = OpenAIProvider(base_url=base_url, api_key=store.decrypt(connection))
+        model = (
+            OpenAIResponsesModel(name, provider=transport)
+            if provider == "openai"
+            else OpenAIChatModel(name, provider=transport)
+        )
+    try:
+        yield model
+    finally:
+        # The row lock spans token refresh, including an interrupted run.
+        await store.db.commit()

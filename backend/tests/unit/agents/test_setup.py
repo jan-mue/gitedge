@@ -19,7 +19,8 @@ async def test_setup_run_supplies_a_setup_typed_agent_and_explicit_workspace(
     client = mocker.create_autospec(SandboxClient, instance=True)
     deps = SetupAgentDeps(streams=mocker.Mock(), blobs=fake_stores.blob, sandbox=VercelSandbox(client=client))
     workspace = mocker.Mock()
-    runner = mocker.patch("app.agents.setup.run_agent", return_value=[])
+    result = mocker.Mock()
+    runner = mocker.patch("app.agents.setup.run_agent", return_value=result)
     assert (
         await run_setup_agent(
             deps,
@@ -29,7 +30,7 @@ async def test_setup_run_supplies_a_setup_typed_agent_and_explicit_workspace(
             prompt="Prepare the environment",
             model=TestModel(),
         )
-        == []
+        is result
     )
     assert runner.await_args is not None
     agent, supplied = runner.await_args.args

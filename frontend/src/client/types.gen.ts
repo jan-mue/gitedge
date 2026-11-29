@@ -8221,6 +8221,36 @@ export type agentsUpdateEnvironmentResponses = {
 
 export type agentsUpdateEnvironmentResponse = agentsUpdateEnvironmentResponses[keyof agentsUpdateEnvironmentResponses];
 
+export type agentsDeleteSessionData = {
+    body?: never;
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/sessions/{session_id}';
+};
+
+export type agentsDeleteSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDeleteSessionError = agentsDeleteSessionErrors[keyof agentsDeleteSessionErrors];
+
+export type agentsDeleteSessionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type agentsDeleteSessionResponse = agentsDeleteSessionResponses[keyof agentsDeleteSessionResponses];
+
 export type agentsUpdateSessionData = {
     body: SessionUpdate;
     path: {

@@ -54,7 +54,6 @@ const GlobalNav = () => {
   const { data: notifications } = useQuery({
     ...notificationsListNotificationsOptions({ query: { limit: 1 } }),
     enabled: !!user,
-    refetchInterval: 30_000,
   })
   const unread = notifications?.unread_count ?? 0
 

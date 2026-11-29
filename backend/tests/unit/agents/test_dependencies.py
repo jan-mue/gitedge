@@ -8,8 +8,6 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
-from pydantic_ai.models.test import TestModel
-from pydantic_ai.workspaces import WorkspaceRef
 from pydantic_ai_harness.docker_sandbox import DockerSandbox
 from uncalled_for import Depends, FailedDependency, resolved_dependencies, without_dependencies
 from vercel.sandbox import SandboxClient
@@ -19,13 +17,13 @@ from app.agents.dependencies import (
     AgentDepsDep,
     AgentForgeScope,
     CodingAgentDeps,
-    SetupAgentDeps,
     get_account_model,
     get_agent_deps,
+    get_forge_scope,
     get_sandbox,
     inject,
 )
-from app.agents.main import run, run_agent_turn
+from app.agents.main import run
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
 from app.schemas.agent_turns import AgentTurnRequest
@@ -110,31 +108,18 @@ def test_forge_composes_with_workspace_resources(mocker: MockerFixture, fake_sto
     assert isinstance(deps, AgentDeps)
 
 
-@pytest.mark.parametrize("handler", ["session", "turn"])
-async def test_dependency_failure_is_raised_for_restate_retry(handler: str, mocker: MockerFixture) -> None:
+async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixture) -> None:
     error = ConnectionError("dependency unavailable")
     failed = FailedDependency("resources", error)
-    if handler == "session":
-        call = run(
+    with pytest.raises(ConnectionError, match="dependency unavailable"):
+        await run(
             mocker.Mock(),
             "run",
             resources=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
         )
-    else:
-        call = run_agent_turn(
-            mocker.Mock(),
-            mocker.Mock(),
-            deps=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
-            model=mocker.Mock(),
-        )
-    with pytest.raises(ConnectionError, match="dependency unavailable"):
-        await call
 
 
-@pytest.mark.parametrize("coding", [True, False])
-async def test_execution_passes_explicit_deps_and_trusted_forge_scope(
-    mocker: MockerFixture, fake_stores: FakeStores, *, coding: bool
-) -> None:
+def test_forge_scope_uses_server_selected_request_identity() -> None:
     request = AgentTurnRequest(
         run_id=str(uuid.uuid4()),
         session_id=str(uuid.uuid4()),
@@ -142,45 +127,13 @@ async def test_execution_passes_explicit_deps_and_trusted_forge_scope(
         prompt="Inspect the repository",
         model="ollama:real-model",
         instructions="Project conventions",
-        workspace=WorkspaceRef(provider="smol", id="workspace"),
         repository_ids=[uuid.uuid4()],
-        coding=coding,
+        coding=True,
     )
-    common = AgentDeps(streams=mocker.Mock(), blobs=fake_stores.blob)
-    forge = mocker.Mock()
-    if coding:
-        deps = CodingAgentDeps(
-            streams=common.streams,
-            blobs=common.blobs,
-            sandbox=mocker.Mock(),
-            forge=forge,
-            forge_scope=AgentForgeScope(
-                user_id=request.user_id,
-                session_id=uuid.UUID(request.session_id),
-                repository_ids=tuple(request.repository_ids),
-            ),
-        )
-    else:
-        deps = SetupAgentDeps(streams=common.streams, blobs=common.blobs, sandbox=mocker.Mock())
-    workspace = mocker.Mock()
-    mocker.patch("app.agents.main.workspace_backend", return_value=workspace)
-    runner = "run_coding_agent" if coding else "run_setup_agent"
-    run_agent = mocker.patch(f"app.agents.main.{runner}", return_value=[])
-    model = TestModel()
-    assert await run_agent_turn(mocker.Mock(), request, deps=deps, model=model) == []
-    assert run_agent.await_args is not None
-    injected = run_agent.await_args.args[0]
-    assert run_agent.await_args.kwargs["workspace"] is workspace
-    assert injected.streams is deps.streams
-    assert run_agent.await_args.kwargs["model"] is model
-    if coding:
-        assert isinstance(injected, CodingAgentDeps)
-        assert injected.forge is forge
-        assert injected.forge_scope.user_id == request.user_id
-        assert injected.forge_scope.session_id == uuid.UUID(request.session_id)
-        assert injected.forge_scope.repository_ids == tuple(request.repository_ids)
-    else:
-        assert injected is deps
+    scope = get_forge_scope(request)
+    assert scope.user_id == request.user_id
+    assert scope.session_id == uuid.UUID(request.session_id)
+    assert scope.repository_ids == tuple(request.repository_ids)
 
 
 @pytest.mark.parametrize("failure", [False, True])

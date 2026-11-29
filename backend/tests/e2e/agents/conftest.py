@@ -11,7 +11,7 @@ import pytest
 from anyio import Path as AsyncPath
 from anyio import run
 from anyio.from_thread import start_blocking_portal
-from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai import AgentRunResult, ModelRetry, RunContext
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 from pydantic_ai.workspaces import Workspace
@@ -19,14 +19,14 @@ from pydantic_ai_harness.shell import Shell
 from uncalled_for import FailedDependency, resolved_dependencies
 
 from app.agents import coding, setup
-from app.agents.dependencies import CodingAgentDeps, SetupAgentDeps, get_session_deps
+from app.agents.dependencies import CodingAgentDeps, SetupAgentDeps, get_workspace_session_deps
 from app.agents.main import stop_workspace, workspace_backend
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from pydantic_ai import Agent
-    from pydantic_ai.messages import ModelMessage
+    from pydantic_ai.conversation import Conversation
     from pydantic_ai.toolsets import AbstractToolset
     from pydantic_ai.workspaces import WorkspaceBackend
     from testcontainers.community.ollama import OllamaContainer
@@ -45,11 +45,11 @@ def git_state() -> Generator[GitState]:
     """Inspect a real checkpoint fork on a separate loop without changing the saved workspace."""
 
     async def inspect(session_id: uuid.UUID, repository_id: str) -> tuple[str, str]:
-        async with resolved_dependencies(get_session_deps) as arguments:
+        async with resolved_dependencies(get_workspace_session_deps) as arguments:
             for value in arguments.values():
                 if isinstance(value, FailedDependency):
                     raise value.error
-            resources = get_session_deps(**arguments)
+            resources = get_workspace_session_deps(**arguments)
             session = await resources.store.get(session_id)
             assert session.snapshot_id is not None
             machine = await workspace_backend(
@@ -85,9 +85,9 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
         run_id: str,
         session_id: str,
         prompt: str,
-        history: list[ModelMessage] | None = None,
+        conversation: Conversation | None = None,
         finish_stream: bool = True,
-    ) -> list[ModelMessage]:
+    ) -> AgentRunResult:
         if isinstance(deps, SetupAgentDeps):
             allowed = set()
             required = "run_command"
@@ -112,7 +112,7 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
             commands = Shell[DepsT](tools=("run_command",), default_timeout=30, denied_commands=[])
             commands.id = "e2e_commands"
             toolsets.append(commands.get_toolset())
-        history_size = len(history or [])
+        history_size = len(conversation.messages) if conversation is not None else 0
 
         @agent.output_validator
         def performed(ctx: RunContext[DepsT], result: str) -> str:
@@ -147,7 +147,7 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
                 run_id=run_id,
                 session_id=session_id,
                 prompt=prompt,
-                history=history,
+                conversation=conversation,
                 finish_stream=finish_stream,
             )
 

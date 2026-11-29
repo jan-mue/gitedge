@@ -17,7 +17,7 @@ import {
 import { extractErrorMessage } from "@/utils"
 export const AgentNotifications = () => {
   const query = useQueryClient()
-  const { data = [] } = useQuery({ ...agentsNotificationsOptions(), refetchInterval: 15000 })
+  const { data = [] } = useQuery(agentsNotificationsOptions())
   const read = useMutation({
     ...agentsReadNotificationMutation(),
     onSuccess: () => query.invalidateQueries({ queryKey: agentsNotificationsQueryKey() }),

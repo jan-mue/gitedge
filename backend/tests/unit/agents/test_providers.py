@@ -124,16 +124,15 @@ async def test_account_opencode_models_use_owned_credentials_and_stable_session_
     monkeypatch.setenv(f"GITEDGE_{provider.upper().replace('-', '_')}_API_KEY", "server-key")
     encrypted = AgentCredentialStore.cipher(user_id, provider).encrypt(b"account-key").decode()
     db = mocker.create_autospec(AsyncSession, instance=True)
-    db.__aenter__.return_value = db
     db.scalar.return_value = (
         AgentCredential(user_id=user_id, provider=provider, label="OpenCode", encrypted_secret=encrypted)
         if connected
         else None
     )
-    factory = mocker.Mock(return_value=db)
+    credentials = AgentCredentialStore(db)
     construct = mocker.spy(agent_providers, "opencode_model")
     for _turn in range(2):
-        async with account_model(f"{provider}:{name}", user_id, factory, session_id=session_id) as model:
+        async with account_model(f"{provider}:{name}", user_id, credentials, session_id=session_id) as model:
             assert isinstance(model, model_type)
             assert model.system == system
             assert model.settings is not None

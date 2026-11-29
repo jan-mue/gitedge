@@ -587,10 +587,7 @@ export const AgentConversation = ({
     ...agentsMessagesOptions({ path: { session_id: session.id } }),
     staleTime: Infinity,
   })
-  const turns = useQuery({
-    ...agentsRunsOptions({ path: { session_id: session.id } }),
-    refetchInterval: 5000,
-  })
+  const turns = useQuery(agentsRunsOptions({ path: { session_id: session.id } }))
   const lastFinished = turns.data
     ?.filter((turn) => turn.status !== "pending" && turn.status !== "running")
     .slice(-1)[0]?.id

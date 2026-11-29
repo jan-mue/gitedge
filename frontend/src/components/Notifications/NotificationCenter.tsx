@@ -70,8 +70,8 @@ export const NotificationCenter = () => {
   const view = search.view ?? "inbox"
   const read = search.read ?? "all"
   const page = search.page ?? 0
-  const { data, isPending, isError, refetch } = useQuery({
-    ...notificationsListNotificationsOptions({
+  const { data, isPending, isError, refetch } = useQuery(
+    notificationsListNotificationsOptions({
       query: {
         view,
         read,
@@ -83,8 +83,7 @@ export const NotificationCenter = () => {
         limit: PAGE_SIZE,
       },
     }),
-    refetchInterval: 30_000,
-  })
+  )
   const totalCount = data?.count
   useEffect(() => {
     if (totalCount !== undefined && page > 0 && page * PAGE_SIZE >= totalCount) {

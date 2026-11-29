@@ -20,7 +20,7 @@ async def test_restate_agent_tokens(agent_run_resources: AgentRunResources, agen
             messages = await run_setup_agent(
                 deps, workspace=workspace, run_id="turn-1", session_id="session-1", prompt=prompt, model=model
             )
-            return str(len(messages))
+            return str(len(messages.all_messages()))
 
     async with restate.create_test_harness(
         restate.app([service], protocol="request_response"),

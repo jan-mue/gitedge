@@ -14,6 +14,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 
 from app.agents.main import restate_app, run
+from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_credentials import AgentCredentialStore
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import AgentStore
@@ -86,6 +87,7 @@ async def test_turn_status_survives_cleanup_replay(
             credentials = AgentCredentialStore(db)
             await credentials.save_secret(user.id, "ollama", "Replay integration", "ollama")
             store = AgentStore(db)
+            conversations = PostgresConversationStore(db)
             environment = AgentEnvironment(id=uuid.uuid4(), user_id=user.id, name="Replay integration")
             await store.create_environment(environment, [])
             session = AgentSession(
@@ -118,7 +120,7 @@ async def test_turn_status_survives_cleanup_replay(
             async with restate.create_test_harness(
                 endpoint, restate_image=RESTATE_IMAGE, always_replay=True, disable_retries=True
             ) as harness:
-                invocation = asyncio.create_task(harness.client.object_call(run, key=str(session.id), arg=str(turn.id)))
+                invocation = asyncio.create_task(harness.client.service_call(run, arg=str(turn.id)))
                 try:
                     if outcome == "cancelled":
                         with anyio.fail_after(30):
@@ -140,7 +142,9 @@ async def test_turn_status_survives_cleanup_replay(
             assert turn.status == outcome, turn.error
             assert turn.finished_at is not None
             if outcome == "completed":
-                assert len(await store.history(session.id)) >= 2
+                conversation = await conversations.load(str(session.id), scope=str(user.id))
+                assert conversation is not None
+                assert len(conversation.messages) >= 2
             else:
                 assert turn.error == "AgentRunCancelledError"
                 assert await store.active_run(session.id) is None

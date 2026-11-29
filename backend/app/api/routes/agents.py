@@ -6,7 +6,6 @@ from typing import Annotated
 from ag_ui.core import Message
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import StreamingResponse
-from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 
 from app.agents.catalog import available_models
@@ -14,6 +13,7 @@ from app.api.dependencies import (
     AgentStreamsStoreDep,
     AuthorizationServiceDep,
     BlobStorageClientDep,
+    ConversationStoreDep,
     CurrentUser,
     GitClientDep,
     RepositoryStoreDep,
@@ -47,6 +47,7 @@ def service(
     authorization: AuthorizationServiceDep,
     git: GitClientDep,
     blobs: BlobStorageClientDep,
+    conversations: ConversationStoreDep,
 ) -> AgentService:
     """Wire the service using the application's request-scoped stores."""
     return AgentService(
@@ -55,6 +56,7 @@ def service(
         AgentStore(db),
         repositories,
         authorization,
+        conversations,
     )
 
 
@@ -129,9 +131,7 @@ async def notifications(user: CurrentUser, agents: AgentServiceDep) -> list[RunP
 @router.get("/sessions/{session_id}/messages")
 async def messages(session_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> list[Message]:
     """Read persisted conversation history in the same AG-UI format as live events."""
-    await agents.session(session_id, user)
-    history = ModelMessagesTypeAdapter.validate_python(await agents.store.history(session_id))
-    return AGUIAdapter.dump_messages(history)
+    return AGUIAdapter.dump_messages(await agents.messages(session_id, user))
 
 
 @router.put("/environments/{environment_id}")
@@ -148,6 +148,12 @@ async def update_session(
 ) -> SessionPublic:
     """Persist chat names, pinning, and archiving."""
     return await agents.update_session(session_id, body, user)
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session(session_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> None:
+    """Permanently delete an idle owned conversation and its messages."""
+    await agents.delete_session(session_id, user)
 
 
 @router.get("/sessions/{session_id}/runs")

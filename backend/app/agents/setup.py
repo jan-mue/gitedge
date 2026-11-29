@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, AgentRunResult
 from pydantic_ai_harness.coder import Coder
 
 from app.agents.dependencies import SetupAgentDeps
@@ -11,7 +11,7 @@ from app.agents.restate import RestateToolOrdering, RestateWorkspaceErrors
 from app.agents.runner import run_agent
 
 if TYPE_CHECKING:
-    from pydantic_ai.messages import ModelMessage
+    from pydantic_ai.conversation import Conversation
     from pydantic_ai.models import Model
     from pydantic_ai.workspaces import WorkspaceBackend
 
@@ -35,9 +35,9 @@ async def run_setup_agent(
     prompt: str,
     model: str | Model,
     instructions: str = "",
-    history: list[ModelMessage] | None = None,
+    conversation: Conversation | None = None,
     finish_stream: bool = True,
-) -> list[ModelMessage]:
+) -> AgentRunResult:
     """Run the separately typed setup agent with explicit dependencies and native workspace."""
     return await run_agent(
         create_setup_agent(deps, model, instructions),
@@ -46,6 +46,6 @@ async def run_setup_agent(
         run_id=run_id,
         session_id=session_id,
         prompt=prompt,
-        history=history,
+        conversation=conversation,
         finish_stream=finish_stream,
     )

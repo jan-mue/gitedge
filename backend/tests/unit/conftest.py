@@ -14,6 +14,7 @@ from app.api.dependencies import (
     get_blob_client,
     get_cache_client,
     get_comment_store,
+    get_conversation_store,
     get_issue_store,
     get_notification_store,
     get_organization_store,
@@ -63,6 +64,7 @@ def fake_stores() -> Generator[FakeStores]:
     app.dependency_overrides[get_release_store] = lambda: fakes.releases
     app.dependency_overrides[get_activity_store] = lambda: fakes.activity
     app.dependency_overrides[get_notification_store] = lambda: fakes.notifications
+    app.dependency_overrides[get_conversation_store] = lambda: fakes.conversations
     app.dependency_overrides[get_cache_client] = lambda: fakes.cache
     app.dependency_overrides[get_blob_client] = lambda: fakes.blob
     app.dependency_overrides[get_redis_client] = lambda: fakes.redis
@@ -83,6 +85,7 @@ def fake_stores() -> Generator[FakeStores]:
     app.dependency_overrides.pop(get_release_store, None)
     app.dependency_overrides.pop(get_activity_store, None)
     app.dependency_overrides.pop(get_notification_store, None)
+    app.dependency_overrides.pop(get_conversation_store, None)
     app.dependency_overrides.pop(get_cache_client, None)
     app.dependency_overrides.pop(get_blob_client, None)
     app.dependency_overrides.pop(get_redis_client, None)

@@ -3,17 +3,21 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic_ai.conversation import Conversation
+from pydantic_ai.conversation_store import InMemoryConversationStore
 
 from app.clients.agent_credentials import AgentCredentialStore
 from app.config import settings
-from app.entities.agents import AgentCredential
+from app.entities.agents import AgentCredential, AgentRun, AgentSession
 from app.entities.users import User
-from app.exceptions import InvalidInputError
+from app.exceptions import ConflictError, InvalidInputError
 from app.schemas.agents import CredentialCreate, RunCreate
 from app.services.agents import AgentService
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
+
+    from tests.unit.utils.fakes import FakeStores
 
 
 @pytest.mark.parametrize("provider", ["opencode-zen", "opencode-go"])
@@ -32,7 +36,9 @@ async def test_native_opencode_connections_do_not_require_a_custom_endpoint(
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
-    service = AgentService(mocker.Mock(), credentials, mocker.Mock(), mocker.Mock(), mocker.Mock())
+    service = AgentService(
+        mocker.Mock(), credentials, mocker.Mock(), mocker.Mock(), mocker.Mock(), InMemoryConversationStore()
+    )
     body = CredentialCreate(label="My OpenCode key", secret="test-key")
     result = await service.save_connection(provider, body, user)
     assert result.provider == provider
@@ -53,7 +59,7 @@ async def test_opencode_submission_requires_owned_or_server_credentials(
     store.request = mocker.AsyncMock(
         return_value=mocker.Mock(prompt="Hello", model=f"{provider}:hy4-flash-free", invocation_id="existing")
     )
-    service = AgentService(mocker.Mock(), credentials, store, mocker.Mock(), mocker.Mock())
+    service = AgentService(mocker.Mock(), credentials, store, mocker.Mock(), mocker.Mock(), InMemoryConversationStore())
     session = mocker.Mock(id=uuid.uuid4(), archived=False)
     mocker.patch.object(service, "session", return_value=session)
     body = RunCreate(request_id=uuid.uuid4(), prompt="Hello", model=f"{provider}:hy4-flash-free")
@@ -66,12 +72,53 @@ async def test_opencode_submission_requires_owned_or_server_credentials(
         store.request.assert_not_awaited()
 
 
+async def test_delete_session_removes_conversation_and_session(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+    user = User(id=uuid.uuid4())
+    session = AgentSession(
+        id=uuid.uuid4(), user_id=user.id, environment_id=uuid.uuid4(), title="Delete me", kind="coding"
+    )
+    fake_stores.agents.seed(session)
+    conversations = InMemoryConversationStore()
+    conversation = Conversation(conversation_id=str(session.id))
+    await conversations.save(conversation, scope=str(user.id))
+    service = AgentService(
+        mocker.Mock(), mocker.Mock(), fake_stores.agents, mocker.Mock(), mocker.Mock(), conversations
+    )
+    mocker.patch.object(service, "session", return_value=session)
+
+    await service.delete_session(session.id, user)
+
+    assert await conversations.load(str(session.id), scope=str(user.id)) is None
+    assert fake_stores.agents.deleted == [session]
+
+
+async def test_delete_session_waits_for_active_run(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+    user = User(id=uuid.uuid4())
+    session = AgentSession(id=uuid.uuid4(), user_id=user.id, environment_id=uuid.uuid4(), title="Active", kind="coding")
+    fake_stores.agents.seed(session)
+    fake_stores.agents.active[session.id] = AgentRun(
+        id=uuid.uuid4(), session_id=session.id, request_id=str(uuid.uuid4()), model="ollama:model", prompt="Work"
+    )
+    conversations = InMemoryConversationStore()
+    service = AgentService(
+        mocker.Mock(), mocker.Mock(), fake_stores.agents, mocker.Mock(), mocker.Mock(), conversations
+    )
+    mocker.patch.object(service, "session", return_value=session)
+
+    with pytest.raises(ConflictError, match="active run"):
+        await service.delete_session(session.id, user)
+
+    assert fake_stores.agents.deleted == []
+
+
 @pytest.mark.parametrize("model", ["opencode-go:minimax-m2.7", "opencode-zen:gemini-3.1-pro", "opencode-go:jev-1.14"])
 async def test_removed_and_non_chat_opencode_models_are_rejected_before_enqueuing(
     mocker: MockerFixture, model: str
 ) -> None:
     store = mocker.Mock()
-    service = AgentService(mocker.Mock(), mocker.Mock(), store, mocker.Mock(), mocker.Mock())
+    service = AgentService(
+        mocker.Mock(), mocker.Mock(), store, mocker.Mock(), mocker.Mock(), InMemoryConversationStore()
+    )
     session = mocker.Mock(id=uuid.uuid4(), archived=False)
     mocker.patch.object(service, "session", return_value=session)
     with pytest.raises(InvalidInputError, match="Unknown OpenCode chat model"):
