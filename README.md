@@ -42,10 +42,17 @@ uv sync --locked
 bun install --frozen-lockfile
 ```
 
-Start the local services (Postgres, Redis, MinIO):
+Start the local services (Postgres, Redis, MinIO, Restate):
 
 ```shell
-docker compose up -d
+docker-compose up -d
+```
+
+The agent chat uses a local [Ollama](https://ollama.com/) server by default. Pull
+the model configured in `AGENTS_MODELS`:
+
+```shell
+ollama pull qwen2.5:0.5b
 ```
 
 Apply the database migrations:
@@ -60,6 +67,13 @@ Run the backend (serves on <http://localhost:8000>):
 ```shell
 cd backend
 uv run python run_app_locally.py
+```
+
+Register the agent services with Restate once the backend is running. Re-run
+this with `--force` whenever the agent service or handler definitions change:
+
+```shell
+restate deployments register http://host.docker.internal:8000/restate --force --use-http1.1
 ```
 
 In another terminal, run the frontend (serves on <http://localhost:5173> and
@@ -90,6 +104,10 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD` | Outgoing email server. |
 | `EMAILS_FROM_EMAIL` / `EMAILS_FROM_NAME` | From address and name for outgoing email. |
 | `VERCEL_ENV` / `FRONTEND_HOST` | Deployment environment and production frontend origin (see below). |
+| `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
+| `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
+| `AGENTS_OLLAMA_BASE_URL` / `AGENTS_MODELS` | Ollama OpenAI-compatible base URL and the selectable `ollama:*` models. |
+| `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
 
 Email sending is disabled unless both `SMTP_HOST` and `EMAILS_FROM_EMAIL` are
 set. In development, default secrets only produce warnings; in preview and

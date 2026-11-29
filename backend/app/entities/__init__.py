@@ -1,4 +1,5 @@
 from app.entities.activity import Activity
+from app.entities.agents import AgentConversation, AgentConversationEntry, AgentRun, AgentSession
 from app.entities.authorization import Team
 from app.entities.casbin import CasbinRule
 from app.entities.comments import Comment
@@ -23,6 +24,10 @@ from app.entities.watchers import Watcher
 
 __all__ = [
     "Activity",
+    "AgentConversation",
+    "AgentConversationEntry",
+    "AgentRun",
+    "AgentSession",
     "CasbinRule",
     "Comment",
     "CommentReaction",
