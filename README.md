@@ -62,6 +62,13 @@ cd backend
 uv run python run_app_locally.py
 ```
 
+Register the agent services with Restate once the backend is running. Re-run
+this with `--force` whenever the agent service or handler definitions change:
+
+```shell
+restate deployments register http://host.docker.internal:8000/restate --force --use-http1.1
+```
+
 In another terminal, run the frontend (serves on <http://localhost:5173> and
 proxies `/api` to the backend):
 

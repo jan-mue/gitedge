@@ -34,19 +34,19 @@ const workspaceHandlers = () => {
 }
 
 describe("OpenCode workspace model discovery", () => {
-  test("renders API model suggestions and lets the user select free Zen and Go models", async () => {
+  test("lists API models and lets the user select free Zen and Go models", async () => {
     workspaceHandlers()
-    const { user, container } = render(<AgentWorkspace />)
-    const input = screen.getByRole("combobox", { name: "Model" })
-    await waitFor(() => expect(input).toHaveValue("ollama:local"))
-    expect(
-      [...container.querySelectorAll("#agent-model-options option")].map((option) => option.getAttribute("value")),
-    ).toEqual(models)
-    for (const model of ["opencode-zen:hy4-flash-free", "opencode-go:hungerg-free"]) {
-      await user.clear(input)
-      await user.type(input, model)
-      expect(input).toHaveValue(model)
-      if (model.startsWith("opencode-zen:")) {
+    const { user } = render(<AgentWorkspace />)
+    const trigger = screen.getByRole("button", { name: "Model" })
+    await waitFor(() => expect(trigger).toHaveTextContent("Local"))
+    for (const [value, label] of [
+      ["opencode-zen:hy4-flash-free", "Hy4 Flash Free"],
+      ["opencode-go:hungerg-free", "Hungerg Free"],
+    ]) {
+      await user.click(trigger)
+      await user.click(await screen.findByRole("menuitemradio", { name: label }))
+      expect(trigger).toHaveTextContent(label)
+      if (value.startsWith("opencode-zen:")) {
         expect(
           screen.getByText("Free Zen models are restricted to the OpenCode client. They cannot be used from GitEdge."),
         ).toBeInTheDocument()

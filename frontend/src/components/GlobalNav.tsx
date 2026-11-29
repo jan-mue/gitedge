@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { useLocation, useNavigate } from "@tanstack/react-router"
 import { Bot, ChevronDown, Inbox, LogOut, Plus, Settings, ShieldCheck, User } from "lucide-react"
 import { useRef, useState } from "react"
 import {
@@ -37,6 +37,7 @@ import { handleError } from "@/utils"
 
 const GlobalNav = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const { user, logout } = useAuth()
   const { showErrorToast } = useCustomToast()
@@ -96,9 +97,14 @@ const GlobalNav = () => {
 
           <div className="flex items-center gap-3">
             <AgentNotifications />
-            <RouterLink to="/agents" appearance="item">
+            <RouterLink
+              to="/agents"
+              appearance="navIcon"
+              title="Agents"
+              aria-label="Agents"
+              active={location.pathname.startsWith("/agents")}
+            >
               <Bot className="h-4 w-4" />
-              Agents
             </RouterLink>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -109,7 +115,7 @@ const GlobalNav = () => {
                   variant="create"
                   size="create"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-4 w-4" />
                   <ChevronDown className="h-3 w-3 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>

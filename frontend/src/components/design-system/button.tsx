@@ -11,6 +11,8 @@ export const buttonVariants = cva(
       variant: {
         agentChat:
           "w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left font-normal hover:bg-accent aria-pressed:bg-accent aria-pressed:font-medium",
+        agentTopbar:
+          "rounded-md border border-border bg-secondary text-foreground font-normal hover:bg-accent aria-pressed:bg-accent aria-pressed:text-primary",
         notificationSidebar:
           "w-full justify-between gap-2 px-3 py-1.5 rounded text-sm text-left font-normal text-foreground hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:font-medium",
         notificationChip:
@@ -34,7 +36,8 @@ export const buttonVariants = cva(
           "gap-1 font-normal text-muted-foreground hover:text-foreground data-[active=true]:font-medium data-[active=true]:text-foreground",
         outline: "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
         repository: "gap-1.5 rounded border border-border bg-secondary text-foreground font-normal hover:bg-accent",
-        create: "gap-1 rounded border border-border bg-background text-foreground font-normal hover:bg-accent",
+        create:
+          "gap-1 rounded-lg border border-border bg-background text-muted-foreground font-normal hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground",
         codeAction: "rounded border border-border bg-background text-xs font-normal hover:bg-accent",
         text: "text-xs font-normal text-muted-foreground hover:text-foreground",
         textDanger: "text-xs font-normal text-muted-foreground hover:text-destructive",
@@ -73,7 +76,7 @@ export const buttonVariants = cva(
         compact: "h-8 px-3 text-sm",
         branch: "h-auto px-3 py-1.5 text-sm",
         branchItem: "h-auto px-3 py-2 text-sm",
-        create: "h-auto px-2 py-1",
+        create: "h-8 px-2",
         form: "h-auto px-4 py-2",
         activity: "h-auto px-3 py-2",
         danger: "h-auto px-3 py-2",
