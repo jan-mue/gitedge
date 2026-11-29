@@ -1,0 +1,28 @@
+id: no-empty-init-docstring
+language: python
+severity: error
+message: Remove the docstring from this otherwise empty __init__.py file.
+note: |
+  A docstring in an __init__.py that contains no other code adds no value and
+  clutters the module. Keep these package markers empty.
+files:
+  - "**/__init__.py"
+rule:
+  all:
+    - kind: expression_statement
+      has:
+        any:
+          - kind: string
+          - kind: concatenated_string
+    - inside:
+        kind: module
+    - not:
+        precedes:
+          stopBy: end
+          not:
+            kind: comment
+    - not:
+        follows:
+          stopBy: end
+          not:
+            kind: comment

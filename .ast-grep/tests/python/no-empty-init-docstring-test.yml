@@ -1,0 +1,37 @@
+id: no-empty-init-docstring
+valid:
+  - ""
+  - |
+    from app.models import User
+  - |
+    from app.models import User
+    from app.services import UserService
+  - |
+    __all__ = ["User"]
+  - |
+    """Package docstring."""
+
+    from app.models import User
+  - |
+    """Package docstring."""
+
+    __all__ = ["User"]
+  - |
+    def helper() -> None:
+        """Do something."""
+invalid:
+  - |
+    """Package docstring."""
+  - |
+    'Package docstring.'
+  - |
+    r"""Raw package docstring."""
+  - |
+    """Package docstring."""
+
+    # Trailing comment.
+  - |
+    # Leading comment.
+    """Package docstring."""
+  - |
+    """First line.""" """Second line."""
