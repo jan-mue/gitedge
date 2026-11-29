@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header
 from fastapi.responses import StreamingResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 
-from app.agents.catalog import available_models
+from app.agents.providers import available_models
 from app.api.dependencies import AgentStreamsStoreDep, ConversationStoreDep, CurrentUser, SessionDep
 from app.clients.agents import AgentStore
 from app.schemas.agents import RunCreate, RunPublic, SessionCreate, SessionPublic, SessionUpdate
@@ -27,8 +27,8 @@ AgentServiceDep = Annotated[AgentService, Depends(service)]
 
 @router.get("/models")
 async def models(_user: CurrentUser) -> list[str]:
-    """List the configured Ollama chat models."""
-    return available_models()
+    """List the models currently served by Ollama."""
+    return await available_models()
 
 
 @router.get("/sessions")

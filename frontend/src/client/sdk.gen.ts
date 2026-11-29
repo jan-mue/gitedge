@@ -1920,7 +1920,7 @@ export class AgentsService {
     /**
      * Models
      *
-     * List the configured Ollama chat models.
+     * List the models currently served by Ollama.
      */
     public static models<ThrowOnError extends boolean = true>(options?: Options<agentsModelsData, ThrowOnError>): RequestResult<agentsModelsResponses, unknown, ThrowOnError> {
         return (options?.client ?? client).get<agentsModelsResponses, unknown, ThrowOnError>({

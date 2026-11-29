@@ -48,8 +48,8 @@ Start the local services (Postgres, Redis, MinIO, Restate):
 docker-compose up -d
 ```
 
-The agent chat uses a local [Ollama](https://ollama.com/) server by default. Pull
-the model configured in `AGENTS_MODELS`:
+The agent chat uses a local [Ollama](https://ollama.com/) server by default.
+Pull any model you want to chat with:
 
 ```shell
 ollama pull qwen2.5:0.5b
@@ -106,7 +106,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `VERCEL_ENV` / `FRONTEND_HOST` | Deployment environment and production frontend origin (see below). |
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
-| `AGENTS_OLLAMA_BASE_URL` / `AGENTS_MODELS` | Ollama OpenAI-compatible base URL and the selectable `ollama:*` models. |
+| `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL; available models are discovered from `/v1/models`. |
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
 
 Email sending is disabled unless both `SMTP_HOST` and `EMAILS_FROM_EMAIL` are

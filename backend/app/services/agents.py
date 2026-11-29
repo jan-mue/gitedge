@@ -3,7 +3,7 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from app.agents.catalog import available_models
+from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
 from app.entities.agents import AgentRun, AgentSession
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
@@ -50,7 +50,7 @@ class AgentService:
         session = await self.session(session_id, user)
         if session.archived:
             raise ConflictError("This chat is archived")
-        if body.model not in available_models():
+        if body.model not in await available_models():
             raise InvalidInputError("Model is not configured")
         turn = await self.store.request(session.id, str(body.request_id))
         if turn is None:

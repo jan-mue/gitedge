@@ -15,6 +15,18 @@ if TYPE_CHECKING:
 
     from pydantic_ai.models import Model
 
+DISCOVERY_TIMEOUT = 5.0
+
+
+async def available_models() -> list[str]:
+    """Discover the models served by the configured Ollama endpoint."""
+    async with OllamaProvider(
+        base_url=settings.AGENTS_OLLAMA_BASE_URL,
+        api_key=os.environ.get("GITEDGE_OLLAMA_API_KEY"),
+    ) as provider:
+        response = await provider.client.models.list(timeout=DISCOVERY_TIMEOUT)
+    return [f"ollama:{model.id}" for model in response.data if model.id]
+
 
 def resolve_model(identifier: str) -> Model:
     """Resolve a configured Ollama identifier without accepting browser-supplied URLs."""

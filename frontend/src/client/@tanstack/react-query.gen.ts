@@ -2916,7 +2916,7 @@ export const agentsModelsQueryKey = (options?: Options<agentsModelsData>) => cre
 /**
  * Models
  *
- * List the configured Ollama chat models.
+ * List the models currently served by Ollama.
  */
 export const agentsModelsOptions = (options?: Options<agentsModelsData>) => queryOptions<agentsModelsResponse, DefaultError, agentsModelsResponse, ReturnType<typeof agentsModelsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

@@ -282,7 +282,9 @@ export const AgentWorkspace = () => {
             </>
           )}
         </div>
-        <WorkspaceError error={sessions.error ?? patch.error ?? remove.error ?? createSession.error ?? submit.error} />
+        <WorkspaceError
+          error={sessions.error ?? models.error ?? patch.error ?? remove.error ?? createSession.error ?? submit.error}
+        />
         {selected ? (
           <AgentConversation
             key={selected.id}
@@ -294,9 +296,9 @@ export const AgentWorkspace = () => {
         ) : (
           <EmptyWorkspace model={currentModel} models={models.data ?? []} onModelChange={changeModel} onSend={create} />
         )}
-        {!models.isPending && !models.data?.length && (
+        {!models.isPending && !models.error && !models.data?.length && (
           <p className="p-4 text-sm text-muted-foreground">
-            No Ollama models are configured. Set AGENTS_MODELS and make sure Ollama is running.
+            No Ollama models are available. Make sure Ollama is running and has at least one model pulled.
           </p>
         )}
       </main>

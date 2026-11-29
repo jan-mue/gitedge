@@ -5,7 +5,6 @@ import pytest
 from pydantic_ai.conversation import Conversation
 from pydantic_ai.conversation_store import InMemoryConversationStore
 
-from app.config import settings
 from app.entities.agents import AgentRun, AgentSession
 from app.entities.users import User
 from app.exceptions import ConflictError, InvalidInputError
@@ -18,10 +17,11 @@ if TYPE_CHECKING:
     from tests.unit.utils.fakes import FakeStores
 
 
-async def test_submit_rejects_models_that_are_not_configured(
-    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "AGENTS_MODELS", ["ollama:test"])
+async def test_submit_rejects_models_that_are_not_available(mocker: MockerFixture) -> None:
+    mocker.patch(
+        "app.services.agents.available_models",
+        new=mocker.AsyncMock(return_value=["ollama:test"]),
+    )
     store = mocker.Mock()
     service = AgentService(store, InMemoryConversationStore(), mocker.Mock())
     session = mocker.Mock(id=uuid.uuid4(), archived=False)
@@ -35,8 +35,11 @@ async def test_submit_rejects_models_that_are_not_configured(
     store.request.assert_not_called()
 
 
-async def test_submit_durably_enqueues_an_ollama_turn(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "AGENTS_MODELS", ["ollama:test"])
+async def test_submit_durably_enqueues_an_ollama_turn(mocker: MockerFixture) -> None:
+    mocker.patch(
+        "app.services.agents.available_models",
+        new=mocker.AsyncMock(return_value=["ollama:test"]),
+    )
     user = User(id=uuid.uuid4())
     store = mocker.Mock()
     store.request = mocker.AsyncMock(return_value=None)

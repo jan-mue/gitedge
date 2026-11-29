@@ -81,7 +81,6 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
-    AGENTS_MODELS: list[str] = ["ollama:qwen2.5:0.5b"]
     AGENTS_OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
