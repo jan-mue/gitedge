@@ -7,16 +7,15 @@ from typing import TYPE_CHECKING
 
 import restate
 from ag_ui.core import RunErrorEvent, RunFinishedEvent, RunStartedEvent
-from pydantic_ai import AgentRunResult  # noqa: TC002 - Restate evaluates run_typed callback annotations
+from pydantic_ai import AgentRunResult, RunCancelled
 from pydantic_ai.conversation import Conversation, ConversationTypeAdapter
 from pydantic_ai.conversation_store import ConversationConflict
-from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded, UserError
+from pydantic_ai.exceptions import AgentRunError, UserError
 from uncalled_for import FailedDependency, Provided
 
 from app.agents.chat import run_chat_agent
 from app.agents.dependencies import AgentRunResourcesDep, get_chat_model, get_run_deps, inject
 from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates annotations
-from app.clients.agent_streams import AgentRunCancelledError
 from app.config import settings
 from app.schemas.agent_turns import AgentTurnRequest
 
@@ -30,22 +29,10 @@ agent_runs = restate.Service(
     invocation_retry_policy=restate.InvocationRetryPolicy(max_attempts=3, on_max_attempts="pause"),
 )
 STEP_RETRIES = restate.RunOptions(max_attempts=3)
-AGENT_ERRORS = (
-    UsageLimitExceeded,
-    UserError,
-    UnexpectedModelBehavior,
-    restate.TerminalError,
-    NameError,
-    TypeError,
-    ValueError,
-)
-ERROR_CODES = {error.__name__ for error in (*AGENT_ERRORS, AgentRunCancelledError)}
 
 
 def failure_code(error: Exception) -> str:
-    """Preserve known child failure categories without exposing provider error messages."""
-    if isinstance(error, restate.TerminalError) and error.message in ERROR_CODES:
-        return error.message
+    """Preserve the concrete failure category without exposing provider messages."""
     return type(error).__name__
 
 
@@ -105,7 +92,7 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
         )
         async with get_run_deps(request) as deps, get_chat_model(request) as model:
             if await streams.cancelled(run_id):
-                raise AgentRunCancelledError("Run stopped")
+                raise RunCancelled("Run stopped")
             started = RunStartedEvent(thread_id=str(session.id), run_id=run_id)
             await ctx.run_typed(
                 "publish started turn",
@@ -135,7 +122,7 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
                 STEP_RETRIES,
             )
             return run_id
-    except AGENT_ERRORS as error:
+    except (AgentRunError, UserError, restate.TerminalError) as error:
         logger.warning("Agent run %s failed (%s)", run_id, type(error).__name__)
         # Never expose provider responses or credential errors in notifications.
         code = failure_code(error)

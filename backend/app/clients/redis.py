@@ -7,7 +7,7 @@ from typing import override
 
 import redis.asyncio as aioredis
 from redis.exceptions import WatchError
-from upstash_redis.asyncio import Redis
+from upstash_redis.asyncio import Redis as UpstashRedis
 
 from app.config import settings
 
@@ -126,7 +126,7 @@ class UpstashRedisClient(AbstractRedisClient):
 
     def __init__(self) -> None:
         """Initialize the Upstash Redis client."""
-        self._client = Redis(url=settings.REDIS_URL or "", token=settings.REDIS_PASSWORD or "")
+        self._client = UpstashRedis(url=settings.REDIS_URL or "", token=settings.REDIS_PASSWORD or "")
 
     @override
     async def compare_and_set(self, expected: dict[str, str | None], updates: dict[str, str | None]) -> bool:

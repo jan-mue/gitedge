@@ -103,7 +103,7 @@ class AgentStore(SQLStore[AgentSession]):
 
     async def fail(self, run: AgentRun, message: str) -> None:
         """Persist terminal failure for workspace notifications."""
-        run.status = "cancelled" if message == "AgentRunCancelledError" else "failed"
+        run.status = "cancelled" if message == "RunCancelled" else "failed"
         run.error = message
         run.finished_at = datetime.now(UTC)
         await self.db.commit()

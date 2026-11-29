@@ -66,7 +66,7 @@ export const useAgentRun = (sessionId: string, run: RunPublic | undefined, histo
             if (mounted) setMessages([...messages])
           },
           onRunErrorEvent: ({ event }) => {
-            stopped = event.code === "AgentRunCancelledError"
+            stopped = event.code === "RunCancelled"
           },
         },
       )

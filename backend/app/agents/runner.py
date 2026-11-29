@@ -3,13 +3,12 @@
 import asyncio
 import json
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, override
 from uuid import NAMESPACE_URL, uuid5
 
 from ag_ui.core import BaseEvent, MessagesSnapshotEvent, UserMessage
 from pydantic import TypeAdapter
-from pydantic_ai import Agent, AgentRunResult, AgentRunResultEvent, RunContext
+from pydantic_ai import Agent, AgentRunResult, AgentRunResultEvent, CancellationToken, RunContext
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import StreamedResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
@@ -17,7 +16,6 @@ from pydantic_ai.usage import UsageLimits
 from restate import RunOptions
 from restate.ext.pydantic import RestateAgent
 
-from app.agents.cancellation import run_cancellable
 from app.agents.dependencies import AgentDeps
 from app.config import settings
 
@@ -25,6 +23,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterable
 
     from pydantic_ai.conversation import Conversation
+
+    from app.clients.agent_streams import AgentEventStore
 
 
 @dataclass(kw_only=True)
@@ -39,6 +39,18 @@ class StableAGUIEventStream(AGUIEventStream):
         self.message_sequence += 1
         self.message_id = str(uuid5(NAMESPACE_URL, f"{self.namespace}:{self.message_sequence}"))
         return self.message_id
+
+
+async def watch_cancellation(streams: AgentEventStore, run_id: str, token: CancellationToken) -> None:
+    """Cancel the run when FastAPI stores a stop request in Redis.
+
+    FastAPI owns the authenticated cancel endpoint and appends to the run's Redis
+    cancellation stream. The Restate app blocks on that stream and mirrors the
+    request into the SDK token, so cancellation reaches an in-flight model call
+    without depending on the browser connection.
+    """
+    if await streams.wait_cancelled(run_id):
+        token.cancel()
 
 
 async def run_agent[AgentDepsT: AgentDeps](
@@ -131,9 +143,10 @@ async def run_agent[AgentDepsT: AgentDeps](
     durable = RestateAgent(
         agent, event_stream_handler=events, auto_wrap_tools=True, run_options=RunOptions(max_attempts=3)
     )
-    result = await run_cancellable(
-        partial(
-            durable.run,
+    token = CancellationToken()
+    watcher = asyncio.create_task(watch_cancellation(streams, run_id, token))
+    try:
+        result = await durable.run(
             prompt,
             run_id=run_id,
             conversation=conversation,
@@ -142,9 +155,11 @@ async def run_agent[AgentDepsT: AgentDeps](
             # returns an unawaited coroutine in restate-sdk 1.5.2.
             event_stream_handler=events,
             deps=deps,
-        ),
-        lambda: streams.cancelled(run_id),
-    )
+            cancellation_token=token,
+        )
+    finally:
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
     index = 0
     async for event in transformer.handle_event(AgentRunResultEvent(result=result)):
         await publish(f"result:{index}", event)

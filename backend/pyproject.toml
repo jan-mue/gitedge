@@ -12,7 +12,6 @@ dependencies = [
     "ag-ui-protocol==1.0.0",
     "aiobotocore==3.10.0",
     "alembic==1.20.1",
-    "anyio==4.16.0",
     "botocore==1.43.117",
     "casbin-async-sqlalchemy-adapter==1.17.0",
     "dulwich==1.2.21",
@@ -171,22 +170,8 @@ ignore_names = [
     "__signature__",
     "metadata",
     "model_config",
-    # Group: Restate/PydanticAI hook interface, consumed by the SDK
-    # Group: dependency providers consumed by test fixtures
-    "get_workspace_session_deps",
-    # Group: Agent Trace and workspace serialized fields
-    "content_hash",
-    "contributor_type",
-    "conversation_url",
-    "end_line",
-    "model_id",
+    # Group: Agent session field serialized through the API
     "pinned",
-    "start_line",
-    "tool_name",
-    "tool_version",
-    "trace_id",
-    "vcs_type",
-    "version",
     # Group: RepositoryChanges TypedDict keys
     "pack_deletes",
     "pack_uploads",

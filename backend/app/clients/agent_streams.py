@@ -5,13 +5,12 @@ import json
 import re
 from typing import TYPE_CHECKING, Protocol, cast
 
-from restate import TerminalError
-from upstash_redis.asyncio import Redis
+from upstash_redis.asyncio import Redis as UpstashRedis
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
-    import redis.asyncio as redis
+    from redis.asyncio import Redis
 
 # A logical event can be retried after XADD but before Restate journals success.
 _APPEND = """
@@ -23,10 +22,6 @@ redis.call('EXPIRE', KEYS[1], 604800)
 redis.call('EXPIRE', KEYS[2], 604800)
 return id
 """
-
-
-class AgentRunCancelledError(TerminalError):
-    """An authorized user requested cooperative cancellation."""
 
 
 class AgentEventStore(Protocol):
@@ -45,21 +40,25 @@ class AgentEventStore(Protocol):
         ...
 
     async def cancelled(self, run_id: str) -> bool:
-        """Check a durable cancellation request."""
+        """Check a durable cancellation request without blocking."""
+        ...
+
+    async def wait_cancelled(self, run_id: str) -> bool:
+        """Wait for a durable cancellation request."""
         ...
 
 
 class AgentStreamStore:
     """Keep encoded AG-UI events, preserving transformer state across reconnects."""
 
-    def __init__(self, client: redis.Redis | Redis) -> None:
+    def __init__(self, client: Redis | UpstashRedis) -> None:
         """Accept either configured Redis transport."""
         self.client = client
 
     async def append(self, run_id: str, event_id: str, event: str) -> str:
         """Append once per logical event before any browser can observe it."""
         keys = [f"agents:{{{run_id}}}:events", f"agents:{{{run_id}}}:dedup"]
-        if isinstance(self.client, Redis):
+        if isinstance(self.client, UpstashRedis):
             result = await self.client.eval(_APPEND, keys=keys, args=[event_id, event])
         else:
             result = await self.client.eval(_APPEND, 2, *keys, event_id, event)
@@ -71,7 +70,7 @@ class AgentStreamStore:
             raise ValueError("Invalid stream cursor")
         key = f"agents:{{{run_id}}}:events"
         while True:
-            if isinstance(self.client, Redis):
+            if isinstance(self.client, UpstashRedis):
                 result = await self.client.xread({key: cursor}, count=100)
             else:
                 result = await self.client.xread({key: cursor}, count=100)
@@ -117,7 +116,7 @@ class AgentStreamStore:
     async def attempt(self, run_id: str, step: int) -> int:
         """Allocate an attempt only when an actual model request executes, never on journal replay."""
         key = f"agents:{{{run_id}}}:model:{step}:attempt"
-        if isinstance(self.client, Redis):
+        if isinstance(self.client, UpstashRedis):
             result = await self.client.incr(key)
             await self.client.expire(key, 604800)
         else:
@@ -127,8 +126,28 @@ class AgentStreamStore:
 
     async def cancel(self, run_id: str) -> None:
         """Persist cancellation independently of the browser connection."""
-        await self.client.set(f"agents:{{{run_id}}}:cancel", "1", ex=604800)
+        key = f"agents:{{{run_id}}}:cancel"
+        if isinstance(self.client, UpstashRedis):
+            await self.client.xadd(key, "*", {"cancel": "1"}, maxlen=1)
+            await self.client.expire(key, 604800)
+        else:
+            await self.client.execute_command("XADD", key, "MAXLEN", 1, "*", "cancel", "1")
+            await self.client.execute_command("EXPIRE", key, 604800)
 
     async def cancelled(self, run_id: str) -> bool:
         """Check cancellation while a model or detached command is running."""
-        return bool(await self.client.get(f"agents:{{{run_id}}}:cancel"))
+        key = f"agents:{{{run_id}}}:cancel"
+        return bool(await self.client.xread({key: "0-0"}, count=1))
+
+    async def wait_cancelled(self, run_id: str) -> bool:
+        """Wait for a cancellation request, blocking TCP Redis without polling.
+
+        Upstash REST cannot hold a blocking connection, so it falls back to a
+        short polling loop against the same cancellation stream.
+        """
+        key = f"agents:{{{run_id}}}:cancel"
+        if isinstance(self.client, UpstashRedis):
+            while not await self.cancelled(run_id):  # noqa: ASYNC110 - the stop request is persisted externally
+                await asyncio.sleep(0.15)
+            return True
+        return bool(await self.client.xread({key: "0-0"}, count=1, block=0))
