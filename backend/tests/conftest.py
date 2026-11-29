@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import psycopg
 import pytest
 import redis
+import redis.asyncio as aioredis
 from alembic.command import upgrade
 from alembic.config import Config
 from pydantic import PostgresDsn, TypeAdapter
@@ -31,7 +32,7 @@ from app.constants import BACKEND_DIR
 from app.utils.security import get_password_hash
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine, Generator
+    from collections.abc import AsyncGenerator, Coroutine, Generator
 
     from xprocess import XProcess
 
@@ -129,6 +130,17 @@ def infrastructure(mailpit_smtp_host: str, mailpit_smtp_port: int) -> Generator[
             conn.commit()
 
         yield env
+
+
+@pytest.fixture
+async def redis_client(infrastructure: dict[str, str]) -> AsyncGenerator[aioredis.Redis]:
+    """Use the real Redis testcontainer for every command and script."""
+    async with aioredis.from_url(infrastructure["REDIS_URL"], decode_responses=False) as client:
+        await client.flushdb()
+        try:
+            yield client
+        finally:
+            await client.flushdb()
 
 
 def _delete_repository_rows() -> None:
