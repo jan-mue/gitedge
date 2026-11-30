@@ -1,4 +1,5 @@
 import uuid
+from typing import TYPE_CHECKING
 
 import pytest
 from pydantic_ai.conversation import Conversation
@@ -7,16 +8,17 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserProm
 from sqlalchemy import select
 
 from app.clients.agent_conversations import PostgresConversationStore
-from app.clients.database import create_db_engine, create_session_factory
 from app.entities.agents import AgentConversation
 from app.entities.users import User
 
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 
 async def test_postgres_conversation_store_round_trips_and_guards_revisions(
-    infrastructure: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    del infrastructure
-    async with create_db_engine() as engine, create_session_factory(engine)() as db:
+    async with session_factory() as db:
         user = await db.scalar(select(User).where(User.email == "admin@example.com"))
         assert user is not None
         store = PostgresConversationStore(db)

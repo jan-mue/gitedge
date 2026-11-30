@@ -11,7 +11,6 @@ from redis.asyncio import Redis
 from sqlalchemy import delete, select
 
 from app.clients.agent_streams import AgentStreamStore
-from app.clients.database import create_db_engine, create_session_factory
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind
 from app.entities.agents import AgentConversation, AgentRun
@@ -21,9 +20,8 @@ from tests.integration.agents.containers import OLLAMA_MODEL
 
 if TYPE_CHECKING:
     import pytest
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
     from testcontainers.community.ollama import OllamaContainer
-
-    from tests.conftest import RestateHarness
 
 
 async def keep_watching(streams: AgentStreamStore, run_id: str, watcher_id: str) -> None:
@@ -33,10 +31,10 @@ async def keep_watching(streams: AgentStreamStore, run_id: str, watcher_id: str)
         await asyncio.sleep(5)
 
 
-async def run_agent(harness: RestateHarness, run_id: uuid.UUID) -> str:
+async def run_agent(ingress_url: str, run_id: uuid.UUID) -> str:
     """Invoke the durable agent through Restate ingress, as the production queue does."""
     async with httpx2.AsyncClient(timeout=300) as client:
-        response = await client.post(f"{harness.ingress_url}/GitEdgeAgentRuns/run", json=str(run_id))
+        response = await client.post(f"{ingress_url}/GitEdgeAgentRuns/run", json=str(run_id))
         response.raise_for_status()
         result: str = response.json()
         return result
@@ -45,7 +43,7 @@ async def run_agent(harness: RestateHarness, run_id: uuid.UUID) -> str:
 async def test_restate_agent_only_notifies_background_runs(
     infrastructure: dict[str, str],
     agent_ollama: OllamaContainer,
-    restate_harness: RestateHarness,
+    session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", f"{agent_ollama.get_endpoint()}/v1")
@@ -54,7 +52,7 @@ async def test_restate_agent_only_notifies_background_runs(
     watched_run_id = uuid.uuid4()
     background_run_id = uuid.uuid4()
 
-    async with create_db_engine() as engine, create_session_factory(engine)() as db:
+    async with session_factory() as db:
         user = await db.scalar(select(User).where(User.email == "admin@example.com"))
         assert user is not None
         db.add(AgentConversation(id=conversation_id, user_id=user.id, title="Presence"))
@@ -79,14 +77,14 @@ async def test_restate_agent_only_notifies_background_runs(
         await streams.watch(watched, "browser")
         refresh = asyncio.create_task(keep_watching(streams, watched, "browser"))
         try:
-            assert await run_agent(restate_harness, watched_run_id) == watched
+            assert await run_agent(infrastructure["RESTATE_INGRESS_URL"], watched_run_id) == watched
         finally:
             refresh.cancel()
             await asyncio.gather(refresh, return_exceptions=True)
             await streams.unwatch(watched, "browser")
-        assert await run_agent(restate_harness, background_run_id) == str(background_run_id)
+        assert await run_agent(infrastructure["RESTATE_INGRESS_URL"], background_run_id) == str(background_run_id)
 
-    async with create_db_engine() as engine, create_session_factory(engine)() as db:
+    async with session_factory() as db:
         runs = {
             run.id: run for run in await db.scalars(select(AgentRun).where(AgentRun.conversation_id == conversation_id))
         }
