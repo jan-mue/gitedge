@@ -2,23 +2,24 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import json
 import os
 import random
 import socket
 import string
 import sys
-import urllib.request
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+import httpx2
 import psycopg
 import pytest
 import redis
 from alembic.command import upgrade
 from alembic.config import Config
 from pydantic import PostgresDsn, TypeAdapter
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 from testcontainers.mailpit import MailpitContainer
 from testcontainers.minio import MinioContainer
 from testcontainers.postgres import PostgresContainer
@@ -26,6 +27,7 @@ from testcontainers.redis import RedisContainer
 from xprocess import ProcessStarter
 
 from app.clients.blob_storage import S3Client
+from app.clients.database import create_session_factory
 from app.config import settings
 from app.constants import BACKEND_DIR
 from app.utils.security import get_password_hash
@@ -33,6 +35,7 @@ from app.utils.security import get_password_hash
 if TYPE_CHECKING:
     from collections.abc import Coroutine, Generator
 
+    from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
     from xprocess import XProcess
 
 
@@ -129,6 +132,21 @@ def infrastructure(mailpit_smtp_host: str, mailpit_smtp_port: int) -> Generator[
             conn.commit()
 
         yield env
+
+
+@pytest.fixture(scope="session")
+def db_engine(infrastructure: dict[str, str]) -> Generator[AsyncEngine]:
+    """Create one loop-neutral engine for all in-process integration tests."""
+    del infrastructure
+    engine = create_async_engine(str(settings.DATABASE_URL), poolclass=NullPool)
+    yield engine
+    asyncio.run(engine.dispose())
+
+
+@pytest.fixture(scope="session")
+def session_factory(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Reuse one session factory while each test gets an isolated transaction."""
+    return create_session_factory(db_engine)
 
 
 def _delete_repository_rows() -> None:
@@ -288,22 +306,11 @@ def test_user(backend_url: str, random_email: str, random_password: str) -> User
 
 def create_user_via_api(api_base_url: str, email: str, password: str) -> dict[str, Any]:
     """Create a user via the private API."""
-    data = json.dumps(
-        {
-            "email": email,
-            "password": password,
-            "display_name": "Test User",
-        }
-    ).encode("utf-8")
-
-    # TODO: use httpx
-    req = urllib.request.Request(
-        f"{api_base_url}/api/v1/private/users/",
-        data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
-    with urllib.request.urlopen(req) as response:
-        result: dict[str, Any] = json.loads(response.read().decode("utf-8"))
+    with httpx2.Client() as client:
+        response = client.post(
+            f"{api_base_url}/api/v1/private/users/",
+            json={"email": email, "password": password, "display_name": "Test User"},
+        )
+        response.raise_for_status()
+        result: dict[str, Any] = response.json()
         return result

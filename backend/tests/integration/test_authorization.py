@@ -5,10 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
 from app.clients.authorization import SQLAuthorizationStore
-from app.clients.database import create_session_factory
 from app.clients.organizations import SQLOrganizationStore
 from app.clients.repositories import SQLRepositoryStore
 from app.clients.users import SQLUserStore
@@ -22,100 +19,96 @@ from tests.conftest import _run_async
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
-    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
-def test_authorization_persistence(infrastructure: dict[str, str], mocker: MockerFixture) -> None:
-    _run_async(check_authorization_persistence(infrastructure["DATABASE_URL"], mocker))
+def test_authorization_persistence(session_factory: async_sessionmaker[AsyncSession], mocker: MockerFixture) -> None:
+    _run_async(check_authorization_persistence(session_factory, mocker))
 
 
-async def check_authorization_persistence(database_url: str, mocker: MockerFixture) -> None:
-    engine = create_async_engine(database_url)
-    try:
-        async with create_session_factory(engine)() as db:
-            users = SQLUserStore(db)
-            organizations = SQLOrganizationStore(db)
-            repositories = SQLRepositoryStore(db)
-            facts = SQLAuthorizationStore(db)
-            authorization = AuthorizationService(facts, repositories, organizations, users)
-            suffix = uuid.uuid4().hex
-            admin = User(
-                name=f"admin-{suffix}",
-                lower_name=f"admin-{suffix}",
-                email=f"admin-{suffix}@example.com",
-                hashed_password="unused",
-                is_active=True,
-            )
-            member = User(
-                display_name=f"Display {suffix}",
-                name=f"member-{suffix}",
-                lower_name=f"member-{suffix}",
-                email=f"member-{suffix}@example.com",
-                hashed_password="unused",
-                is_active=True,
-            )
-            await users.add(admin)
-            await users.add(member)
-            for query in [member.name.upper(), member.email, f"Display {suffix}"]:
-                assert [candidate.id for candidate in await users.search(query)] == [member.id]
-            assert not await users.search("%")
-            assert not await users.search("_")
-            organization = Organization(name=f"org-{suffix}", lower_name=f"org-{suffix}")
-            await facts.create_organization(organization, admin.id)
-            assert (await facts.members(organization.id))[0].is_admin
-            repository = Repository(name="private", owner_id=organization.id, is_private=True)
-            await repositories.add(repository)
-            await authorization.set_member(organization.name, member.id, False, admin)
-            team = await authorization.create_team(organization.name, "developers", admin)
-            await authorization.set_team_member(organization.name, team.id, member.id, admin)
-            await authorization.set_team_member(organization.name, team.id, admin.id, admin)
-            grant = await authorization.set_collaborator(
-                repository, CollaboratorInput(team_id=team.id, role=RepositoryRole.WRITE), admin
-            )
-            grant_id = grant.id
-            repository_id = repository.id
-            await db.reset()
-            repository = await repositories.get(repository_id)
-            assert await authorization.can(repository, member, "git:write")
-            candidates = [admin, member] + [
-                User(id=uuid.uuid4(), name=f"outsider-{index}", is_active=True) for index in range(500)
-            ]
-            query = mocker.spy(db, "execute")
-            try:
-                assert await authorization.visible_users(repository, candidates) == [admin, member]
-                query.assert_awaited_once()
-            finally:
-                mocker.stop(query)
-            await check_batched_repository_roles(db, authorization, repository, admin, member, team.id, mocker)
-            await repositories.update(repository, {"name": "renamed"})
-            assert await authorization.can(repository, member, "git:write")
-            await authorization.remove_member(organization.name, member.id, admin)
-            assert [item.user_id for item in await facts.team_members(team.id)] == [admin.id]
-            stale_team_member = TeamMember(team_id=team.id, user_id=member.id)
-            await facts.save(stale_team_member)
-            assert not await authorization.can(repository, member)
-            assert await authorization.visible_users(repository, [admin, member]) == [admin]
-            await facts.remove(stale_team_member)
-            assert not await authorization.can(repository, member)
-            await authorization.set_member(organization.name, member.id, False, admin)
-            assert not await authorization.can(repository, member)
-            await authorization.set_team_member(organization.name, team.id, member.id, admin)
-            assert await authorization.can(repository, member, "git:write")
-            team = await authorization.team(organization.name, team.id, admin)
-            await facts.remove(team)
-            assert not any(item.id == grant_id for item in await facts.collaborators(repository_id))
-            assert not await facts.team_members(team.id)
-            assert not await authorization.can(repository, member)
-            await authorization.set_collaborator(
-                repository, CollaboratorInput(user_id=member.id, role=RepositoryRole.READ), admin
-            )
-            await repositories.delete(repository)
-            assert not await facts.collaborators(repository_id)
-            await organizations.delete(await organizations.get(organization.id))
-            await users.delete(await users.get(member.id))
-            await users.delete(await users.get(admin.id))
-    finally:
-        await engine.dispose()
+async def check_authorization_persistence(factory: async_sessionmaker[AsyncSession], mocker: MockerFixture) -> None:
+    async with factory() as db:
+        users = SQLUserStore(db)
+        organizations = SQLOrganizationStore(db)
+        repositories = SQLRepositoryStore(db)
+        facts = SQLAuthorizationStore(db)
+        authorization = AuthorizationService(facts, repositories, organizations, users)
+        suffix = uuid.uuid4().hex
+        admin = User(
+            name=f"admin-{suffix}",
+            lower_name=f"admin-{suffix}",
+            email=f"admin-{suffix}@example.com",
+            hashed_password="unused",
+            is_active=True,
+        )
+        member = User(
+            display_name=f"Display {suffix}",
+            name=f"member-{suffix}",
+            lower_name=f"member-{suffix}",
+            email=f"member-{suffix}@example.com",
+            hashed_password="unused",
+            is_active=True,
+        )
+        await users.add(admin)
+        await users.add(member)
+        for query in [member.name.upper(), member.email, f"Display {suffix}"]:
+            assert [candidate.id for candidate in await users.search(query)] == [member.id]
+        assert not await users.search("%")
+        assert not await users.search("_")
+        organization = Organization(name=f"org-{suffix}", lower_name=f"org-{suffix}")
+        await facts.create_organization(organization, admin.id)
+        assert (await facts.members(organization.id))[0].is_admin
+        repository = Repository(name="private", owner_id=organization.id, is_private=True)
+        await repositories.add(repository)
+        await authorization.set_member(organization.name, member.id, False, admin)
+        team = await authorization.create_team(organization.name, "developers", admin)
+        await authorization.set_team_member(organization.name, team.id, member.id, admin)
+        await authorization.set_team_member(organization.name, team.id, admin.id, admin)
+        grant = await authorization.set_collaborator(
+            repository, CollaboratorInput(team_id=team.id, role=RepositoryRole.WRITE), admin
+        )
+        grant_id = grant.id
+        repository_id = repository.id
+        await db.reset()
+        repository = await repositories.get(repository_id)
+        assert await authorization.can(repository, member, "git:write")
+        candidates = [admin, member] + [
+            User(id=uuid.uuid4(), name=f"outsider-{index}", is_active=True) for index in range(500)
+        ]
+        query = mocker.spy(db, "execute")
+        try:
+            assert await authorization.visible_users(repository, candidates) == [admin, member]
+            query.assert_awaited_once()
+        finally:
+            mocker.stop(query)
+        await check_batched_repository_roles(db, authorization, repository, admin, member, team.id, mocker)
+        await repositories.update(repository, {"name": "renamed"})
+        assert await authorization.can(repository, member, "git:write")
+        await authorization.remove_member(organization.name, member.id, admin)
+        assert [item.user_id for item in await facts.team_members(team.id)] == [admin.id]
+        stale_team_member = TeamMember(team_id=team.id, user_id=member.id)
+        await facts.save(stale_team_member)
+        assert not await authorization.can(repository, member)
+        assert await authorization.visible_users(repository, [admin, member]) == [admin]
+        await facts.remove(stale_team_member)
+        assert not await authorization.can(repository, member)
+        await authorization.set_member(organization.name, member.id, False, admin)
+        assert not await authorization.can(repository, member)
+        await authorization.set_team_member(organization.name, team.id, member.id, admin)
+        assert await authorization.can(repository, member, "git:write")
+        team = await authorization.team(organization.name, team.id, admin)
+        await facts.remove(team)
+        assert not any(item.id == grant_id for item in await facts.collaborators(repository_id))
+        assert not await facts.team_members(team.id)
+        assert not await authorization.can(repository, member)
+        await authorization.set_collaborator(
+            repository, CollaboratorInput(user_id=member.id, role=RepositoryRole.READ), admin
+        )
+        await repositories.delete(repository)
+        assert not await facts.collaborators(repository_id)
+        await organizations.delete(await organizations.get(organization.id))
+        await users.delete(await users.get(member.id))
+        await users.delete(await users.get(admin.id))
 
 
 async def check_batched_repository_roles(
