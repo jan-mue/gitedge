@@ -126,7 +126,9 @@ def find_last_email(mailpit_http_url: str, recipient_filter: str | None = None, 
     with httpx2.Client(timeout=1) as client:
         while time.time() - start_time < timeout_seconds:
             try:
-                messages = client.get(f"{mailpit_http_url}/api/v1/messages").json().get("messages", [])
+                response = client.get(f"{mailpit_http_url}/api/v1/messages")
+                response.raise_for_status()
+                messages = response.json().get("messages", [])
                 if recipient_filter:
                     messages = [
                         message
@@ -146,5 +148,7 @@ def find_last_email(mailpit_http_url: str, recipient_filter: str | None = None, 
 
 def get_email_html(mailpit_http_url: str, message_id: str) -> str:
     with httpx2.Client(timeout=5) as client:
-        html: str = client.get(f"{mailpit_http_url}/api/v1/message/{message_id}").json().get("HTML", "")
+        response = client.get(f"{mailpit_http_url}/api/v1/message/{message_id}")
+        response.raise_for_status()
+        html: str = response.json().get("HTML", "")
         return html

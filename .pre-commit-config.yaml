@@ -26,7 +26,7 @@ repos:
         args: [--fix, --exit-non-zero-on-fix]
       - id: ruff-format
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: 53d9c26363b275be71a9342a87d55c0d1825cc06 # frozen: v0.0.107
+    rev: 31ea340b6f1d06c26485118b1265e49cfc4fb114 # frozen: v0.0.108
     hooks:
       - id: ty
   - repo: https://github.com/codespell-project/codespell
@@ -77,7 +77,7 @@ repos:
     hooks:
       - id: shfmt
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: 0eb9e4a60caf04df64b499ed1e8bef55f4440eae # frozen: v1.33.0
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
     hooks:
       - id: zizmor
   - repo: https://github.com/jendrikseipp/vulture
