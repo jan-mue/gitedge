@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
-import urllib.request
 from pathlib import Path
+
+import httpx2
 
 from tests.git import configure_git_auth
 
@@ -138,12 +139,13 @@ def test_info_refs_endpoint(app_url: str) -> None:
         _run_git(source_dir, ["push", "-u", "origin", "main"])
 
     info_refs_url = f"{remote_url}/info/refs?service=git-upload-pack"
-    req = urllib.request.Request(info_refs_url)
-    with urllib.request.urlopen(req, timeout=30) as response:
-        content = response.read().decode("utf-8")
-        # Should contain service advertisement and refs
-        assert "git-upload-pack" in content, "Response should advertise git-upload-pack"
-        assert "refs/heads/main" in content, "Response should contain refs/heads/main"
+    with httpx2.Client(timeout=30) as client:
+        response = client.get(info_refs_url)
+        response.raise_for_status()
+        content = response.text
+    # Should contain service advertisement and refs
+    assert "git-upload-pack" in content, "Response should advertise git-upload-pack"
+    assert "refs/heads/main" in content, "Response should contain refs/heads/main"
 
 
 def _run_git(cwd: Path, args: list[str]) -> str:
