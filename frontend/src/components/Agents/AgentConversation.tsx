@@ -10,11 +10,11 @@ import "streamdown/styles.css"
 import { z } from "zod"
 import {
   agentsCancelRunMutation,
+  agentsConversationsQueryKey,
   agentsMessagesOptions,
   agentsMessagesQueryKey,
   agentsRunsOptions,
   agentsRunsQueryKey,
-  agentsSessionsQueryKey,
   agentsSubmitMutation,
 } from "@/client/@tanstack/react-query.gen"
 import {
@@ -48,7 +48,7 @@ import {
 } from "@/components/design-system"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
-import type { RunPublic, SessionPublic } from "./api"
+import type { ConversationPublic, RunPublic } from "./api"
 import { type ReasoningTiming, useAgentRun } from "./use-agent-run"
 
 const promptSchema = z.object({ prompt: z.string().trim().min(1).max(100000) })
@@ -435,44 +435,45 @@ const ConversationError = ({
 }
 
 export const AgentConversation = ({
-  session,
+  conversation,
   model,
   models,
   onModelChange,
 }: {
-  session: SessionPublic
+  conversation: ConversationPublic
   model: string
   models: string[]
   onModelChange: (value: string) => void
 }) => {
   const query = useQueryClient()
   const history = useQuery({
-    ...agentsMessagesOptions({ path: { session_id: session.id } }),
+    ...agentsMessagesOptions({ path: { conversation_id: conversation.id } }),
     staleTime: Infinity,
   })
-  const turns = useQuery(agentsRunsOptions({ path: { session_id: session.id } }))
+  const turns = useQuery(agentsRunsOptions({ path: { conversation_id: conversation.id } }))
   const lastFinished = turns.data
     ?.filter((turn) => turn.status !== "pending" && turn.status !== "running")
     .slice(-1)[0]?.id
   useEffect(() => {
     if (lastFinished)
-      query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { session_id: session.id } }) })
-  }, [lastFinished, query, session.id])
+      query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversation.id } }) })
+  }, [lastFinished, query, conversation.id])
   const active = turns.data?.find((turn) => turn.status === "pending" || turn.status === "running")
   const historyMessages = (history.data ?? []) as unknown as Message[]
-  const live = useAgentRun(session.id, active, historyMessages, !history.isPending && !history.isFetching)
+  const live = useAgentRun(conversation.id, active, historyMessages, !history.isPending && !history.isFetching)
   const submitRun = useMutation({ ...agentsSubmitMutation() })
   const submit = async (prompt: string) => {
     await submitRun.mutateAsync({
-      path: { session_id: session.id },
+      path: { conversation_id: conversation.id },
       body: { request_id: crypto.randomUUID(), prompt, model },
     })
-    await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { session_id: session.id } }) })
-    await query.invalidateQueries({ queryKey: agentsSessionsQueryKey() })
+    await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+    await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
   }
   const cancel = useMutation({
     ...agentsCancelRunMutation(),
-    onSuccess: () => query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { session_id: session.id } }) }),
+    onSuccess: () =>
+      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) }),
   })
   const messages = live.messages.length > 0 ? live.messages : historyMessages
   const tokens = useMemo(() => estimateTokens(messages), [messages])

@@ -56,20 +56,19 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
     """Authorize at execution time and durably publish a terminal state."""
     if isinstance(resources, FailedDependency):
         raise resources.error
-    store = resources.store
-    turn = await store.run(uuid.UUID(run_id))
+    turn = await resources.runs.find(uuid.UUID(run_id))
     if turn is None:
         raise restate.TerminalError("Agent run unavailable")
-    session = await store.get(turn.session_id)
+    conversation_row = await resources.conversations.get(turn.conversation_id)
     streams = resources.streams
 
     async def load_input() -> dict:
-        user = await resources.users.get(session.user_id)
+        user = await resources.users.get(conversation_row.user_id)
         if not user.is_active:
             raise restate.TerminalError("Chat access revoked")
-        conversation = await resources.conversations.load(str(session.id), scope=str(user.id))
+        conversation = await resources.conversation_store.load(str(conversation_row.id), scope=str(user.id))
         if conversation is None:
-            conversation = Conversation(conversation_id=str(session.id))
+            conversation = Conversation(conversation_id=str(conversation_row.id))
         return {
             "status": turn.status,
             "prompt": turn.prompt,
@@ -85,7 +84,7 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
         conversation = ConversationTypeAdapter.validate_json(data["conversation"])
         request = AgentTurnRequest(
             run_id=run_id,
-            session_id=str(session.id),
+            conversation_id=str(conversation_row.id),
             user_id=uuid.UUID(data["user_id"]),
             prompt=data["prompt"],
             model=data["model"],
@@ -93,17 +92,17 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
         async with get_run_deps(request) as deps, get_chat_model(request) as model:
             if await streams.cancelled(run_id):
                 raise RunCancelled("Run stopped")
-            started = RunStartedEvent(thread_id=str(session.id), run_id=run_id)
+            started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
             await ctx.run_typed(
                 "publish started turn",
                 partial(streams.append, run_id, "start", started.model_dump_json(by_alias=True)),
                 STEP_RETRIES,
             )
-            await ctx.run_typed("mark running", partial(store.start, turn), STEP_RETRIES)
+            await ctx.run_typed("mark running", partial(resources.runs.start, turn), STEP_RETRIES)
             result = await run_chat_agent(
                 deps,
                 run_id=run_id,
-                session_id=str(session.id),
+                conversation_id=str(conversation_row.id),
                 prompt=request.prompt,
                 model=model,
                 conversation=conversation,
@@ -111,11 +110,11 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
             )
             await ctx.run_typed(
                 "save conversation",
-                partial(persist_conversation, resources.conversations, result, data["user_id"]),
+                partial(persist_conversation, resources.conversation_store, result, data["user_id"]),
                 STEP_RETRIES,
             )
-            await ctx.run_typed("save completed run", partial(store.finish, turn), STEP_RETRIES)
-            event = RunFinishedEvent(thread_id=str(session.id), run_id=run_id)
+            await ctx.run_typed("save completed run", partial(resources.runs.finish, turn), STEP_RETRIES)
+            event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
             await ctx.run_typed(
                 "publish completed turn",
                 partial(streams.append, run_id, "terminal", event.model_dump_json(by_alias=True)),
@@ -126,7 +125,7 @@ async def run(ctx: restate.Context, run_id: str, resources: AgentRunResourcesDep
         logger.warning("Agent run %s failed (%s)", run_id, type(error).__name__)
         # Never expose provider responses or credential errors in notifications.
         code = failure_code(error)
-        await ctx.run_typed("save failed run", partial(store.fail, turn, code), STEP_RETRIES)
+        await ctx.run_typed("save failed run", partial(resources.runs.fail, turn, code), STEP_RETRIES)
         failure = RunErrorEvent(message="Agent run failed", code=code)
         await ctx.run_typed(
             "publish failed run",

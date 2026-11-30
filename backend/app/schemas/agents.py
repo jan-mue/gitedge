@@ -6,13 +6,13 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class SessionCreate(BaseModel):
+class ConversationCreate(BaseModel):
     """Start a private chat conversation."""
 
     title: str = Field(min_length=1, max_length=200)
 
 
-class SessionPublic(BaseModel):
+class ConversationPublic(BaseModel):
     """Conversation listing entry."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -36,7 +36,7 @@ class RunPublic(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
-    session_id: uuid.UUID
+    conversation_id: uuid.UUID
     status: str
     invocation_id: str | None
     error: str | None
@@ -46,7 +46,7 @@ class RunPublic(BaseModel):
     finished_at: datetime | None
 
 
-class SessionUpdate(BaseModel):
+class ConversationUpdate(BaseModel):
     """Persistent sidebar preferences."""
 
     title: str | None = Field(default=None, min_length=1, max_length=200)

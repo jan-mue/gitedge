@@ -23,7 +23,12 @@ from upstash_redis.asyncio import Redis as UpstashRedis
 from app.agents.providers import chat_model
 from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_streams import AgentEventStore, AgentStreamStore
-from app.clients.agents import AgentStore
+from app.clients.agents import (
+    AgentConversationStore,
+    AgentRunStore,
+    SQLAgentConversationStore,
+    SQLAgentRunStore,
+)
 from app.clients.database import create_db_engine, create_session_factory
 from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
@@ -82,20 +87,28 @@ async def get_session(factory: SessionFactoryDep) -> AsyncGenerator[AsyncSession
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-def get_agent_store(session: SessionDep) -> AgentStore:
-    """Keep store construction inside the dependency graph, not SDK signature introspection."""
-    return AgentStore(session)
+def get_agent_conversation_store(session: SessionDep) -> AgentConversationStore:
+    """Keep conversation store construction inside the dependency graph."""
+    return SQLAgentConversationStore(session)
 
 
-AgentStoreDep = Annotated[AgentStore, Depends(get_agent_store)]
+AgentConversationStoreDep = Annotated[AgentConversationStore, Depends(get_agent_conversation_store)]
 
 
-def get_agent_conversations(session: SessionDep) -> PostgresConversationStore:
-    """Build the conversation store on the invocation-scoped database session."""
+def get_agent_run_store(session: SessionDep) -> AgentRunStore:
+    """Keep durable run store construction inside the dependency graph."""
+    return SQLAgentRunStore(session)
+
+
+AgentRunStoreDep = Annotated[AgentRunStore, Depends(get_agent_run_store)]
+
+
+def get_conversation_store(session: SessionDep) -> PostgresConversationStore:
+    """Build the message store on the invocation-scoped database session."""
     return PostgresConversationStore(session)
 
 
-AgentConversationsDep = Annotated[PostgresConversationStore, Depends(get_agent_conversations)]
+ConversationStoreDep = Annotated[PostgresConversationStore, Depends(get_conversation_store)]
 UserStoreDep = Annotated[UserStore, Depends(SQLUserStore, db=Depends(get_session))]
 
 
@@ -144,20 +157,28 @@ StreamsDep = Annotated[AgentStreamStore, Depends(get_streams)]
 class AgentRunResources:
     """Database authorization and conversation resources for one durable run."""
 
-    store: AgentStore
-    conversations: PostgresConversationStore
+    conversations: AgentConversationStore
+    runs: AgentRunStore
+    conversation_store: PostgresConversationStore
     users: UserStore
     streams: AgentEventStore
 
 
 def get_run_resources(
-    store: AgentStoreDep,
-    conversations: AgentConversationsDep,
+    conversations: AgentConversationStoreDep,
+    runs: AgentRunStoreDep,
+    conversation_store: ConversationStoreDep,
     users: UserStoreDep,
     streams: StreamsDep,
 ) -> AgentRunResources:
     """Cache stores once within this run's dependency chain."""
-    return AgentRunResources(store=store, conversations=conversations, users=users, streams=streams)
+    return AgentRunResources(
+        conversations=conversations,
+        runs=runs,
+        conversation_store=conversation_store,
+        users=users,
+        streams=streams,
+    )
 
 
 AgentRunResourcesDep = Annotated[AgentRunResources, Depends(get_run_resources)]

@@ -20,7 +20,14 @@ from upstash_redis.asyncio import Redis as UpstashRedis
 
 from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
 from app.clients.agent_streams import AgentStreamStore
+from app.clients.agents import (
+    AgentConversationStore,
+    AgentRunStore,
+    SQLAgentConversationStore,
+    SQLAgentRunStore,
+)
 from app.clients.authorization import AuthorizationStore, SQLAuthorizationStore
 from app.clients.blob_storage import BlobStorageClient, S3Client, VercelBlobClient
 from app.clients.cache import (
@@ -54,6 +61,7 @@ from app.exceptions import AuthenticationError, InvalidPersonalAccessTokenError,
 from app.permissions import account_can
 from app.schemas.token import TokenPayload
 from app.services.activity import ActivityService
+from app.services.agents import AgentService
 from app.services.authorization import AuthorizationService
 from app.services.comments import CommentService
 from app.services.crud import CrudService
@@ -105,6 +113,43 @@ def get_conversation_store(session: SessionDep) -> ConversationStore:
 
 
 ConversationStoreDep = Annotated[ConversationStore, Depends(get_conversation_store)]
+
+
+def get_agent_conversation_store(session: SessionDep) -> AgentConversationStore:
+    """Store agent conversations in the request database or an in-memory override."""
+    return SQLAgentConversationStore(session)
+
+
+AgentConversationStoreDep = Annotated[AgentConversationStore, Depends(get_agent_conversation_store)]
+
+
+def get_agent_run_store(session: SessionDep) -> AgentRunStore:
+    """Store durable agent runs in the request database or an in-memory override."""
+    return SQLAgentRunStore(session)
+
+
+AgentRunStoreDep = Annotated[AgentRunStore, Depends(get_agent_run_store)]
+
+
+def get_agent_invocations() -> AgentInvocationClient:
+    """Submit agent runs to Restate or an in-memory override."""
+    return RestateInvocationClient()
+
+
+AgentInvocationClientDep = Annotated[AgentInvocationClient, Depends(get_agent_invocations)]
+
+
+def get_agent_service(
+    conversations: AgentConversationStoreDep,
+    runs: AgentRunStoreDep,
+    conversation_store: ConversationStoreDep,
+    invocations: AgentInvocationClientDep,
+) -> AgentService:
+    """Wire agent stores using request-scoped dependencies."""
+    return AgentService(conversations, runs, conversation_store, invocations)
+
+
+AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]
 
 
 def get_user_store(session: SessionDep) -> UserStore:

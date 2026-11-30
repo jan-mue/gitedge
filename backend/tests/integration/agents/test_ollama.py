@@ -17,7 +17,9 @@ async def test_ollama_durable_turn(agent_model_resources: AgentModelResources, a
     @service.handler()
     async def run(_ctx: restate.Context, prompt: str) -> str:
         async with agent_model_resources(None) as (deps, model):
-            await run_chat_agent(deps, run_id="ollama-turn", session_id="ollama-session", prompt=prompt, model=model)
+            await run_chat_agent(
+                deps, run_id="ollama-turn", conversation_id="ollama-conversation", prompt=prompt, model=model
+            )
             return "done"
 
     async with restate.create_test_harness(

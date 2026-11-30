@@ -9,7 +9,7 @@ class AgentTurnRequest(BaseModel):
     """Server-selected identity and conversation scope for one run."""
 
     run_id: str
-    session_id: str
+    conversation_id: str
     user_id: uuid.UUID
     prompt: str
     model: str

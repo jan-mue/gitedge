@@ -13,13 +13,13 @@ import {
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import {
-  agentsCreateSessionMutation,
-  agentsDeleteSessionMutation,
+  agentsConversationsOptions,
+  agentsConversationsQueryKey,
+  agentsCreateConversationMutation,
+  agentsDeleteConversationMutation,
   agentsModelsOptions,
-  agentsSessionsOptions,
-  agentsSessionsQueryKey,
   agentsSubmitMutation,
-  agentsUpdateSessionMutation,
+  agentsUpdateConversationMutation,
 } from "@/client/@tanstack/react-query.gen"
 import {
   Button,
@@ -32,7 +32,7 @@ import {
 } from "@/components/design-system"
 import { extractErrorMessage } from "@/utils"
 import { AgentComposer, AgentConversation } from "./AgentConversation"
-import type { SessionPublic } from "./api"
+import type { ConversationPublic } from "./api"
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>
@@ -41,14 +41,14 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
   </section>
 )
 
-const SessionRow = ({
+const ConversationRow = ({
   chat,
   selected,
   onSelect,
 }: {
-  chat: SessionPublic
+  chat: ConversationPublic
   selected?: string
-  onSelect: (session?: string) => void
+  onSelect: (conversation?: string) => void
 }) => (
   <Button variant="agentChat" aria-pressed={selected === chat.id} onClick={() => onSelect(chat.id)}>
     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
@@ -58,7 +58,7 @@ const SessionRow = ({
 )
 
 const ChatSidebar = ({
-  sessions,
+  conversations,
   selected,
   filter,
   searchOpen,
@@ -66,15 +66,15 @@ const ChatSidebar = ({
   onFilterChange,
   onSelect,
 }: {
-  sessions?: SessionPublic[]
-  selected?: SessionPublic
+  conversations?: ConversationPublic[]
+  selected?: ConversationPublic
   filter: string
   searchOpen: boolean
   onToggleSearch: () => void
   onFilterChange: (value: string) => void
-  onSelect: (session?: string) => void
+  onSelect: (conversation?: string) => void
 }) => {
-  const visible = sessions?.filter((chat) => chat.title.toLowerCase().includes(filter.toLowerCase()))
+  const visible = conversations?.filter((chat) => chat.title.toLowerCase().includes(filter.toLowerCase()))
   const pinned = visible?.filter((chat) => chat.pinned) ?? []
   const recents = visible?.filter((chat) => !chat.pinned) ?? []
   return (
@@ -113,13 +113,15 @@ const ChatSidebar = ({
         {pinned.length > 0 && (
           <Section title="Pinned">
             {pinned.map((chat) => (
-              <SessionRow key={chat.id} chat={chat} selected={selected?.id} onSelect={onSelect} />
+              <ConversationRow key={chat.id} chat={chat} selected={selected?.id} onSelect={onSelect} />
             ))}
           </Section>
         )}
         <Section title="Recents">
           {recents.length ? (
-            recents.map((chat) => <SessionRow key={chat.id} chat={chat} selected={selected?.id} onSelect={onSelect} />)
+            recents.map((chat) => (
+              <ConversationRow key={chat.id} chat={chat} selected={selected?.id} onSelect={onSelect} />
+            ))
           ) : (
             <p className="px-2 text-sm text-muted-foreground">No chats</p>
           )}
@@ -180,9 +182,9 @@ export const AgentWorkspace = () => {
   const [searchOpen, setSearchOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [mobile, setMobile] = useState(false)
-  const sessions = useQuery(agentsSessionsOptions())
+  const conversations = useQuery(agentsConversationsOptions())
   const models = useQuery(agentsModelsOptions())
-  const selected = sessions.data?.find((chat) => chat.id === search.session)
+  const selected = conversations.data?.find((chat) => chat.id === search.conversation)
   const currentModel = models.data?.length
     ? models.data.includes(model ?? "")
       ? (model as string)
@@ -192,40 +194,40 @@ export const AgentWorkspace = () => {
     setModel(value)
     localStorage.setItem("gitedge:agents:model", value)
   }
-  const select = (session?: string) => {
-    navigate({ to: "/agents", search: session ? { session } : {} })
+  const select = (conversation?: string) => {
+    navigate({ to: "/agents", search: conversation ? { conversation } : {} })
     setMobile(false)
   }
   const patch = useMutation({
-    ...agentsUpdateSessionMutation(),
-    onSuccess: () => query.invalidateQueries({ queryKey: agentsSessionsQueryKey() }),
+    ...agentsUpdateConversationMutation(),
+    onSuccess: () => query.invalidateQueries({ queryKey: agentsConversationsQueryKey() }),
   })
   const remove = useMutation({
-    ...agentsDeleteSessionMutation(),
+    ...agentsDeleteConversationMutation(),
     onSuccess: async (_, variables) => {
-      query.setQueryData<SessionPublic[]>(agentsSessionsQueryKey(), (old) =>
-        old?.filter((chat) => chat.id !== variables.path.session_id),
+      query.setQueryData<ConversationPublic[]>(agentsConversationsQueryKey(), (old) =>
+        old?.filter((chat) => chat.id !== variables.path.conversation_id),
       )
       setDeleteOpen(false)
-      if (search.session === variables.path.session_id) select()
-      await query.invalidateQueries({ queryKey: agentsSessionsQueryKey() })
+      if (search.conversation === variables.path.conversation_id) select()
+      await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     },
   })
-  const createSession = useMutation({ ...agentsCreateSessionMutation() })
+  const createConversation = useMutation({ ...agentsCreateConversationMutation() })
   const submit = useMutation({ ...agentsSubmitMutation() })
   const create = async (prompt: string) => {
-    const chat = await createSession.mutateAsync({ body: { title: prompt.slice(0, 200) } })
-    query.setQueryData<SessionPublic[]>(agentsSessionsQueryKey(), (old) => [chat, ...(old ?? [])])
+    const chat = await createConversation.mutateAsync({ body: { title: prompt.slice(0, 200) } })
+    query.setQueryData<ConversationPublic[]>(agentsConversationsQueryKey(), (old) => [chat, ...(old ?? [])])
     await submit.mutateAsync({
-      path: { session_id: chat.id },
+      path: { conversation_id: chat.id },
       body: { request_id: crypto.randomUUID(), prompt, model: currentModel },
     })
     select(chat.id)
-    await query.invalidateQueries({ queryKey: agentsSessionsQueryKey() })
+    await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
   }
   const sidebar = (
     <ChatSidebar
-      sessions={sessions.data}
+      conversations={conversations.data}
       selected={selected}
       filter={filter}
       searchOpen={searchOpen}
@@ -254,7 +256,12 @@ export const AgentWorkspace = () => {
                 size="icon-sm"
                 aria-label={selected.pinned ? "Unpin chat" : "Pin chat"}
                 aria-pressed={!!selected.pinned}
-                onClick={() => patch.mutate({ path: { session_id: selected.id }, body: { pinned: !selected.pinned } })}
+                onClick={() =>
+                  patch.mutate({
+                    path: { conversation_id: selected.id },
+                    body: { pinned: !selected.pinned },
+                  })
+                }
               >
                 <Pin className="size-4" />
               </Button>
@@ -264,7 +271,7 @@ export const AgentWorkspace = () => {
                 aria-label="Archive chat"
                 disabled={!!selected.active_run}
                 onClick={() => {
-                  patch.mutate({ path: { session_id: selected.id }, body: { archived: true } })
+                  patch.mutate({ path: { conversation_id: selected.id }, body: { archived: true } })
                   select()
                 }}
               >
@@ -283,12 +290,19 @@ export const AgentWorkspace = () => {
           )}
         </div>
         <WorkspaceError
-          error={sessions.error ?? models.error ?? patch.error ?? remove.error ?? createSession.error ?? submit.error}
+          error={
+            conversations.error ??
+            models.error ??
+            patch.error ??
+            remove.error ??
+            createConversation.error ??
+            submit.error
+          }
         />
         {selected ? (
           <AgentConversation
             key={selected.id}
-            session={selected}
+            conversation={selected}
             model={currentModel}
             models={models.data ?? []}
             onModelChange={changeModel}
@@ -316,7 +330,7 @@ export const AgentWorkspace = () => {
               variant="destructive"
               size="compact"
               loading={remove.isPending}
-              onClick={() => selected && remove.mutate({ path: { session_id: selected.id } })}
+              onClick={() => selected && remove.mutate({ path: { conversation_id: selected.id } })}
             >
               Delete chat
             </Button>

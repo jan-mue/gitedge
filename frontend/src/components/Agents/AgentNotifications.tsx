@@ -39,7 +39,7 @@ export const AgentNotifications = () => {
           <DropdownMenuItem key={run.id} asChild>
             <Link
               to="/agents"
-              search={{ session: run.session_id }}
+              search={{ conversation: run.conversation_id }}
               appearance="item"
               onClick={() => read.mutate({ path: { run_id: run.id } })}
             >

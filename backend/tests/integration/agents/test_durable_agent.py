@@ -19,7 +19,9 @@ async def test_restate_agent_tokens(
     @service.handler()
     async def run(_ctx: restate.Context, prompt: str) -> str:
         async with agent_model_resources(None) as (deps, model):
-            result = await run_chat_agent(deps, run_id="turn-1", session_id="session-1", prompt=prompt, model=model)
+            result = await run_chat_agent(
+                deps, run_id="turn-1", conversation_id="conversation-1", prompt=prompt, model=model
+            )
             return str(len(result.all_messages()))
 
     async with restate.create_test_harness(

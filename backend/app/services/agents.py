@@ -5,17 +5,17 @@ from typing import TYPE_CHECKING
 
 from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
-from app.entities.agents import AgentRun, AgentSession
+from app.entities.agents import AgentConversation, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.schemas.agents import SessionPublic
+from app.schemas.agents import ConversationPublic
 
 if TYPE_CHECKING:
     from pydantic_ai.conversation_store import ConversationStore
     from pydantic_ai.messages import ModelMessage
 
-    from app.clients.agents import AgentStore
+    from app.clients.agents import AgentConversationStore, AgentRunStore
     from app.entities.users import User
-    from app.schemas.agents import RunCreate, SessionCreate, SessionUpdate
+    from app.schemas.agents import ConversationCreate, ConversationUpdate, RunCreate
 
 
 class AgentService:
@@ -23,90 +23,94 @@ class AgentService:
 
     def __init__(
         self,
-        store: AgentStore,
-        conversations: ConversationStore,
+        conversations: AgentConversationStore,
+        runs: AgentRunStore,
+        conversation_store: ConversationStore,
         invocations: AgentInvocationClient | None = None,
     ) -> None:
         """Inject storage and the durable submission boundary."""
         self.invocations = invocations or RestateInvocationClient()
-        self.store = store
         self.conversations = conversations
+        self.runs = runs
+        self.conversation_store = conversation_store
 
-    async def session(self, session_id: uuid.UUID, user: User) -> AgentSession:
-        """Authorize chat history, submissions, and event replay identically."""
-        session = await self.store.find(session_id)
-        if session is None or session.user_id != user.id:
-            raise NotFoundError("Session not found")
-        return session
+    async def conversation(self, conversation_id: uuid.UUID, user: User) -> AgentConversation:
+        """Authorize history, submissions, and event replay identically."""
+        conversation = await self.conversations.find(conversation_id)
+        if conversation is None or conversation.user_id != user.id:
+            raise NotFoundError("Conversation not found")
+        return conversation
 
-    async def create_session(self, body: SessionCreate, user: User) -> AgentSession:
+    async def create_conversation(self, body: ConversationCreate, user: User) -> AgentConversation:
         """Create an empty private conversation owned by the authenticated user."""
-        session = AgentSession(id=uuid.uuid4(), user_id=user.id, title=body.title)
-        await self.store.add(session)
-        return session
+        conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title=body.title)
+        await self.conversations.add(conversation)
+        return conversation
 
-    async def submit(self, session_id: uuid.UUID, body: RunCreate, user: User) -> AgentRun:
-        """Durably enqueue a turn; request IDs are scoped to the authorized chat."""
-        session = await self.session(session_id, user)
-        if session.archived:
-            raise ConflictError("This chat is archived")
+    async def submit(self, conversation_id: uuid.UUID, body: RunCreate, user: User) -> AgentRun:
+        """Durably enqueue a turn; request IDs are scoped to the authorized conversation."""
+        conversation = await self.conversation(conversation_id, user)
+        if conversation.archived:
+            raise ConflictError("This conversation is archived")
         if body.model not in await available_models():
             raise InvalidInputError("Model is not configured")
-        turn = await self.store.request(session.id, str(body.request_id))
+        turn = await self.runs.request(conversation.id, str(body.request_id))
         if turn is None:
             turn = AgentRun(
-                id=uuid.uuid5(session.id, str(body.request_id)),
-                session_id=session.id,
+                id=uuid.uuid5(conversation.id, str(body.request_id)),
+                conversation_id=conversation.id,
                 request_id=str(body.request_id),
                 model=body.model,
                 prompt=body.prompt,
                 status="pending",
             )
-            turn = await self.store.create_run(turn)
+            turn = await self.runs.create_run(turn)
         if turn.prompt != body.prompt or turn.model != body.model:
             raise ConflictError("Request ID already used for a different turn")
         if turn.invocation_id:
             return turn
         turn.invocation_id = await self.invocations.submit(turn.id)
-        await self.store.save_run(turn)
+        await self.runs.update(turn)
         return turn
 
-    async def list_sessions(self, user: User) -> list[SessionPublic]:
+    async def list_conversations(self, user: User) -> list[ConversationPublic]:
         """Include the active durable turn so a page refresh can reconnect."""
         result = []
-        for item in await self.store.sessions(user.id):
-            view = SessionPublic.model_validate(item)
-            active = await self.store.active_run(item.id)
+        for item in await self.conversations.conversations(user.id):
+            view = ConversationPublic.model_validate(item)
+            active = await self.runs.active_run(item.id)
             view.active_run = active.id if active else None
             result.append(view)
         return result
 
-    async def update_session(self, session_id: uuid.UUID, body: SessionUpdate, user: User) -> SessionPublic:
+    async def update_conversation(
+        self, conversation_id: uuid.UUID, body: ConversationUpdate, user: User
+    ) -> ConversationPublic:
         """Rename, pin, or archive an owned conversation."""
-        session = await self.session(session_id, user)
-        if body.archived and await self.store.active_run(session_id):
-            raise ConflictError("Wait for the active run before archiving this chat")
-        await self.store.update(session, body.model_dump(exclude_none=True))
-        return SessionPublic.model_validate(session)
+        conversation = await self.conversation(conversation_id, user)
+        if body.archived and await self.runs.active_run(conversation_id):
+            raise ConflictError("Wait for the active run before archiving this conversation")
+        await self.conversations.update(conversation, body.model_dump(exclude_none=True))
+        return ConversationPublic.model_validate(conversation)
 
     async def get_run(self, run_id: uuid.UUID, user: User) -> AgentRun:
         """Authorize status, terminal output, and notification mutations uniformly."""
-        turn = await self.store.run(run_id)
+        turn = await self.runs.find(run_id)
         if turn is None:
             raise NotFoundError("Run not found")
-        await self.session(turn.session_id, user)
+        await self.conversation(turn.conversation_id, user)
         return turn
 
-    async def messages(self, session_id: uuid.UUID, user: User) -> list[ModelMessage]:
+    async def messages(self, conversation_id: uuid.UUID, user: User) -> list[ModelMessage]:
         """Read the authorized conversation's persisted PydanticAI messages."""
-        session = await self.session(session_id, user)
-        conversation = await self.conversations.load(str(session.id), scope=str(user.id))
-        return conversation.messages if conversation is not None else []
+        conversation = await self.conversation(conversation_id, user)
+        stored = await self.conversation_store.load(str(conversation.id), scope=str(user.id))
+        return stored.messages if stored is not None else []
 
-    async def delete_session(self, session_id: uuid.UUID, user: User) -> None:
+    async def delete_conversation(self, conversation_id: uuid.UUID, user: User) -> None:
         """Delete an idle owned conversation and its persisted messages."""
-        session = await self.session(session_id, user)
-        if await self.store.active_run(session.id):
-            raise ConflictError("Wait for the active run before deleting this chat")
-        await self.conversations.delete(str(session.id), scope=str(user.id))
-        await self.store.delete(session)
+        conversation = await self.conversation(conversation_id, user)
+        if await self.runs.active_run(conversation.id):
+            raise ConflictError("Wait for the active run before deleting this conversation")
+        await self.conversation_store.delete(str(conversation.id), scope=str(user.id))
+        await self.conversations.delete(conversation)

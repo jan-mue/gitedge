@@ -4,9 +4,12 @@ import pytest
 from pydantic_ai.conversation import Conversation
 from pydantic_ai.conversation_store import ConversationConflict
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
+from sqlalchemy import select
 
 from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.database import create_db_engine, create_session_factory
+from app.entities.agents import AgentConversation
+from app.entities.users import User
 
 
 async def test_postgres_conversation_store_round_trips_and_guards_revisions(
@@ -14,9 +17,14 @@ async def test_postgres_conversation_store_round_trips_and_guards_revisions(
 ) -> None:
     del infrastructure
     async with create_db_engine() as engine, create_session_factory(engine)() as db:
+        user = await db.scalar(select(User).where(User.email == "admin@example.com"))
+        assert user is not None
         store = PostgresConversationStore(db)
         conversation_id = str(uuid.uuid4())
-        scope = str(uuid.uuid4())
+        scope = str(user.id)
+        conversation_row = AgentConversation(id=uuid.UUID(conversation_id), user_id=user.id, title="Conversation store")
+        db.add(conversation_row)
+        await db.commit()
         conversation = Conversation(conversation_id=conversation_id)
         conversation.messages.append(ModelRequest(parts=[UserPromptPart(content="hello")]))
         await store.save(conversation, scope=scope)
@@ -42,3 +50,5 @@ async def test_postgres_conversation_store_round_trips_and_guards_revisions(
         assert latest is not None
         await store.delete(conversation_id, scope=scope)
         assert await store.load(conversation_id, scope=scope) is None
+        await db.delete(conversation_row)
+        await db.commit()

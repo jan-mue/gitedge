@@ -1,4 +1,4 @@
-export type { RunPublic, SessionPublic } from "@/client"
+export type { ConversationPublic, RunPublic } from "@/client"
 
 export const agentsBase = `${import.meta.env.VITE_API_URL ?? ""}/api/v1/agents`
 export const agentHeaders = () => ({

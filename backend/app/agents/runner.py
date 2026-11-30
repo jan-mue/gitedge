@@ -58,7 +58,7 @@ async def run_agent[AgentDepsT: AgentDeps](
     deps: AgentDepsT,
     *,
     run_id: str,
-    session_id: str,
+    conversation_id: str,
     prompt: str,
     conversation: Conversation | None = None,
     finish_stream: bool = True,
@@ -77,7 +77,7 @@ async def run_agent[AgentDepsT: AgentDeps](
 
     run_input = AGUIAdapter.build_run_input(
         json.dumps(
-            {"threadId": session_id, "runId": run_id, "messages": [], "tools": [], "context": [], "state": {}}
+            {"threadId": conversation_id, "runId": run_id, "messages": [], "tools": [], "context": [], "state": {}}
         ).encode()
     )
     adapter = AGUIAdapter(agent=agent, run_input=run_input)

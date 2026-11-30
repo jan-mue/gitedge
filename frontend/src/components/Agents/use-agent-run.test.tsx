@@ -30,7 +30,7 @@ vi.mock("@ag-ui/client", () => ({
 
 const activeRun: RunPublic = {
   id: "run-1",
-  session_id: "session-1",
+  conversation_id: "conversation-1",
   status: "running",
   invocation_id: null,
   error: null,
@@ -41,7 +41,7 @@ const activeRun: RunPublic = {
 }
 
 const Probe = ({ run }: { run?: RunPublic }) => {
-  const live = useAgentRun("session-1", run, [], true)
+  const live = useAgentRun("conversation-1", run, [], true)
   return (
     <>
       <Button disabled={live.busy}>Send message</Button>

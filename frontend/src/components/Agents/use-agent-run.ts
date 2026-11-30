@@ -3,17 +3,17 @@ import { EventType } from "@ag-ui/core"
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import {
+  agentsConversationsQueryKey,
   agentsMessagesQueryKey,
   agentsNotificationsQueryKey,
   agentsRunsQueryKey,
-  agentsSessionsQueryKey,
 } from "@/client/@tanstack/react-query.gen"
 import { agentHeaders, agentsBase, type RunPublic } from "./api"
 import { durableAgentStream } from "./durable-stream"
 
 export type ReasoningTiming = { start: number; end?: number }
 
-export const useAgentRun = (sessionId: string, run: RunPublic | undefined, history: Message[], ready: boolean) => {
+export const useAgentRun = (conversationId: string, run: RunPublic | undefined, history: Message[], ready: boolean) => {
   const query = useQueryClient()
   const initial = useRef(history)
   initial.current = history
@@ -37,7 +37,7 @@ export const useAgentRun = (sessionId: string, run: RunPublic | undefined, histo
       setReasoningTimes(Object.fromEntries(Object.entries(timings).map(([id, timing]) => [id, { ...timing }])))
     const client = new HttpAgent({
       url: `${agentsBase}/runs/${runId}/events`,
-      threadId: sessionId,
+      threadId: conversationId,
       initialMessages: [...initial.current, { id: `user-${runId}`, role: "user", content: prompt ?? "" }],
       fetch: (url, request) => durableAgentStream(url, agentHeaders(), request.signal),
     })
@@ -73,17 +73,17 @@ export const useAgentRun = (sessionId: string, run: RunPublic | undefined, histo
       .then(async () => {
         if (!mounted) return
         await Promise.all([
-          query.invalidateQueries({ queryKey: agentsSessionsQueryKey() }),
-          query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { session_id: sessionId } }) }),
-          query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { session_id: sessionId } }) }),
+          query.invalidateQueries({ queryKey: agentsConversationsQueryKey() }),
+          query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) }),
+          query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) }),
           query.invalidateQueries({ queryKey: agentsNotificationsQueryKey() }),
         ])
       })
       .catch((reason) => {
         if (mounted && !stopped) setError(reason instanceof Error ? reason.message : "Unable to connect to the agent")
         if (mounted) {
-          query.invalidateQueries({ queryKey: agentsSessionsQueryKey() })
-          query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { session_id: sessionId } }) })
+          query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+          query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
         }
       })
       .finally(() => {
@@ -103,7 +103,7 @@ export const useAgentRun = (sessionId: string, run: RunPublic | undefined, histo
       mounted = false
       client.abortRun()
     }
-  }, [runId, prompt, sessionId, ready, query, retry])
+  }, [runId, prompt, conversationId, ready, query, retry])
   return {
     messages,
     reasoningTimes,

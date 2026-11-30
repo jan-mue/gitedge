@@ -4,25 +4,21 @@ import uuid
 from typing import Annotated
 
 from ag_ui.core import Message
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 
 from app.agents.providers import available_models
-from app.api.dependencies import AgentStreamsStoreDep, ConversationStoreDep, CurrentUser, SessionDep
-from app.clients.agents import AgentStore
-from app.schemas.agents import RunCreate, RunPublic, SessionCreate, SessionPublic, SessionUpdate
-from app.services.agents import AgentService
+from app.api.dependencies import AgentServiceDep, AgentStreamsStoreDep, CurrentUser
+from app.schemas.agents import (
+    ConversationCreate,
+    ConversationPublic,
+    ConversationUpdate,
+    RunCreate,
+    RunPublic,
+)
 
 router = APIRouter(prefix="/agents", tags=["agents"])
-
-
-def service(db: SessionDep, conversations: ConversationStoreDep) -> AgentService:
-    """Wire the service using the application's request-scoped stores."""
-    return AgentService(AgentStore(db), conversations)
-
-
-AgentServiceDep = Annotated[AgentService, Depends(service)]
 
 
 @router.get("/models")
@@ -31,22 +27,24 @@ async def models(_user: CurrentUser) -> list[str]:
     return await available_models()
 
 
-@router.get("/sessions")
-async def sessions(user: CurrentUser, agents: AgentServiceDep) -> list[SessionPublic]:
+@router.get("/conversations")
+async def conversations(user: CurrentUser, agents: AgentServiceDep) -> list[ConversationPublic]:
     """List private conversations."""
-    return await agents.list_sessions(user)
+    return await agents.list_conversations(user)
 
 
-@router.post("/sessions", status_code=201)
-async def create_session(body: SessionCreate, user: CurrentUser, agents: AgentServiceDep) -> SessionPublic:
+@router.post("/conversations", status_code=201)
+async def create_conversation(
+    body: ConversationCreate, user: CurrentUser, agents: AgentServiceDep
+) -> ConversationPublic:
     """Start a new private chat conversation."""
-    return SessionPublic.model_validate(await agents.create_session(body, user))
+    return ConversationPublic.model_validate(await agents.create_conversation(body, user))
 
 
-@router.post("/sessions/{session_id}/runs", status_code=202)
-async def submit(session_id: uuid.UUID, body: RunCreate, user: CurrentUser, agents: AgentServiceDep) -> RunPublic:
+@router.post("/conversations/{conversation_id}/runs", status_code=202)
+async def submit(conversation_id: uuid.UUID, body: RunCreate, user: CurrentUser, agents: AgentServiceDep) -> RunPublic:
     """Accept a durable turn without tying execution to this request."""
-    return RunPublic.model_validate(await agents.submit(session_id, body, user))
+    return RunPublic.model_validate(await agents.submit(conversation_id, body, user))
 
 
 @router.get("/runs/{run_id}")
@@ -75,40 +73,41 @@ async def events(
 @router.get("/notifications")
 async def notifications(user: CurrentUser, agents: AgentServiceDep) -> list[RunPublic]:
     """Notify the owner when a chat run finishes or fails."""
-    return [RunPublic.model_validate(item) for item in await agents.store.notifications(user.id)]
+    return [RunPublic.model_validate(item) for item in await agents.runs.notifications(user.id)]
 
 
-@router.get("/sessions/{session_id}/messages")
-async def messages(session_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> list[Message]:
+@router.get("/conversations/{conversation_id}/messages")
+async def messages(conversation_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> list[Message]:
     """Read persisted conversation history in the same AG-UI format as live events."""
-    return AGUIAdapter.dump_messages(await agents.messages(session_id, user))
+    return AGUIAdapter.dump_messages(await agents.messages(conversation_id, user))
 
 
-@router.patch("/sessions/{session_id}")
-async def update_session(
-    session_id: uuid.UUID, body: SessionUpdate, user: CurrentUser, agents: AgentServiceDep
-) -> SessionPublic:
+@router.patch("/conversations/{conversation_id}")
+async def update_conversation(
+    conversation_id: uuid.UUID, body: ConversationUpdate, user: CurrentUser, agents: AgentServiceDep
+) -> ConversationPublic:
     """Persist chat names, pinning, and archiving."""
-    return await agents.update_session(session_id, body, user)
+    return await agents.update_conversation(conversation_id, body, user)
 
 
-@router.delete("/sessions/{session_id}", status_code=204)
-async def delete_session(session_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> None:
+@router.delete("/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(conversation_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> None:
     """Permanently delete an idle owned conversation and its messages."""
-    await agents.delete_session(session_id, user)
+    await agents.delete_conversation(conversation_id, user)
 
 
-@router.get("/sessions/{session_id}/runs")
-async def runs(session_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> list[RunPublic]:
+@router.get("/conversations/{conversation_id}/runs")
+async def runs(conversation_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> list[RunPublic]:
     """Find durable invocations for reattachment after a refresh."""
-    await agents.session(session_id, user)
-    return [RunPublic.model_validate(item) for item in await agents.store.runs(session_id)]
+    await agents.conversation(conversation_id, user)
+    return [RunPublic.model_validate(item) for item in await agents.runs.runs(conversation_id)]
 
 
 @router.post("/runs/{run_id}/read", status_code=204)
 async def read_notification(run_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> None:
     """Dismiss a completed or failed run notification."""
-    await agents.store.mark_read(await agents.get_run(run_id, user))
+    turn = await agents.get_run(run_id, user)
+    await agents.runs.update(turn, {"notification_read": True})
 
 
 @router.post("/runs/{run_id}/cancel", status_code=202)

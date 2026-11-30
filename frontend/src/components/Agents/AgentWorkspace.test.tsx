@@ -1,28 +1,28 @@
 import { HttpResponse } from "msw"
 import { describe, expect, test, vi } from "vitest"
 import {
-  handleAgentsCreateSession,
-  handleAgentsDeleteSession,
+  handleAgentsConversations,
+  handleAgentsCreateConversation,
+  handleAgentsDeleteConversation,
   handleAgentsMessages,
   handleAgentsModels,
   handleAgentsRuns,
-  handleAgentsSessions,
   handleAgentsSubmit,
 } from "@/client/msw.gen"
 import { server } from "@/test/server"
 import { render, screen, waitFor, within } from "@/test/test-utils"
 import { AgentWorkspace } from "./AgentWorkspace"
 
-const routerSearch = vi.hoisted(() => ({ session: undefined as string | undefined }))
+const routerSearch = vi.hoisted(() => ({ conversation: undefined as string | undefined }))
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useSearch: () => routerSearch }))
 
-const sessionId = "11111111-1111-4111-8111-111111111111"
+const conversationId = "11111111-1111-4111-8111-111111111111"
 const models = ["ollama:qwen2.5:0.5b", "ollama:qwen3.6:35b-a3b"]
 
 describe("agent workspace", () => {
   test("lists only configured Ollama models", async () => {
-    routerSearch.session = undefined
-    server.use(handleAgentsSessions({ body: [] }), handleAgentsModels({ body: models }))
+    routerSearch.conversation = undefined
+    server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
     const { user } = render(<AgentWorkspace />)
     const trigger = screen.getByRole("button", { name: "Model" })
     await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
@@ -31,15 +31,15 @@ describe("agent workspace", () => {
   })
 
   test("creates a chat and submits its first turn", async () => {
-    routerSearch.session = undefined
+    routerSearch.conversation = undefined
     const submitted: unknown[] = []
     server.use(
-      handleAgentsSessions({ body: [] }),
+      handleAgentsConversations({ body: [] }),
       handleAgentsModels({ body: models }),
-      handleAgentsCreateSession(() =>
+      handleAgentsCreateConversation(() =>
         HttpResponse.json(
           {
-            id: sessionId,
+            id: conversationId,
             title: "Hello",
             pinned: false,
             archived: false,
@@ -53,7 +53,7 @@ describe("agent workspace", () => {
         return HttpResponse.json(
           {
             id: "22222222-2222-4222-8222-222222222222",
-            session_id: sessionId,
+            conversation_id: conversationId,
             status: "pending",
             invocation_id: null,
             error: null,
@@ -76,17 +76,17 @@ describe("agent workspace", () => {
   })
 
   test("deletes a conversation after confirmation", async () => {
-    routerSearch.session = sessionId
+    routerSearch.conversation = conversationId
     const deleted: string[] = []
     server.use(
       handleAgentsModels({ body: models }),
-      handleAgentsSessions(() =>
+      handleAgentsConversations(() =>
         HttpResponse.json(
           deleted.length
             ? []
             : [
                 {
-                  id: sessionId,
+                  id: conversationId,
                   title: "Old conversation",
                   pinned: false,
                   archived: false,
@@ -97,8 +97,8 @@ describe("agent workspace", () => {
       ),
       handleAgentsMessages({ body: [] }),
       handleAgentsRuns({ body: [] }),
-      handleAgentsDeleteSession(({ params }) => {
-        deleted.push(params.session_id)
+      handleAgentsDeleteConversation(({ params }) => {
+        deleted.push(params.conversation_id)
         return new HttpResponse(null, { status: 204 })
       }),
     )
@@ -106,7 +106,7 @@ describe("agent workspace", () => {
     await user.click(await screen.findByRole("button", { name: "Delete chat" }))
     const dialog = await screen.findByRole("dialog", { name: "Delete chat?" })
     await user.click(within(dialog).getByRole("button", { name: "Delete chat" }))
-    await waitFor(() => expect(deleted).toEqual([sessionId]))
-    routerSearch.session = undefined
+    await waitFor(() => expect(deleted).toEqual([conversationId]))
+    routerSearch.conversation = undefined
   })
 })

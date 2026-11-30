@@ -1,30 +1,43 @@
-"""Normalized agent conversations and durable chat runs."""
+"""Normalized agent conversations, durable runs, and conversation messages."""
+
+from __future__ import annotations
 
 import uuid
 from datetime import datetime
 
 from sqlalchemy import JSON, UUID, DateTime, ForeignKey, String, Text, UniqueConstraint, false
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.entities.base import Base
+from app.entities.users import User
 
 
-class AgentSession(Base):
-    """A private chat conversation with its own persisted message history."""
+class AgentConversation(Base):
+    """A private chat conversation, its UI metadata, and its conversation head."""
 
-    __tablename__ = "agent_session"
+    __tablename__ = "agent_conversation"
     user_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("user.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(200))
     pinned: Mapped[bool] = mapped_column(default=False, server_default=false())
     archived: Mapped[bool] = mapped_column(default=False, server_default=false())
+    head_id: Mapped[uuid.UUID | None] = mapped_column(UUID, index=True)
+    revision: Mapped[str | None] = mapped_column(String(100))
+    record: Mapped[dict | None] = mapped_column(JSON)
+    user: Mapped[User] = relationship()
+    runs: Mapped[list[AgentRun]] = relationship(back_populates="conversation", cascade="all, delete-orphan")
+    messages: Mapped[list[AgentConversationMessage]] = relationship(
+        back_populates="conversation", cascade="all, delete-orphan"
+    )
 
 
 class AgentRun(Base):
     """One durable turn, with a stable invocation and terminal notification state."""
 
     __tablename__ = "agent_run"
-    __table_args__ = (UniqueConstraint("session_id", "request_id"),)
-    session_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("agent_session.id", ondelete="CASCADE"), index=True)
+    __table_args__ = (UniqueConstraint("conversation_id", "request_id"),)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("agent_conversation.id", ondelete="CASCADE"), index=True
+    )
     request_id: Mapped[str] = mapped_column(String(100))
     model: Mapped[str] = mapped_column(String(250))
     prompt: Mapped[str] = mapped_column(Text)
@@ -33,22 +46,17 @@ class AgentRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
     notification_read: Mapped[bool] = mapped_column(default=False, server_default=false())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    conversation: Mapped[AgentConversation] = relationship(back_populates="runs")
 
 
-class AgentConversation(Base):
-    """Revision-checked conversation head persisted independently of a single run."""
+class AgentConversationMessage(Base):
+    """One immutable PydanticAI message, linked to the message before it."""
 
-    __tablename__ = "agent_conversation"
-    head_id: Mapped[uuid.UUID | None] = mapped_column(UUID, index=True)
-    revision: Mapped[str] = mapped_column(String(100))
-    scope: Mapped[str | None] = mapped_column(String(250), index=True)
-    record: Mapped[dict] = mapped_column(JSON)
-
-
-class AgentConversationEntry(Base):
-    """One immutable PydanticAI message, linked to the entry before it."""
-
-    __tablename__ = "agent_conversation_entry"
+    __tablename__ = "agent_conversation_message"
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("agent_conversation.id", ondelete="CASCADE"), index=True
+    )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID, index=True)
     kind: Mapped[str] = mapped_column(String(20), default="message")
     message: Mapped[dict] = mapped_column(JSON)
+    conversation: Mapped[AgentConversation] = relationship(back_populates="messages")

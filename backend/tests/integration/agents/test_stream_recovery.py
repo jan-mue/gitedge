@@ -32,7 +32,7 @@ async def test_interrupted_model_replaces_partial_tokens(
                     Agent(model, deps_type=AgentDeps),
                     deps,
                     run_id="retry-run",
-                    session_id="retry-session",
+                    conversation_id="retry-conversation",
                     prompt=prompt,
                 )
                 return str(len(result.all_messages()))

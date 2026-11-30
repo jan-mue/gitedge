@@ -717,6 +717,66 @@ export type ContributorActivity = {
 };
 
 /**
+ * ConversationCreate
+ *
+ * Start a private chat conversation.
+ */
+export type ConversationCreate = {
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ConversationPublic
+ *
+ * Conversation listing entry.
+ */
+export type ConversationPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Pinned
+     */
+    pinned?: boolean;
+    /**
+     * Archived
+     */
+    archived?: boolean;
+    /**
+     * Active Run
+     */
+    active_run?: string | null;
+};
+
+/**
+ * ConversationUpdate
+ *
+ * Persistent sidebar preferences.
+ */
+export type ConversationUpdate = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Pinned
+     */
+    pinned?: boolean | null;
+    /**
+     * Archived
+     */
+    archived?: boolean | null;
+};
+
+/**
  * CreateRepositoryRequest
  *
  * Request to create a new repository.
@@ -2759,9 +2819,9 @@ export type RunPublic = {
      */
     id: string;
     /**
-     * Session Id
+     * Conversation Id
      */
-    session_id: string;
+    conversation_id: string;
     /**
      * Status
      */
@@ -2790,66 +2850,6 @@ export type RunPublic = {
      * Finished At
      */
     finished_at: string | null;
-};
-
-/**
- * SessionCreate
- *
- * Start a private chat conversation.
- */
-export type SessionCreate = {
-    /**
-     * Title
-     */
-    title: string;
-};
-
-/**
- * SessionPublic
- *
- * Conversation listing entry.
- */
-export type SessionPublic = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Pinned
-     */
-    pinned?: boolean;
-    /**
-     * Archived
-     */
-    archived?: boolean;
-    /**
-     * Active Run
-     */
-    active_run?: string | null;
-};
-
-/**
- * SessionUpdate
- *
- * Persistent sidebar preferences.
- */
-export type SessionUpdate = {
-    /**
-     * Title
-     */
-    title?: string | null;
-    /**
-     * Pinned
-     */
-    pinned?: boolean | null;
-    /**
-     * Archived
-     */
-    archived?: boolean | null;
 };
 
 /**
@@ -7773,59 +7773,59 @@ export type agentsModelsResponses = {
 
 export type agentsModelsResponse = agentsModelsResponses[keyof agentsModelsResponses];
 
-export type agentsSessionsData = {
+export type agentsConversationsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/agents/sessions';
+    url: '/api/v1/agents/conversations';
 };
 
-export type agentsSessionsResponses = {
+export type agentsConversationsResponses = {
     /**
-     * Response Agents-Sessions
+     * Response Agents-Conversations
      *
      * Successful Response
      */
-    200: Array<SessionPublic>;
+    200: Array<ConversationPublic>;
 };
 
-export type agentsSessionsResponse = agentsSessionsResponses[keyof agentsSessionsResponses];
+export type agentsConversationsResponse = agentsConversationsResponses[keyof agentsConversationsResponses];
 
-export type agentsCreateSessionData = {
-    body: SessionCreate;
+export type agentsCreateConversationData = {
+    body: ConversationCreate;
     path?: never;
     query?: never;
-    url: '/api/v1/agents/sessions';
+    url: '/api/v1/agents/conversations';
 };
 
-export type agentsCreateSessionErrors = {
+export type agentsCreateConversationErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsCreateSessionError = agentsCreateSessionErrors[keyof agentsCreateSessionErrors];
+export type agentsCreateConversationError = agentsCreateConversationErrors[keyof agentsCreateConversationErrors];
 
-export type agentsCreateSessionResponses = {
+export type agentsCreateConversationResponses = {
     /**
      * Successful Response
      */
-    201: SessionPublic;
+    201: ConversationPublic;
 };
 
-export type agentsCreateSessionResponse = agentsCreateSessionResponses[keyof agentsCreateSessionResponses];
+export type agentsCreateConversationResponse = agentsCreateConversationResponses[keyof agentsCreateConversationResponses];
 
 export type agentsRunsData = {
     body?: never;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}/runs';
+    url: '/api/v1/agents/conversations/{conversation_id}/runs';
 };
 
 export type agentsRunsErrors = {
@@ -7852,12 +7852,12 @@ export type agentsSubmitData = {
     body: RunCreate;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}/runs';
+    url: '/api/v1/agents/conversations/{conversation_id}/runs';
 };
 
 export type agentsSubmitErrors = {
@@ -7964,12 +7964,12 @@ export type agentsMessagesData = {
     body?: never;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}/messages';
+    url: '/api/v1/agents/conversations/{conversation_id}/messages';
 };
 
 export type agentsMessagesErrors = {
@@ -7992,65 +7992,65 @@ export type agentsMessagesResponses = {
 
 export type agentsMessagesResponse = agentsMessagesResponses[keyof agentsMessagesResponses];
 
-export type agentsDeleteSessionData = {
+export type agentsDeleteConversationData = {
     body?: never;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}';
+    url: '/api/v1/agents/conversations/{conversation_id}';
 };
 
-export type agentsDeleteSessionErrors = {
+export type agentsDeleteConversationErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsDeleteSessionError = agentsDeleteSessionErrors[keyof agentsDeleteSessionErrors];
+export type agentsDeleteConversationError = agentsDeleteConversationErrors[keyof agentsDeleteConversationErrors];
 
-export type agentsDeleteSessionResponses = {
+export type agentsDeleteConversationResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type agentsDeleteSessionResponse = agentsDeleteSessionResponses[keyof agentsDeleteSessionResponses];
+export type agentsDeleteConversationResponse = agentsDeleteConversationResponses[keyof agentsDeleteConversationResponses];
 
-export type agentsUpdateSessionData = {
-    body: SessionUpdate;
+export type agentsUpdateConversationData = {
+    body: ConversationUpdate;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}';
+    url: '/api/v1/agents/conversations/{conversation_id}';
 };
 
-export type agentsUpdateSessionErrors = {
+export type agentsUpdateConversationErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsUpdateSessionError = agentsUpdateSessionErrors[keyof agentsUpdateSessionErrors];
+export type agentsUpdateConversationError = agentsUpdateConversationErrors[keyof agentsUpdateConversationErrors];
 
-export type agentsUpdateSessionResponses = {
+export type agentsUpdateConversationResponses = {
     /**
      * Successful Response
      */
-    200: SessionPublic;
+    200: ConversationPublic;
 };
 
-export type agentsUpdateSessionResponse = agentsUpdateSessionResponses[keyof agentsUpdateSessionResponses];
+export type agentsUpdateConversationResponse = agentsUpdateConversationResponses[keyof agentsUpdateConversationResponses];
 
 export type agentsReadNotificationData = {
     body?: never;
