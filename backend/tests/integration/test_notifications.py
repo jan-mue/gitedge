@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.clients.database import create_session_factory
 from app.clients.notifications import SQLNotificationStore, notification_thread
 from app.clients.users import SQLUserStore
-from app.entities.activity import Activity, ActivityKind
+from app.entities.activity import Activity, ActivityKind, ActivityTargetType
 from app.entities.notifications import (
     Notification,
     NotificationPreference,
@@ -20,6 +20,7 @@ from app.entities.notifications import (
 )
 from app.entities.repositories import Repository
 from app.entities.users import User
+from app.schemas.notifications import NotificationFilter
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,6 +103,36 @@ async def test_preferences_and_notifications_are_batched(infrastructure: dict[st
                 )
                 == size
             )
+    finally:
+        await engine.dispose()
+
+
+async def test_personal_activity_notifications_share_the_inbox(infrastructure: dict[str, str]) -> None:
+    engine = create_async_engine(infrastructure["DATABASE_URL"])
+    try:
+        async with create_session_factory(engine)() as db:
+            owner = await SQLUserStore(db).get_by_name("admin")
+            assert owner is not None
+            conversation_id = uuid.uuid4()
+            activity = Activity(
+                actor_id=owner.id,
+                repo_id=None,
+                kind=ActivityKind.AGENT_RUN_COMPLETED,
+                title="Find the failing test",
+                target_type=ActivityTargetType.AGENT_CONVERSATION,
+                target_id=conversation_id,
+            )
+            db.add(activity)
+            await db.commit()
+            notification = Notification(user_id=owner.id, activity_id=activity.id, category="agent", reason="agent")
+            await SQLNotificationStore(db).add_many([notification])
+
+            page = await SQLNotificationStore(db).page(owner, NotificationFilter())
+            assert page.count == 1
+            assert page.repository_counts == {"Agents": 1}
+            assert page.entries[0].category == "agent"
+            assert page.entries[0].activity.repo_id is None
+            assert page.entries[0].activity.target_id == conversation_id
     finally:
         await engine.dispose()
 

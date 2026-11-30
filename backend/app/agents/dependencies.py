@@ -21,6 +21,7 @@ from uncalled_for import (
 from upstash_redis.asyncio import Redis as UpstashRedis
 
 from app.agents.providers import chat_model
+from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_streams import AgentEventStore, AgentStreamStore
 from app.clients.agents import (
@@ -30,9 +31,12 @@ from app.clients.agents import (
     SQLAgentRunStore,
 )
 from app.clients.database import create_db_engine, create_session_factory
+from app.clients.email import SMTPClient
+from app.clients.notifications import SQLNotificationStore
 from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
 from app.schemas.agent_turns import AgentTurnRequest
+from app.services.notifications import NotificationService
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -112,6 +116,28 @@ ConversationStoreDep = Annotated[PostgresConversationStore, Depends(get_conversa
 UserStoreDep = Annotated[UserStore, Depends(SQLUserStore, db=Depends(get_session))]
 
 
+def get_activity_store(session: SessionDep) -> ActivityStore:
+    """Record terminal agent runs in the shared activity feed."""
+    return SQLActivityStore(session)
+
+
+ActivityStoreDep = Annotated[ActivityStore, Depends(get_activity_store)]
+
+
+def get_agent_notification_service(session: SessionDep) -> NotificationService:
+    """Use the shared inbox for personal agent activity without repository dependencies."""
+    return NotificationService(
+        SQLNotificationStore(session),
+        repository_store=None,
+        email_client=SMTPClient(),
+        background_tasks=None,
+        authorization=None,
+    )
+
+
+AgentNotificationServiceDep = Annotated[NotificationService, Depends(get_agent_notification_service)]
+
+
 @asynccontextmanager
 async def get_tcp_redis() -> AsyncGenerator[Redis | None]:
     """Own the native socket pool for this call, never a process-wide event loop."""
@@ -160,6 +186,8 @@ class AgentRunResources:
     conversations: AgentConversationStore
     runs: AgentRunStore
     conversation_store: PostgresConversationStore
+    activities: ActivityStore
+    notifications: NotificationService
     users: UserStore
     streams: AgentEventStore
 
@@ -168,6 +196,8 @@ def get_run_resources(
     conversations: AgentConversationStoreDep,
     runs: AgentRunStoreDep,
     conversation_store: ConversationStoreDep,
+    activities: ActivityStoreDep,
+    notifications: AgentNotificationServiceDep,
     users: UserStoreDep,
     streams: StreamsDep,
 ) -> AgentRunResources:
@@ -176,6 +206,8 @@ def get_run_resources(
         conversations=conversations,
         runs=runs,
         conversation_store=conversation_store,
+        activities=activities,
+        notifications=notifications,
         users=users,
         streams=streams,
     )

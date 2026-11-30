@@ -17,19 +17,23 @@ import psycopg
 import pytest
 import redis
 import redis.asyncio as aioredis
+import restate
 from alembic.command import upgrade
 from alembic.config import Config
 from pydantic import PostgresDsn, TypeAdapter
+from restate.harness import create_app_server, create_restate_container
 from testcontainers.mailpit import MailpitContainer
 from testcontainers.minio import MinioContainer
 from testcontainers.postgres import PostgresContainer
 from testcontainers.redis import RedisContainer
 from xprocess import ProcessStarter
 
+from app.agents.main import agent_runs
 from app.clients.blob_storage import S3Client
 from app.config import settings
 from app.constants import BACKEND_DIR
 from app.utils.security import get_password_hash
+from tests.integration.agents.containers import RESTATE_IMAGE
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Coroutine, Generator
@@ -240,6 +244,31 @@ def clean_repositories(infrastructure: dict[str, str]) -> Generator[None]:
     """
     yield
     delete_all_repositories(infrastructure)
+
+
+@dataclass(frozen=True)
+class RestateHarness:
+    """Running Restate harness endpoints shared by agent integration tests."""
+
+    ingress_url: str
+    admin_api_url: str
+
+
+@pytest.fixture(scope="session")
+def restate_harness(infrastructure: dict[str, str]) -> Generator[RestateHarness]:
+    """Run the agent service behind a real Restate Server once per test session."""
+    del infrastructure
+    app = restate.app([agent_runs], protocol="request_response")
+    with (
+        create_restate_container(restate_image=RESTATE_IMAGE, always_replay=True, disable_retries=True) as runtime,
+        create_app_server(app) as bind_address,
+    ):
+        response = runtime.get_admin_client().post(
+            "/deployments", headers={"content-type": "application/json"}, json={"uri": bind_address}
+        )
+        if not response.is_success:
+            raise RuntimeError(f"Unable to register agent service: {response.status_code} {response.text}")
+        yield RestateHarness(ingress_url=runtime.ingress_url(), admin_api_url=runtime.admin_url())
 
 
 @pytest.fixture(scope="session")

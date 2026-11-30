@@ -129,6 +129,7 @@ class ActivityService:
         kind: ActivityKind,
         title: str | None = None,
         target_type: ActivityTargetType | None = None,
+        target_id: uuid.UUID | None = None,
         target_number: int | None = None,
         comment_id: uuid.UUID | None = None,
         text: str = "",
@@ -142,6 +143,7 @@ class ActivityService:
             kind: The activity kind.
             title: Optional human readable title.
             target_type: Optional target type.
+            target_id: Optional stable identifier for non-repository targets.
             target_number: Optional target number within the repository.
             comment_id: The specific comment referenced by a comment event.
             text: Description or comment text containing mentions.
@@ -156,6 +158,7 @@ class ActivityService:
             kind=kind,
             title=title,
             target_type=target_type,
+            target_id=target_id,
             target_number=target_number,
             comment_id=comment_id,
         )

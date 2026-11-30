@@ -25,7 +25,7 @@ export type ActivitiesPublic = {
  *
  * Kinds of activity recorded in the feed.
  */
-export type ActivityKind = 'star' | 'watch' | 'fork' | 'issue_open' | 'issue_close' | 'issue_reopen' | 'comment' | 'comment_edit' | 'reaction' | 'issue_edit' | 'pull_request_edit' | 'pull_request_open' | 'pull_request_merge' | 'pull_request_close' | 'pull_request_reopen' | 'release';
+export type ActivityKind = 'star' | 'watch' | 'fork' | 'issue_open' | 'issue_close' | 'issue_reopen' | 'comment' | 'comment_edit' | 'reaction' | 'issue_edit' | 'pull_request_edit' | 'pull_request_open' | 'pull_request_merge' | 'pull_request_close' | 'pull_request_reopen' | 'release' | 'agent_run_completed' | 'agent_run_failed';
 
 /**
  * ActivityMessage
@@ -216,7 +216,7 @@ export type ActivityTargetPreview = {
  *
  * Types of targets an activity event can reference.
  */
-export type ActivityTargetType = 'repository' | 'issue' | 'pull_request' | 'release';
+export type ActivityTargetType = 'repository' | 'issue' | 'pull_request' | 'release' | 'agent_conversation';
 
 /**
  * AssistantMessage
@@ -1391,7 +1391,7 @@ export type NewPassword = {
  *
  * Categories of activity delivered to the notification center.
  */
-export type NotificationCategory = 'issue' | 'pull' | 'mention' | 'release' | 'repository';
+export type NotificationCategory = 'issue' | 'pull' | 'mention' | 'release' | 'repository' | 'agent';
 
 /**
  * NotificationPreferences
@@ -1434,7 +1434,7 @@ export type NotificationPublic = {
     /**
      * Repo Id
      */
-    repo_id: string;
+    repo_id: string | null;
     /**
      * Repo
      */
@@ -7942,24 +7942,6 @@ export type agentsEventsResponses = {
     200: unknown;
 };
 
-export type agentsNotificationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/agents/notifications';
-};
-
-export type agentsNotificationsResponses = {
-    /**
-     * Response Agents-Notifications
-     *
-     * Successful Response
-     */
-    200: Array<RunPublic>;
-};
-
-export type agentsNotificationsResponse = agentsNotificationsResponses[keyof agentsNotificationsResponses];
-
 export type agentsMessagesData = {
     body?: never;
     path: {
@@ -8051,36 +8033,6 @@ export type agentsUpdateConversationResponses = {
 };
 
 export type agentsUpdateConversationResponse = agentsUpdateConversationResponses[keyof agentsUpdateConversationResponses];
-
-export type agentsReadNotificationData = {
-    body?: never;
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-    };
-    query?: never;
-    url: '/api/v1/agents/runs/{run_id}/read';
-};
-
-export type agentsReadNotificationErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsReadNotificationError = agentsReadNotificationErrors[keyof agentsReadNotificationErrors];
-
-export type agentsReadNotificationResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type agentsReadNotificationResponse = agentsReadNotificationResponses[keyof agentsReadNotificationResponses];
 
 export type agentsCancelRunData = {
     body?: never;

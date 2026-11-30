@@ -1,7 +1,8 @@
 """Authenticated chat API; durable execution lives behind the Restate endpoint."""
 
+import time
 import uuid
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from ag_ui.core import Message
 from fastapi import APIRouter, Header
@@ -18,7 +19,11 @@ from app.schemas.agents import (
     RunPublic,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
 router = APIRouter(prefix="/agents", tags=["agents"])
+_WATCH_REFRESH_SECONDS = 5
 
 
 @router.get("/models")
@@ -63,17 +68,27 @@ async def events(
 ) -> StreamingResponse:
     """Replay stored AG-UI protocol events from Last-Event-ID."""
     await status(run_id, user, agents)
+    run = str(run_id)
+
+    async def stream() -> AsyncIterator[str]:
+        watcher_id = str(uuid.uuid4())
+        await streams.watch(run, watcher_id)
+        refreshed = time.monotonic()
+        try:
+            async for chunk in streams.read(run, last_event_id):
+                now = time.monotonic()
+                if now - refreshed >= _WATCH_REFRESH_SECONDS:
+                    await streams.watch(run, watcher_id)
+                    refreshed = now
+                yield chunk
+        finally:
+            await streams.unwatch(run, watcher_id)
+
     return StreamingResponse(
-        streams.read(str(run_id), last_event_id),
+        stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
-
-
-@router.get("/notifications")
-async def notifications(user: CurrentUser, agents: AgentServiceDep) -> list[RunPublic]:
-    """Notify the owner when a chat run finishes or fails."""
-    return [RunPublic.model_validate(item) for item in await agents.runs.notifications(user.id)]
 
 
 @router.get("/conversations/{conversation_id}/messages")
@@ -101,13 +116,6 @@ async def runs(conversation_id: uuid.UUID, user: CurrentUser, agents: AgentServi
     """Find durable invocations for reattachment after a refresh."""
     await agents.conversation(conversation_id, user)
     return [RunPublic.model_validate(item) for item in await agents.runs.runs(conversation_id)]
-
-
-@router.post("/runs/{run_id}/read", status_code=204)
-async def read_notification(run_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> None:
-    """Dismiss a completed or failed run notification."""
-    turn = await agents.get_run(run_id, user)
-    await agents.runs.update(turn, {"notification_read": True})
 
 
 @router.post("/runs/{run_id}/cancel", status_code=202)

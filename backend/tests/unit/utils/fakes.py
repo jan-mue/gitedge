@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import fnmatch
 import logging
 import uuid
@@ -14,6 +15,7 @@ from pydantic_ai.conversation_store import InMemoryConversationStore
 from sqlalchemy.schema import ColumnDefault
 
 from app.clients.activity import ActivityStore
+from app.clients.agent_streams import AgentEventStore
 from app.clients.agents import AgentConversationStore, AgentRunStore
 from app.clients.authorization import AccessEntity, AuthorizationStore
 from app.clients.blob_storage import BlobStorageClient
@@ -39,7 +41,7 @@ from app.clients.stars import StarStore
 from app.clients.users import UserStore
 from app.clients.watchers import WatcherStore
 from app.config import settings
-from app.entities.activity import Activity, ActivityKind, ActivityTargetType
+from app.entities.activity import AGENT_ACTIVITY_KINDS, Activity, ActivityKind, ActivityTargetType
 from app.entities.authorization import Team
 from app.entities.base import Base
 from app.entities.comments import Comment
@@ -75,7 +77,7 @@ from app.permissions import (
 )
 from app.schemas.activity import ActivityTargetPreview
 from app.schemas.authorization import OrganizationMember, RepositoryCollaborator, TeamMember
-from app.schemas.notifications import NotificationCategory, NotificationFilter
+from app.schemas.notifications import REPOSITORY_NOTIFICATION_CATEGORIES, NotificationFilter
 from app.utils.security import get_password_hash
 
 if TYPE_CHECKING:
@@ -949,7 +951,11 @@ class FakeActivityStore(FakeCrudStore[Activity], ActivityStore):
     @override
     async def list_recent(self, offset: int = 0, limit: int = 50) -> list[Activity]:
         """List recent activity across all repositories, newest first."""
-        activities = [activity for activity in self._sorted() if activity.kind != ActivityKind.REACTION]
+        activities = [
+            activity
+            for activity in self._sorted()
+            if activity.kind not in (ActivityKind.REACTION, *AGENT_ACTIVITY_KINDS)
+        ]
         return [self._hydrate(activity) for activity in activities[offset : offset + limit]]
 
     @override
@@ -1278,8 +1284,7 @@ class FakeNotificationStore(FakeCrudStore[Notification], NotificationStore):
                 for n in self.items.values()
                 if n.user_id == user.id
                 and (ids is None or n.id in ids)
-                and n.activity.repo is not None
-                and await self._visible(n.activity.repo, user)
+                and (n.activity.repo is None or await self._visible(n.activity.repo, user))
             ],
             key=lambda n: n.created_at,
             reverse=True,
@@ -1294,8 +1299,7 @@ class FakeNotificationStore(FakeCrudStore[Notification], NotificationStore):
         visible = []
         for n in base:
             repo = n.activity.repo
-            assert repo is not None
-            repository = f"{repo.owner.name}/{repo.name}"
+            repository = f"{repo.owner.name}/{repo.name}" if repo is not None else "Agents"
             reasons[n.reason] = reasons.get(n.reason, 0) + 1
             repos[repository] = repos.get(repository, 0) + 1
             if filters.read == "unread" and n.is_read and n.id != filters.focus:
@@ -1339,7 +1343,7 @@ class FakeNotificationStore(FakeCrudStore[Notification], NotificationStore):
 
     @override
     async def categories(self, user_id: uuid.UUID, repo_id: uuid.UUID) -> list[str]:
-        return self.repository_preferences.get((user_id, repo_id), list(NotificationCategory))
+        return self.repository_preferences.get((user_id, repo_id), list(REPOSITORY_NOTIFICATION_CATEGORIES))
 
     @override
     async def set_categories(self, user_id: uuid.UUID, repo_id: uuid.UUID, categories: list[str]) -> None:
@@ -1512,11 +1516,6 @@ class FakeAgentRunStore(AgentRunStore):
         await self.update(run)
 
     @override
-    async def notifications(self, user_id: uuid.UUID) -> list[AgentRun]:
-        del user_id
-        return []
-
-    @override
     async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:
         return [run for run in self.items.values() if run.conversation_id == conversation_id]
 
@@ -1532,6 +1531,70 @@ class FakeAgentRunStore(AgentRunStore):
             ),
             None,
         )
+
+
+class FakeAgentEventStore(AgentEventStore):
+    """In-memory event journal, cancellation state, and live browser presence."""
+
+    def __init__(self) -> None:
+        self.events: dict[str, list[str]] = {}
+        self.dedup: dict[tuple[str, str], str] = {}
+        self.attempts: dict[tuple[str, int], int] = {}
+        self.cancelled_runs: set[str] = set()
+        self.cancel_waiters: dict[str, asyncio.Event] = {}
+        self.watchers: dict[str, set[str]] = {}
+
+    @override
+    async def append(self, run_id: str, event_id: str, event: str) -> str:
+        key = (run_id, event_id)
+        if key in self.dedup:
+            return self.dedup[key]
+        stream_id = f"{len(self.events.get(run_id, [])) + 1}-0"
+        self.events.setdefault(run_id, []).append(event)
+        self.dedup[key] = stream_id
+        return stream_id
+
+    @override
+    async def history(self, run_id: str) -> list[str]:
+        return list(self.events.get(run_id, []))
+
+    @override
+    async def attempt(self, run_id: str, step: int) -> int:
+        key = (run_id, step)
+        self.attempts[key] = self.attempts.get(key, 0) + 1
+        return self.attempts[key]
+
+    def cancel(self, run_id: str) -> None:
+        self.cancelled_runs.add(run_id)
+        self.cancel_waiters.setdefault(run_id, asyncio.Event()).set()
+
+    @override
+    async def cancelled(self, run_id: str) -> bool:
+        return run_id in self.cancelled_runs
+
+    @override
+    async def wait_cancelled(self, run_id: str) -> bool:
+        if run_id in self.cancelled_runs:
+            return True
+        await self.cancel_waiters.setdefault(run_id, asyncio.Event()).wait()
+        return True
+
+    @override
+    async def watch(self, run_id: str, watcher_id: str) -> None:
+        self.watchers.setdefault(run_id, set()).add(watcher_id)
+
+    @override
+    async def unwatch(self, run_id: str, watcher_id: str) -> None:
+        watchers = self.watchers.get(run_id)
+        if watchers is None:
+            return
+        watchers.discard(watcher_id)
+        if not watchers:
+            self.watchers.pop(run_id, None)
+
+    @override
+    async def watching(self, run_id: str) -> bool:
+        return bool(self.watchers.get(run_id))
 
 
 class FakeAgentInvocationClient:
@@ -1567,6 +1630,7 @@ class FakeStores:
     agent_conversations: FakeAgentConversationStore
     agent_runs: FakeAgentRunStore
     agent_invocations: FakeAgentInvocationClient
+    agent_events: FakeAgentEventStore
     conversations: InMemoryConversationStore
     cache: FakeCacheClient
     blob: FakeBlobStorageClient
@@ -1625,6 +1689,7 @@ def build_fake_stores() -> FakeStores:
         agent_conversations=FakeAgentConversationStore(),
         agent_runs=FakeAgentRunStore(),
         agent_invocations=FakeAgentInvocationClient(),
+        agent_events=FakeAgentEventStore(),
         conversations=InMemoryConversationStore(),
         cache=FakeCacheClient(),
         blob=FakeBlobStorageClient(),

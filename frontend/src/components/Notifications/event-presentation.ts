@@ -17,6 +17,8 @@ const events: Record<ActivityKind, { label: string; description: string }> = {
   comment_edit: { label: "Comment edited", description: "Edited a comment in this discussion" },
   reaction: { label: "Reaction", description: "Reacted to a comment in this discussion" },
   release: { label: "Published", description: "Published this release" },
+  agent_run_completed: { label: "Completed", description: "Agent run completed" },
+  agent_run_failed: { label: "Failed", description: "Agent run failed" },
 }
 
 export const notificationEvent = (notification: NotificationPublic) => {

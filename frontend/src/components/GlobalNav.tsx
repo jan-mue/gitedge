@@ -10,7 +10,6 @@ import {
   repositoriesCreateRepositoryMutation,
   repositoriesListRepositoriesQueryKey,
 } from "@/client/@tanstack/react-query.gen"
-import { AgentNotifications } from "@/components/Agents/AgentNotifications"
 import {
   Button,
   ChoiceInput,
@@ -96,7 +95,6 @@ const GlobalNav = () => {
           </RouterLink>
 
           <div className="flex items-center gap-3">
-            <AgentNotifications />
             <RouterLink
               to="/agents"
               appearance="navIcon"

@@ -12,6 +12,9 @@ if TYPE_CHECKING:
 
     from redis.asyncio import Redis
 
+WATCH_TTL_SECONDS = 30
+_WATCHERS = "agents:{{{run_id}}}:watchers"
+
 # A logical event can be retried after XADD but before Restate journals success.
 _APPEND = """
 local prior = redis.call('HGET', KEYS[2], ARGV[1])
@@ -45,6 +48,18 @@ class AgentEventStore(Protocol):
 
     async def wait_cancelled(self, run_id: str) -> bool:
         """Wait for a durable cancellation request."""
+        ...
+
+    async def watch(self, run_id: str, watcher_id: str) -> None:
+        """Register a browser stream and refresh its short-lived presence."""
+        ...
+
+    async def unwatch(self, run_id: str, watcher_id: str) -> None:
+        """Remove a browser stream immediately when it closes."""
+        ...
+
+    async def watching(self, run_id: str) -> bool:
+        """Check whether any browser is currently watching the run."""
         ...
 
 
@@ -151,3 +166,17 @@ class AgentStreamStore:
                 await asyncio.sleep(0.15)
             return True
         return bool(await self.client.xread({key: "0-0"}, count=1, block=0))
+
+    async def watch(self, run_id: str, watcher_id: str) -> None:
+        """Register a browser stream with a TTL so crashes cannot suppress notifications forever."""
+        key = _WATCHERS.format(run_id=run_id)
+        await self.client.sadd(key, watcher_id)
+        await self.client.expire(key, WATCH_TTL_SECONDS)
+
+    async def unwatch(self, run_id: str, watcher_id: str) -> None:
+        """Remove a browser stream as soon as its response closes."""
+        await self.client.srem(_WATCHERS.format(run_id=run_id), watcher_id)
+
+    async def watching(self, run_id: str) -> bool:
+        """Report whether at least one live browser stream is attached."""
+        return bool(await self.client.scard(_WATCHERS.format(run_id=run_id)))

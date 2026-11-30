@@ -30,6 +30,7 @@ import {
   DialogTitle,
   Input,
 } from "@/components/design-system"
+import { NotificationReturnBanner } from "@/components/Notifications/NotificationReturnBanner"
 import { extractErrorMessage } from "@/utils"
 import { AgentComposer, AgentConversation } from "./AgentConversation"
 import type { ConversationPublic } from "./api"
@@ -184,6 +185,7 @@ export const AgentWorkspace = () => {
   const [mobile, setMobile] = useState(false)
   const conversations = useQuery(agentsConversationsOptions())
   const models = useQuery(agentsModelsOptions())
+  const notificationBanner = search.from === "notifications"
   const selected = conversations.data?.find((chat) => chat.id === search.conversation)
   const currentModel = models.data?.length
     ? models.data.includes(model ?? "")
@@ -243,12 +245,15 @@ export const AgentWorkspace = () => {
     <div className="relative flex h-[calc(100dvh-3rem)] min-h-0 overflow-hidden bg-background">
       <div className="hidden md:block md:w-72 md:shrink-0">{sidebar}</div>
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="absolute left-3 top-3 z-10 md:hidden">
+        <NotificationReturnBanner />
+        <div className={`absolute left-3 z-10 md:hidden ${notificationBanner ? "top-20" : "top-3"}`}>
           <Button variant="agentTopbar" size="icon-sm" onClick={() => setMobile(true)} aria-label="Toggle chats">
             <PanelLeft className="size-4" />
           </Button>
         </div>
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
+        <div
+          className={`absolute right-3 z-10 flex items-center gap-1.5 ${notificationBanner ? "top-20 md:top-14" : "top-3"}`}
+        >
           {selected && (
             <>
               <Button

@@ -44,7 +44,6 @@ class AgentRun(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending")
     invocation_id: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
-    notification_read: Mapped[bool] = mapped_column(default=False, server_default=false())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     conversation: Mapped[AgentConversation] = relationship(back_populates="runs")
 

@@ -154,6 +154,7 @@ ignore_names = [
     # Group: serialized to JSON payloads
     "conflicting_files",
     "diff_line_count",
+    "finished_at",
     "last_used_at",
     "mergeable",
     "no_newline",

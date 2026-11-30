@@ -70,10 +70,6 @@ class AgentRunStore(CrudStore[AgentRun]):
         """Commit a failed or cancelled terminal state."""
 
     @abstractmethod
-    async def notifications(self, user_id: uuid.UUID) -> list[AgentRun]:
-        """List unread terminal turns owned by a user."""
-
-    @abstractmethod
     async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:
         """List turns belonging to a conversation."""
 
@@ -83,7 +79,7 @@ class AgentRunStore(CrudStore[AgentRun]):
 
 
 class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
-    """Keep durable run writes and notification queries outside the service layer."""
+    """Keep durable run writes outside the service layer."""
 
     def __init__(self, db: AsyncSession) -> None:
         """Use the request or durable invocation's database session."""
@@ -162,23 +158,6 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
         run.error = message
         run.finished_at = datetime.now(UTC)
         await self.db.commit()
-
-    @override
-    async def notifications(self, user_id: uuid.UUID) -> list[AgentRun]:
-        """Return completed and failed turns only to their conversation owner."""
-        return list(
-            await self.db.scalars(
-                select(AgentRun)
-                .join(AgentConversation)
-                .where(
-                    AgentConversation.user_id == user_id,
-                    AgentRun.status.in_(["completed", "failed"]),
-                    AgentRun.notification_read.is_(False),
-                )
-                .order_by(AgentRun.finished_at.desc())
-                .limit(50)
-            )
-        )
 
     @override
     async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:

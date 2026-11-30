@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react"
 import {
   agentsConversationsQueryKey,
   agentsMessagesQueryKey,
-  agentsNotificationsQueryKey,
   agentsRunsQueryKey,
+  notificationsListNotificationsQueryKey,
 } from "@/client/@tanstack/react-query.gen"
 import { agentHeaders, agentsBase, type RunPublic } from "./api"
 import { durableAgentStream } from "./durable-stream"
@@ -76,7 +76,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
           query.invalidateQueries({ queryKey: agentsConversationsQueryKey() }),
           query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) }),
           query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) }),
-          query.invalidateQueries({ queryKey: agentsNotificationsQueryKey() }),
+          query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() }),
         ])
       })
       .catch((reason) => {
@@ -84,6 +84,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
         if (mounted) {
           query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
           query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
+          query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() })
         }
       })
       .finally(() => {

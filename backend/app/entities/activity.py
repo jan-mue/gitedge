@@ -34,6 +34,11 @@ class ActivityKind(StrEnum):
     PULL_REQUEST_CLOSE = "pull_request_close"
     PULL_REQUEST_REOPEN = "pull_request_reopen"
     RELEASE = "release"
+    AGENT_RUN_COMPLETED = "agent_run_completed"
+    AGENT_RUN_FAILED = "agent_run_failed"
+
+
+AGENT_ACTIVITY_KINDS = (ActivityKind.AGENT_RUN_COMPLETED, ActivityKind.AGENT_RUN_FAILED)
 
 
 class ActivityTargetType(StrEnum):
@@ -43,6 +48,7 @@ class ActivityTargetType(StrEnum):
     ISSUE = "issue"
     PULL_REQUEST = "pull_request"
     RELEASE = "release"
+    AGENT_CONVERSATION = "agent_conversation"
 
 
 class Activity(Base):
@@ -57,6 +63,7 @@ class Activity(Base):
     kind: Mapped[ActivityKind] = mapped_column(string_enum(ActivityKind, 40), nullable=False)
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_type: Mapped[ActivityTargetType | None] = mapped_column(string_enum(ActivityTargetType, 40), nullable=True)
+    target_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     target_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     comment_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("comment.id", ondelete="SET NULL"), nullable=True, index=True
