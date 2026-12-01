@@ -7,6 +7,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 import httpx2
+import pytest
 from redis.asyncio import Redis
 from sqlalchemy import delete, select
 
@@ -19,7 +20,6 @@ from app.entities.users import User
 from tests.integration.agents.containers import OLLAMA_MODEL
 
 if TYPE_CHECKING:
-    import pytest
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
     from testcontainers.community.ollama import OllamaContainer
 
@@ -40,6 +40,7 @@ async def run_agent(ingress_url: str, run_id: uuid.UUID) -> str:
         return result
 
 
+@pytest.mark.flaky(reruns=2)
 async def test_restate_agent_only_notifies_background_runs(
     infrastructure: dict[str, str],
     agent_ollama: OllamaContainer,

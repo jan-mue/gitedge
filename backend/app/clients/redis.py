@@ -7,7 +7,7 @@ from typing import override
 
 import redis.asyncio as aioredis
 from redis.exceptions import WatchError
-from upstash_redis.asyncio import Redis as UpstashRedis
+from upstash_redis.asyncio import Redis
 
 from app.config import settings
 
@@ -64,11 +64,9 @@ class RedisClient(AbstractRedisClient):
     """Standard Redis client using redis-py."""
 
     def __init__(self, client: aioredis.Redis | None = None) -> None:
-        """Use an injected connection, or initialize the standard Redis client."""
-        self._client = (
-            client
-            if client is not None
-            else aioredis.from_url(settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=False)
+        """Initialize the standard Redis client."""
+        self._client = client or aioredis.from_url(
+            settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=False
         )
 
     @override
@@ -128,9 +126,9 @@ class RedisClient(AbstractRedisClient):
 class UpstashRedisClient(AbstractRedisClient):
     """Redis client for Upstash Serverless using upstash-redis."""
 
-    def __init__(self) -> None:
+    def __init__(self, client: Redis | None = None) -> None:
         """Initialize the Upstash Redis client."""
-        self._client = UpstashRedis(url=settings.REDIS_URL or "", token=settings.REDIS_PASSWORD or "")
+        self._client = client or Redis(url=settings.REDIS_URL or "", token=settings.REDIS_PASSWORD or "")
 
     @override
     async def compare_and_set(self, expected: dict[str, str | None], updates: dict[str, str | None]) -> bool:

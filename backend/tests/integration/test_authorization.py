@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
+
+from sqlalchemy import event
 
 from app.clients.authorization import SQLAuthorizationStore
 from app.clients.organizations import SQLOrganizationStore
@@ -18,15 +21,32 @@ from app.services.authorization import AuthorizationService
 from tests.conftest import _run_async
 
 if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
+    from collections.abc import Generator
+
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from sqlalchemy.orm import ORMExecuteState
 
 
-def test_authorization_persistence(session_factory: async_sessionmaker[AsyncSession], mocker: MockerFixture) -> None:
-    _run_async(check_authorization_persistence(session_factory, mocker))
+@contextmanager
+def count_orm_executes(db: AsyncSession) -> Generator[list[str]]:
+    """Record the ORM statements a block executes without intercepting a session method."""
+    statements: list[str] = []
+
+    def record(state: ORMExecuteState) -> None:
+        statements.append(str(state.statement))
+
+    event.listen(db.sync_session, "do_orm_execute", record)
+    try:
+        yield statements
+    finally:
+        event.remove(db.sync_session, "do_orm_execute", record)
 
 
-async def check_authorization_persistence(factory: async_sessionmaker[AsyncSession], mocker: MockerFixture) -> None:
+def test_authorization_persistence(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    _run_async(check_authorization_persistence(session_factory))
+
+
+async def check_authorization_persistence(factory: async_sessionmaker[AsyncSession]) -> None:
     async with factory() as db:
         users = SQLUserStore(db)
         organizations = SQLOrganizationStore(db)
@@ -75,13 +95,10 @@ async def check_authorization_persistence(factory: async_sessionmaker[AsyncSessi
         candidates = [admin, member] + [
             User(id=uuid.uuid4(), name=f"outsider-{index}", is_active=True) for index in range(500)
         ]
-        query = mocker.spy(db, "execute")
-        try:
+        with count_orm_executes(db) as statements:
             assert await authorization.visible_users(repository, candidates) == [admin, member]
-            query.assert_awaited_once()
-        finally:
-            mocker.stop(query)
-        await check_batched_repository_roles(db, authorization, repository, admin, member, team.id, mocker)
+        assert len(statements) == 1
+        await check_batched_repository_roles(db, authorization, repository, admin, member, team.id)
         await repositories.update(repository, {"name": "renamed"})
         assert await authorization.can(repository, member, "git:write")
         await authorization.remove_member(organization.name, member.id, admin)
@@ -118,7 +135,6 @@ async def check_batched_repository_roles(
     admin: User,
     member: User,
     team_id: uuid.UUID,
-    mocker: MockerFixture,
 ) -> None:
     """A 10k-row batch uses one query and preserves all grant scope boundaries."""
     suffix = uuid.uuid4().hex
@@ -137,13 +153,10 @@ async def check_batched_repository_roles(
         Repository(id=uuid.uuid4(), name=f"candidate-{index}", owner_id=other_org.id, is_private=True)
         for index in range(9996)
     ]
-    query = mocker.spy(db, "execute")
-    try:
+    with count_orm_executes(db) as statements:
         visible = await authorization.visible_repositories(candidates, member)
         assert {item.id for item in visible} == {repository.id, direct.id}
-        query.assert_awaited_once()
-    finally:
-        mocker.stop(query)
+    assert len(statements) == 1
     # SQL pagination/counting must preserve the same relationship graph as Casbin.
     parent = Repository(name=f"fork-parent-{suffix}", owner_id=admin.id, is_private=True)
     await authorization.repositories.add(parent)

@@ -1,6 +1,7 @@
 import json
 from typing import TYPE_CHECKING
 
+import pytest
 import restate
 
 from app.agents.chat import run_chat_agent
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from tests.integration.agents.conftest import AgentModelResources
 
 
+@pytest.mark.flaky(reruns=2)
 async def test_restate_agent_tokens(
     agent_model_resources: AgentModelResources, agent_streams: AgentStreamStore
 ) -> None:

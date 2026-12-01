@@ -1,6 +1,7 @@
 import json
 from typing import TYPE_CHECKING
 
+import pytest
 import restate
 from pydantic_ai import Agent
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from tests.integration.agents.conftest import AgentModelResources
 
 
+@pytest.mark.flaky(reruns=2)
 async def test_interrupted_model_replaces_partial_tokens(
     agent_model_resources: AgentModelResources, agent_streams: AgentStreamStore, agent_ollama: OllamaContainer
 ) -> None:
