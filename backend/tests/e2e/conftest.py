@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import socket
 import time
-import urllib.error
-import urllib.request
 from typing import TYPE_CHECKING, Any
 
+import httpx2
 import pytest
 from playwright.sync_api import expect
 from xprocess import ProcessStarter
@@ -125,37 +123,32 @@ def find_last_email(mailpit_http_url: str, recipient_filter: str | None = None, 
     start_time = time.time()
     timeout_seconds = timeout / 1000
 
-    while time.time() - start_time < timeout_seconds:
-        try:
-            req = urllib.request.Request(f"{mailpit_http_url}/api/v1/messages")
-            with urllib.request.urlopen(req, timeout=1) as response:
-                data = json.loads(response.read().decode("utf-8"))
-                messages = data.get("messages", [])
+    with httpx2.Client(timeout=1) as client:
+        while time.time() - start_time < timeout_seconds:
+            try:
+                response = client.get(f"{mailpit_http_url}/api/v1/messages")
+                response.raise_for_status()
+                messages = response.json().get("messages", [])
+                if recipient_filter:
+                    messages = [
+                        message
+                        for message in messages
+                        if any(recipient_filter in recipient.get("Address", "") for recipient in message.get("To", []))
+                    ]
+                if messages:
+                    result: dict[str, Any] = messages[0]
+                    return result
+            except httpx2.HTTPError, OSError:
+                pass
 
-            if recipient_filter:
-                filtered = []
-                for msg in messages:
-                    recipients = msg.get("To", [])
-                    for recipient in recipients:
-                        if recipient_filter in recipient.get("Address", ""):
-                            filtered.append(msg)
-                            break
-                messages = filtered
-
-            if messages:
-                result: dict[str, Any] = messages[0]
-                return result
-        except urllib.error.URLError, OSError:
-            pass
-
-        time.sleep(0.1)
+            time.sleep(0.1)
 
     raise RuntimeError("Timeout while trying to get latest email")
 
 
 def get_email_html(mailpit_http_url: str, message_id: str) -> str:
-    req = urllib.request.Request(f"{mailpit_http_url}/api/v1/message/{message_id}")
-    with urllib.request.urlopen(req, timeout=5) as response:
-        data = json.loads(response.read().decode("utf-8"))
-        html: str = data.get("HTML", "")
+    with httpx2.Client(timeout=5) as client:
+        response = client.get(f"{mailpit_http_url}/api/v1/message/{message_id}")
+        response.raise_for_status()
+        html: str = response.json().get("HTML", "")
         return html

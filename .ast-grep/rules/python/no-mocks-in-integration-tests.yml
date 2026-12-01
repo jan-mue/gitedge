@@ -1,0 +1,39 @@
+id: no-mocks-in-integration-tests
+language: python
+severity: error
+message: Integration tests must exercise real APIs, databases, and AI models instead of mocks.
+note: |
+  Integration tests verify real integrations. Start the dependency with
+  testcontainers or point the test at a local service, or move behavior that
+  requires a mock into a unit test under tests/unit. Patches, spies, and Mock
+  objects all bypass the integration under test.
+files:
+  - backend/tests/integration/**/*.py
+rule:
+  any:
+    - pattern: from mock import $$$IMPORTS
+    - pattern: import mock
+    - pattern: import mock as $ALIAS
+    - pattern: from pytest_mock import $$$IMPORTS
+    - pattern: import pytest_mock
+    - pattern: import pytest_mock as $ALIAS
+    - pattern: mocker.$METHOD($$$ARGS)
+    - pattern: mock.$METHOD($$$ARGS)
+    - pattern: mocker.patch.object($$$ARGS)
+    - pattern: mocker.patch.dict($$$ARGS)
+    - pattern: mocker.patch.multiple($$$ARGS)
+    - pattern: mock.patch.object($$$ARGS)
+    - pattern: mock.patch.dict($$$ARGS)
+    - pattern: mock.patch.multiple($$$ARGS)
+    - pattern: Mock($$$ARGS)
+    - pattern: MagicMock($$$ARGS)
+    - pattern: AsyncMock($$$ARGS)
+    - pattern: NonCallableMock($$$ARGS)
+    - pattern: PropertyMock($$$ARGS)
+    - pattern: patch($$$ARGS)
+    - pattern: patch.object($$$ARGS)
+    - pattern: patch.dict($$$ARGS)
+    - pattern: patch.multiple($$$ARGS)
+    - pattern: spy($$$ARGS)
+    - pattern: mock_open($$$ARGS)
+    - pattern: create_autospec($$$ARGS)

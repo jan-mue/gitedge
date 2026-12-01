@@ -6,9 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.clients.database import create_session_factory
 from app.clients.notifications import SQLNotificationStore, notification_thread
 from app.clients.users import SQLUserStore
 from app.entities.activity import Activity, ActivityKind
@@ -22,7 +20,7 @@ from app.entities.repositories import Repository
 from app.entities.users import User
 
 if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 
 async def setup_audience(db: AsyncSession, size: int) -> tuple[list[User], Activity]:
@@ -48,38 +46,37 @@ async def setup_audience(db: AsyncSession, size: int) -> tuple[list[User], Activ
 
 
 @pytest.mark.parametrize("size", [2, 25])
-async def test_preferences_and_notifications_are_batched(infrastructure: dict[str, str], size: int) -> None:
-    engine = create_async_engine(infrastructure["DATABASE_URL"])
-    try:
-        async with create_session_factory(engine)() as db:
-            users, activity = await setup_audience(db, size)
-            db.add_all(
-                [
-                    NotificationPreference(user_id=users[0].id, email=True),
-                    NotificationRepositoryPreference(
-                        user_id=users[0].id, repo_id=activity.repo_id, categories=["issue"]
-                    ),
-                    NotificationSubscription(
-                        user_id=users[1].id, repo_id=activity.repo_id, thread=notification_thread(activity), muted=True
-                    ),
-                ]
-            )
-            await db.commit()
-            statements = []
-            commits = []
+async def test_preferences_and_notifications_are_batched(
+    session_factory: async_sessionmaker[AsyncSession], db_engine: AsyncEngine, size: int
+) -> None:
+    async with session_factory() as db:
+        users, activity = await setup_audience(db, size)
+        db.add_all(
+            [
+                NotificationPreference(user_id=users[0].id, email=True),
+                NotificationRepositoryPreference(user_id=users[0].id, repo_id=activity.repo_id, categories=["issue"]),
+                NotificationSubscription(
+                    user_id=users[1].id, repo_id=activity.repo_id, thread=notification_thread(activity), muted=True
+                ),
+            ]
+        )
+        await db.commit()
+        statements = []
+        commits = []
 
-            def record_statement(
-                _connection: object,
-                _cursor: object,
-                statement: str,
-                _parameters: object,
-                _context: object,
-                _executemany: bool,
-            ) -> None:
-                statements.append(statement)
+        def record_statement(
+            _connection: object,
+            _cursor: object,
+            statement: str,
+            _parameters: object,
+            _context: object,
+            _executemany: bool,
+        ) -> None:
+            statements.append(statement)
 
-            event.listen(engine.sync_engine, "before_cursor_execute", record_statement)
-            event.listen(db.sync_session, "after_commit", lambda _session: commits.append(True))
+        event.listen(db_engine.sync_engine, "before_cursor_execute", record_statement)
+        event.listen(db.sync_session, "after_commit", lambda _session: commits.append(True))
+        try:
             store = SQLNotificationStore(db)
             preferences = await store.delivery_preferences([user.id for user in users], activity)
             assert len(statements) == 3
@@ -102,22 +99,18 @@ async def test_preferences_and_notifications_are_batched(infrastructure: dict[st
                 )
                 == size
             )
-    finally:
-        await engine.dispose()
+        finally:
+            event.remove(db_engine.sync_engine, "before_cursor_execute", record_statement)
 
 
-async def test_notification_batch_rolls_back_together(infrastructure: dict[str, str]) -> None:
-    engine = create_async_engine(infrastructure["DATABASE_URL"])
-    try:
-        async with create_session_factory(engine)() as db:
-            users, activity = await setup_audience(db, 2)
-            entries = [
-                Notification(user_id=user.id, activity_id=activity.id, category="issue", reason="subscribed")
-                for user in [*users, users[0]]
-            ]
-            with pytest.raises(IntegrityError):
-                await SQLNotificationStore(db).add_many(entries)
-            await db.rollback()
-            assert await db.scalar(select(func.count()).select_from(Notification)) == 0
-    finally:
-        await engine.dispose()
+async def test_notification_batch_rolls_back_together(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    async with session_factory() as db:
+        users, activity = await setup_audience(db, 2)
+        entries = [
+            Notification(user_id=user.id, activity_id=activity.id, category="issue", reason="subscribed")
+            for user in [*users, users[0]]
+        ]
+        with pytest.raises(IntegrityError):
+            await SQLNotificationStore(db).add_many(entries)
+        await db.rollback()
+        assert await db.scalar(select(func.count()).select_from(Notification)) == 0
