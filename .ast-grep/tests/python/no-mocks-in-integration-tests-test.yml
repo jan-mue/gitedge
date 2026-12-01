@@ -1,0 +1,73 @@
+id: no-mocks-in-integration-tests
+valid:
+  - |
+    async with factory() as db:
+        await db.execute(select(User).where(User.id == user_id))
+  - |
+    response = await client.get("/repositories")
+    assert response.status_code == 200
+  - |
+    response = await client.patch("/pull-requests/1", json={"state": "closed"})
+  - |
+    await page.request.patch(pull_url, headers=headers, data={"state": "open"})
+  - |
+    monkeypatch.setenv("REDIS_URL", infrastructure["REDIS_URL"])
+  - |
+    from app.services.repositories import RepositoryService
+  - |
+    from tests.conftest import _run_async
+invalid:
+  - |
+    from mock import patch
+  - |
+    import mock
+  - |
+    import mock as mocker
+  - |
+    from pytest_mock import MockerFixture
+  - |
+    import pytest_mock
+  - |
+    import pytest_mock as pytest_mock
+  - |
+    mocker.patch("app.clients.redis.aioredis.from_url", return_value=client)
+  - |
+    mocker.patch.object(RelationshipAdapter, "add_policy", side_effect=RuntimeError("failed"))
+  - |
+    mocker.patch.dict(os.environ, {"ENV": "test"})
+  - |
+    mocker.patch.multiple(Client, get=AsyncMock(), set=AsyncMock())
+  - |
+    query = mocker.spy(db, "execute")
+  - |
+    service = mocker.Mock(spec=RepositoryService)
+  - |
+    session = mocker.AsyncMock()
+  - |
+    context = mocker.MagicMock()
+  - |
+    mock.patch("app.clients.email.Message")
+  - |
+    Mock()
+  - |
+    MagicMock(spec=Client)
+  - |
+    AsyncMock()
+  - |
+    NonCallableMock()
+  - |
+    PropertyMock()
+  - |
+    patch("app.clients.email.Message")
+  - |
+    patch.object(RelationshipAdapter, "add_policy")
+  - |
+    patch.dict(os.environ, {"ENV": "test"})
+  - |
+    patch.multiple(Client, get=Mock())
+  - |
+    spy(db, "execute")
+  - |
+    mock_open(read_data="data")
+  - |
+    create_autospec(Client)

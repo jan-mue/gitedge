@@ -6,8 +6,17 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import redis.asyncio as aioredis
+
+from app.clients.activity import SQLActivityStore
 from app.clients.authorization import SQLAuthorizationStore
+from app.clients.blob_storage import S3Client
+from app.clients.cache import NoopCacheClient
+from app.clients.git.blob_backend import BlobBackend
+from app.clients.git.repositories import GitClient
+from app.clients.git.storage import RepositoryStorage
 from app.clients.organizations import SQLOrganizationStore
+from app.clients.redis import RedisClient
 from app.clients.repositories import SQLRepositoryStore
 from app.clients.stars import SQLStarStore
 from app.clients.users import SQLUserStore
@@ -21,18 +30,22 @@ from app.services.repositories import RepositoryService
 from tests.conftest import _run_async
 
 if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
-def test_scoped_fork_pagination(session_factory: async_sessionmaker[AsyncSession], mocker: MockerFixture) -> None:
-    _run_async(check_scoped_fork_pagination(session_factory, mocker))
+def test_scoped_fork_pagination(
+    session_factory: async_sessionmaker[AsyncSession], infrastructure: dict[str, str]
+) -> None:
+    _run_async(check_scoped_fork_pagination(session_factory, infrastructure))
 
 
-async def check_scoped_fork_pagination(factory: async_sessionmaker[AsyncSession], mocker: MockerFixture) -> None:
+async def check_scoped_fork_pagination(
+    factory: async_sessionmaker[AsyncSession], infrastructure: dict[str, str]
+) -> None:
     async with factory() as db:
         users = SQLUserStore(db)
         repositories = SQLRepositoryStore(db)
+        stars = SQLStarStore(db)
         suffix = uuid.uuid4().hex
         owner = User(
             name=f"forks-{suffix}",
@@ -63,13 +76,22 @@ async def check_scoped_fork_pagination(factory: async_sessionmaker[AsyncSession]
         ] == ["fork-1"]
         assert not await repositories.list_by_fork_of(source.id, allowed_repository_ids=[])
         authorization = AuthorizationService(SQLAuthorizationStore(db), repositories, SQLOrganizationStore(db), users)
-        service = ForkService(
-            repositories,
-            mocker.Mock(spec=RepositoryService),
-            mocker.Mock(spec=ActivityService),
-            SQLStarStore(db),
-            authorization,
+        blob = S3Client(
+            endpoint=infrastructure["S3_ENDPOINT"],
+            access_key=infrastructure["S3_ACCESS_KEY"],
+            secret_key=infrastructure["S3_SECRET_KEY"],
+            bucket=infrastructure["S3_BUCKET"],
+            secure=infrastructure["S3_SECURE"] == "True",
         )
+
+        async def exists(owner_name: str, repository_name: str) -> bool:
+            return await repositories.find_by_owner_and_name(owner_name, repository_name) is not None
+
+        redis = RedisClient(aioredis.from_url(infrastructure["REDIS_URL"], decode_responses=False))
+        git = GitClient(BlobBackend(), RepositoryStorage(blob, redis), NoopCacheClient(), exists)
+        repository_service = RepositoryService(git, NoopCacheClient(), repositories, stars, authorization)
+        activity_service = ActivityService(SQLActivityStore(db), repositories, stars, authorization)
+        service = ForkService(repositories, repository_service, activity_service, stars, authorization)
         for offset, expected in [(0, ["fork-3"]), (1, ["fork-1"]), (2, [])]:
             page = await service.list_forks(owner.name, source.name, offset, 1, owner, allowed_repository_ids=allowed)
             assert [fork.name for fork in page.data] == expected
