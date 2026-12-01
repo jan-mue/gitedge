@@ -10,9 +10,11 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from typing import TYPE_CHECKING, override
 
+from pydantic_ai.conversation_store import InMemoryConversationStore
 from sqlalchemy.schema import ColumnDefault
 
 from app.clients.activity import ActivityStore
+from app.clients.agents import AgentStore
 from app.clients.authorization import AccessEntity, AuthorizationStore
 from app.clients.blob_storage import BlobStorageClient
 from app.clients.cache import AbstractCacheClient
@@ -81,6 +83,8 @@ if TYPE_CHECKING:
     from typing import Any
 
     import casbin
+
+    from app.entities.agents import AgentRun, AgentSession
 
 logger = logging.getLogger(__name__)
 
@@ -1357,6 +1361,36 @@ class FakeNotificationStore(FakeCrudStore[Notification], NotificationStore):
             self.subscribed.add(key)
 
 
+class FakeAgentStore(AgentStore):
+    """Minimal in-memory agent store for service tests."""
+
+    def __init__(self) -> None:
+        """Initialize sessions, active runs, and deletions."""
+        self.items: dict[uuid.UUID, AgentSession] = {}
+        self.active: dict[uuid.UUID, AgentRun] = {}
+        self.deleted: list[AgentSession] = []
+
+    def seed(self, session: AgentSession) -> None:
+        """Store a session directly."""
+        self.items[session.id] = session
+
+    @override
+    async def get(self, primary_key: uuid.UUID) -> AgentSession:
+        session = self.items.get(primary_key)
+        if session is None:
+            raise NotFoundError("Agent session not found")
+        return session
+
+    @override
+    async def active_run(self, session_id: uuid.UUID) -> AgentRun | None:
+        return self.active.get(session_id)
+
+    @override
+    async def delete(self, obj: AgentSession) -> None:
+        self.items.pop(obj.id, None)
+        self.deleted.append(obj)
+
+
 @dataclass
 class FakeStores:
     """Container for the in-memory store fakes."""
@@ -1375,6 +1409,8 @@ class FakeStores:
     releases: FakeReleaseStore
     activity: FakeActivityStore
     notifications: FakeNotificationStore
+    agents: FakeAgentStore
+    conversations: InMemoryConversationStore
     cache: FakeCacheClient
     blob: FakeBlobStorageClient
     redis: FakeRedisClient
@@ -1429,6 +1465,8 @@ def build_fake_stores() -> FakeStores:
         releases=releases,
         activity=FakeActivityStore(users, repository),
         notifications=FakeNotificationStore(repository),
+        agents=FakeAgentStore(),
+        conversations=InMemoryConversationStore(),
         cache=FakeCacheClient(),
         blob=FakeBlobStorageClient(),
         redis=FakeRedisClient(),
