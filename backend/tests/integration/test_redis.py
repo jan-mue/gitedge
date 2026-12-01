@@ -1,38 +1,54 @@
 """Verify both atomic-update adapters against a real Redis server."""
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import redis.asyncio as aioredis
+from upstash_redis.asyncio import Redis
 
 from app.clients.redis import RedisClient, UpstashRedisClient
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from pytest_mock import MockerFixture
-
     from app.clients.redis import AbstractRedisClient
+
+
+class _RedisRestAdapter:
+    """Expose the subset of the Upstash REST client used by the adapter."""
+
+    def __init__(self, client: aioredis.Redis) -> None:
+        self._client = client
+
+    async def eval(self, script: str, keys: list[str], args: list[str]) -> object:
+        return await self._client.eval(script, len(keys), *keys, *args)
+
+    async def get(self, key: str) -> bytes | None:
+        value = await self._client.get(key)
+        return value.encode() if isinstance(value, str) else value
+
+    async def set(self, key: str, value: str) -> None:
+        await self._client.set(key, value)
+
+    async def delete(self, key: str) -> None:
+        await self._client.delete(key)
+
+    async def scan(self, cursor: int, match: str) -> tuple[int, list[str]]:
+        next_cursor, keys = await self._client.scan(cursor, match=match)
+        return next_cursor, [key.decode() if isinstance(key, bytes) else key for key in keys]
 
 
 @pytest.fixture(params=["redis", "upstash"])
 async def adapter(
-    request: pytest.FixtureRequest, infrastructure: dict[str, str], mocker: MockerFixture
+    request: pytest.FixtureRequest, infrastructure: dict[str, str]
 ) -> AsyncGenerator[AbstractRedisClient]:
     """Run the REST adapter's script on the same server used for SDK transactions."""
     client = aioredis.from_url(infrastructure["REDIS_URL"], decode_responses=False)
     if request.param == "redis":
-        mocker.patch("app.clients.redis.aioredis.from_url", return_value=client)
-        adapter = RedisClient()
+        adapter = RedisClient(client)
     else:
-
-        async def evaluate(script: str, keys: list[str], args: list[str]) -> object:
-            return await client.eval(script, len(keys), *keys, *args)
-
-        sdk = mocker.Mock(get=client.get, set=client.set, delete=client.delete, eval=evaluate)
-        mocker.patch("app.clients.redis.Redis", return_value=sdk)
-        adapter = UpstashRedisClient()
+        adapter = UpstashRedisClient(cast(Redis, _RedisRestAdapter(client)))
     await client.flushdb()
     yield adapter
     await client.aclose()
