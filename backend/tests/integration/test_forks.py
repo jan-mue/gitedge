@@ -6,6 +6,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import redis.asyncio as aioredis
+
 from app.clients.activity import SQLActivityStore
 from app.clients.authorization import SQLAuthorizationStore
 from app.clients.blob_storage import S3Client
@@ -85,7 +87,8 @@ async def check_scoped_fork_pagination(
         async def exists(owner_name: str, repository_name: str) -> bool:
             return await repositories.find_by_owner_and_name(owner_name, repository_name) is not None
 
-        git = GitClient(BlobBackend(), RepositoryStorage(blob, RedisClient()), NoopCacheClient(), exists)
+        redis = RedisClient(aioredis.from_url(infrastructure["REDIS_URL"], decode_responses=False))
+        git = GitClient(BlobBackend(), RepositoryStorage(blob, redis), NoopCacheClient(), exists)
         repository_service = RepositoryService(git, NoopCacheClient(), repositories, stars, authorization)
         activity_service = ActivityService(SQLActivityStore(db), repositories, stars, authorization)
         service = ForkService(repositories, repository_service, activity_service, stars, authorization)
