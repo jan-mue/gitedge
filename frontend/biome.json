@@ -12,6 +12,7 @@
       "**",
       "!**/dist/**/*",
       "!**/coverage/**/*",
+      "!**/.lighthouseci/**/*",
       "!**/node_modules/**/*",
       "!**/openapi.json",
       "!**/src/routeTree.gen.ts",

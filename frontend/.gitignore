@@ -26,3 +26,6 @@ openapi.json
 
 # Test coverage
 /coverage/
+
+# Lighthouse CI
+/.lighthouseci/
