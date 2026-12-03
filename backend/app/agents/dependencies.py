@@ -3,27 +3,22 @@
 import inspect
 from collections.abc import AsyncGenerator  # noqa: TC003 - uncalled-for evaluates provider annotations
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from functools import wraps
 from typing import TYPE_CHECKING, Annotated
 
-from pydantic_ai.exceptions import UserError
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uncalled_for import (
-    CallArgument,
     Depends,
-    FailedDependency,
     get_dependency_parameters,
-    resolved_dependencies,
     without_dependencies,
 )
 from upstash_redis.asyncio import Redis as UpstashRedis
 
-from app.agents.providers import chat_model
+from app.agents.chat import AgentDeps
 from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
-from app.clients.agent_streams import AgentEventStore, AgentStreamStore
+from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
     AgentConversationStore,
     AgentRunStore,
@@ -35,13 +30,11 @@ from app.clients.email import SMTPClient
 from app.clients.notifications import SQLNotificationStore
 from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
-from app.schemas.agent_turns import AgentTurnRequest
+from app.services.agent_runner import AgentRunnerService
 from app.services.notifications import NotificationService
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-
-    from pydantic_ai.models import Model
 
 
 def inject[**P, R](function: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
@@ -67,13 +60,6 @@ def inject[**P, R](function: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable
 
     wrapper.__signature__ = public  # ty: ignore[missing-attribute] - standard Python callable signature metadata
     return wrapper
-
-
-@dataclass(kw_only=True)
-class AgentDeps:
-    """Resources available to a sandbox-free chat agent."""
-
-    streams: AgentEventStore
 
 
 SessionFactoryDep = Annotated[
@@ -179,41 +165,23 @@ def get_streams(tcp: TCPRedisDep, http: HTTPRedisDep) -> AgentStreamStore:
 StreamsDep = Annotated[AgentStreamStore, Depends(get_streams)]
 
 
-@dataclass(kw_only=True)
-class AgentRunResources:
-    """Database authorization and conversation resources for one durable run."""
-
-    conversations: AgentConversationStore
-    runs: AgentRunStore
-    conversation_store: PostgresConversationStore
-    activities: ActivityStore
-    notifications: NotificationService
-    users: UserStore
-    streams: AgentEventStore
-
-
-def get_run_resources(
+def get_agent_runner_service(
     conversations: AgentConversationStoreDep,
     runs: AgentRunStoreDep,
     conversation_store: ConversationStoreDep,
     activities: ActivityStoreDep,
     notifications: AgentNotificationServiceDep,
     users: UserStoreDep,
-    streams: StreamsDep,
-) -> AgentRunResources:
-    """Cache stores once within this run's dependency chain."""
-    return AgentRunResources(
+) -> AgentRunnerService:
+    """Construct the durable run service with its call-scoped stores."""
+    return AgentRunnerService(
         conversations=conversations,
         runs=runs,
         conversation_store=conversation_store,
         activities=activities,
         notifications=notifications,
         users=users,
-        streams=streams,
     )
-
-
-AgentRunResourcesDep = Annotated[AgentRunResources, Depends(get_run_resources)]
 
 
 def get_agent_deps(streams: StreamsDep) -> AgentDeps:
@@ -221,24 +189,5 @@ def get_agent_deps(streams: StreamsDep) -> AgentDeps:
     return AgentDeps(streams=streams)
 
 
-TurnRequestDep = Annotated[AgentTurnRequest, CallArgument("request")]
-
-
-@asynccontextmanager
-async def get_run_deps(request: TurnRequestDep) -> AsyncGenerator[AgentDeps]:
-    """Resolve the chat dependency chain for the full handler lifetime."""
-    async with resolved_dependencies(get_agent_deps, {"request": request}) as arguments:
-        for value in arguments.values():
-            if isinstance(value, FailedDependency):
-                raise value.error
-        yield get_agent_deps(**arguments)
-
-
-@asynccontextmanager
-async def get_chat_model(request: TurnRequestDep) -> AsyncGenerator[Model]:
-    """Resolve the configured Ollama model outside the durable journal."""
-    provider, _, _model = request.model.partition(":")
-    if provider != "ollama":
-        raise UserError("Only Ollama models are supported")
-    async with chat_model(request.model) as model:
-        yield model
+AgentRunnerServiceDep = Annotated[AgentRunnerService, Depends(get_agent_runner_service)]
+AgentDepsDep = Annotated[AgentDeps, Depends(get_agent_deps)]

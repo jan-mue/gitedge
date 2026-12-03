@@ -24,7 +24,7 @@ class ConversationPublic(BaseModel):
 
 
 class RunCreate(BaseModel):
-    """Idempotent turn submission with a provider-qualified model."""
+    """Idempotent run submission with a provider-qualified model."""
 
     request_id: uuid.UUID
     prompt: str = Field(min_length=1, max_length=100_000)
@@ -32,7 +32,7 @@ class RunCreate(BaseModel):
 
 
 class RunPublic(BaseModel):
-    """Turn state and durable invocation reference."""
+    """Run state and durable invocation reference."""
 
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID

@@ -9,7 +9,7 @@ from pydantic_ai.providers.ollama import OllamaProvider
 from redis.asyncio import Redis
 from testcontainers.redis import RedisContainer
 
-from app.agents.dependencies import AgentDeps
+from app.agents.chat import AgentDeps
 from app.clients.agent_streams import AgentStreamStore
 from tests.integration.agents.containers import OLLAMA_MODEL, ollama_container
 

@@ -1,4 +1,4 @@
-"""Agent chat orchestration with durable turn submission."""
+"""Agent chat orchestration with durable run submission."""
 
 import uuid
 from typing import TYPE_CHECKING
@@ -48,15 +48,15 @@ class AgentService:
         return conversation
 
     async def submit(self, conversation_id: uuid.UUID, body: RunCreate, user: User) -> AgentRun:
-        """Durably enqueue a turn; request IDs are scoped to the authorized conversation."""
+        """Durably enqueue a run; request IDs are scoped to the authorized conversation."""
         conversation = await self.conversation(conversation_id, user)
         if conversation.archived:
             raise ConflictError("This conversation is archived")
         if body.model not in await available_models():
             raise InvalidInputError("Model is not configured")
-        turn = await self.runs.request(conversation.id, str(body.request_id))
-        if turn is None:
-            turn = AgentRun(
+        agent_run = await self.runs.request(conversation.id, str(body.request_id))
+        if agent_run is None:
+            agent_run = AgentRun(
                 id=uuid.uuid5(conversation.id, str(body.request_id)),
                 conversation_id=conversation.id,
                 request_id=str(body.request_id),
@@ -64,17 +64,17 @@ class AgentService:
                 prompt=body.prompt,
                 status="pending",
             )
-            turn = await self.runs.create_run(turn)
-        if turn.prompt != body.prompt or turn.model != body.model:
-            raise ConflictError("Request ID already used for a different turn")
-        if turn.invocation_id:
-            return turn
-        turn.invocation_id = await self.invocations.submit(turn.id)
-        await self.runs.update(turn)
-        return turn
+            agent_run = await self.runs.create_run(agent_run)
+        if agent_run.prompt != body.prompt or agent_run.model != body.model:
+            raise ConflictError("Request ID already used for a different run")
+        if agent_run.invocation_id:
+            return agent_run
+        agent_run.invocation_id = await self.invocations.submit(agent_run.id)
+        await self.runs.update(agent_run)
+        return agent_run
 
     async def list_conversations(self, user: User) -> list[ConversationPublic]:
-        """Include the active durable turn so a page refresh can reconnect."""
+        """Include the active durable run so a page refresh can reconnect."""
         result = []
         for item in await self.conversations.conversations(user.id):
             view = ConversationPublic.model_validate(item)
@@ -95,11 +95,11 @@ class AgentService:
 
     async def get_run(self, run_id: uuid.UUID, user: User) -> AgentRun:
         """Authorize status, terminal output, and notification mutations uniformly."""
-        turn = await self.runs.find(run_id)
-        if turn is None:
+        agent_run = await self.runs.find(run_id)
+        if agent_run is None:
             raise NotFoundError("Run not found")
-        await self.conversation(turn.conversation_id, user)
-        return turn
+        await self.conversation(agent_run.conversation_id, user)
+        return agent_run
 
     async def messages(self, conversation_id: uuid.UUID, user: User) -> list[ModelMessage]:
         """Read the authorized conversation's persisted PydanticAI messages."""

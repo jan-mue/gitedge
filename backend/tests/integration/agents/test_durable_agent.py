@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 import restate
 
-from app.agents.chat import run_chat_agent
+from app.services.agent_runner import AgentRunnerService
 from tests.integration.agents.containers import RESTATE_IMAGE
 
 if TYPE_CHECKING:
@@ -21,8 +21,8 @@ async def test_restate_agent_tokens(
     @service.handler()
     async def run(_ctx: restate.Context, prompt: str) -> str:
         async with agent_model_resources(None) as (deps, model):
-            result = await run_chat_agent(
-                deps, run_id="turn-1", conversation_id="conversation-1", prompt=prompt, model=model
+            result = await AgentRunnerService.run_chat_agent(
+                deps, run_id="run-1", conversation_id="conversation-1", prompt=prompt, model=model
             )
             return str(len(result.all_messages()))
 
@@ -34,7 +34,7 @@ async def test_restate_agent_tokens(
     ) as harness:
         result = await harness.client.service_call(run, arg="Reply with hello. Do not use any tools.")
     assert int(result) >= 2
-    types = [json.loads(value)["type"] for value in await agent_streams.history("turn-1")]
+    types = [json.loads(value)["type"] for value in await agent_streams.history("run-1")]
     assert types[0] == "RUN_STARTED"
     assert types[-1] == "RUN_FINISHED"
     assert "TEXT_MESSAGE_CONTENT" in types

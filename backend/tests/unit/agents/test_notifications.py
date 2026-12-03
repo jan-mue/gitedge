@@ -1,14 +1,26 @@
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from app.agents.main import notify_terminal_run
 from app.entities.activity import ActivityKind, ActivityTargetType
 from app.entities.agents import AgentConversation, AgentRun
+from app.services.agent_runner import AgentRunnerService
 from app.services.notifications import NotificationService, activity_url
 from tests.unit.utils.fakes import FakeEmailClient
 
 if TYPE_CHECKING:
+    from app.clients.agent_conversations import PostgresConversationStore
     from tests.unit.utils.fakes import FakeStores
+
+
+def runner(fake_stores: FakeStores, notifications: NotificationService) -> AgentRunnerService:
+    return AgentRunnerService(
+        conversations=fake_stores.agent_conversations,
+        runs=fake_stores.agent_runs,
+        conversation_store=cast("PostgresConversationStore", fake_stores.conversations),
+        activities=fake_stores.activity,
+        notifications=notifications,
+        users=fake_stores.users,
+    )
 
 
 async def test_terminal_agent_run_uses_the_shared_notification_inbox(fake_stores: FakeStores) -> None:
@@ -26,24 +38,9 @@ async def test_terminal_agent_run_uses_the_shared_notification_inbox(fake_stores
     await fake_stores.agent_runs.add(run)
     notifications = NotificationService(fake_stores.notifications, None, FakeEmailClient(), None, None)
 
-    await notify_terminal_run(
-        fake_stores.activity,
-        notifications,
-        fake_stores.agent_events,
-        fake_stores.users,
-        run,
-        conversation,
-        failed=False,
-    )
-    await notify_terminal_run(
-        fake_stores.activity,
-        notifications,
-        fake_stores.agent_events,
-        fake_stores.users,
-        run,
-        conversation,
-        failed=False,
-    )
+    service = runner(fake_stores, notifications)
+    await service.notify_terminal_run(fake_stores.agent_events, run, conversation, failed=False)
+    await service.notify_terminal_run(fake_stores.agent_events, run, conversation, failed=False)
 
     entries = list(fake_stores.notifications.items.values())
     assert len(entries) == 1
@@ -75,15 +72,8 @@ async def test_watched_agent_run_skips_notification(fake_stores: FakeStores) -> 
     await fake_stores.agent_events.watch(str(run.id), "browser")
     notifications = NotificationService(fake_stores.notifications, None, FakeEmailClient(), None, None)
 
-    await notify_terminal_run(
-        fake_stores.activity,
-        notifications,
-        fake_stores.agent_events,
-        fake_stores.users,
-        run,
-        conversation,
-        failed=False,
-    )
+    service = runner(fake_stores, notifications)
+    await service.notify_terminal_run(fake_stores.agent_events, run, conversation, failed=False)
 
     assert fake_stores.notifications.items == {}
     assert fake_stores.activity.items == {}

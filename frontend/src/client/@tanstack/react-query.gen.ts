@@ -2993,7 +2993,7 @@ export const agentsRunsOptions = (options: Options<agentsRunsData>) => queryOpti
 /**
  * Submit
  *
- * Accept a durable turn without tying execution to this request.
+ * Accept a durable run without tying execution to this request.
  */
 export const agentsSubmitMutation = (options?: Partial<Options<agentsSubmitData>>): UseMutationOptions<agentsSubmitResponse, agentsSubmitError, Options<agentsSubmitData>> => {
     const mutationOptions: UseMutationOptions<agentsSubmitResponse, agentsSubmitError, Options<agentsSubmitData>> = {
@@ -3014,7 +3014,7 @@ export const agentsStatusQueryKey = (options: Options<agentsStatusData>) => crea
 /**
  * Status
  *
- * Get an authorized turn status.
+ * Get an authorized run status.
  */
 export const agentsStatusOptions = (options: Options<agentsStatusData>) => queryOptions<agentsStatusResponse, agentsStatusError, agentsStatusResponse, ReturnType<typeof agentsStatusQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

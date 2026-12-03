@@ -381,7 +381,7 @@ const RunStatus = ({ active, busy }: { active?: RunPublic; busy: boolean }) => {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin text-primary" />
-        Queueing turn…
+        Queueing run…
       </p>
     )
   const seconds = active
@@ -400,13 +400,13 @@ const RunStatus = ({ active, busy }: { active?: RunPublic; busy: boolean }) => {
   )
 }
 
-const RunFailures = ({ turns }: { turns?: RunPublic[] }) => (
+const RunFailures = ({ runs }: { runs?: RunPublic[] }) => (
   <>
-    {turns
-      ?.filter((turn) => turn.status === "failed" || turn.status === "cancelled")
-      .map((turn) => (
-        <p key={turn.id} className="text-sm text-muted-foreground">
-          {turn.status === "cancelled" ? "Run stopped" : `Run failed: ${turn.error ?? "Unknown error"}`}
+    {runs
+      ?.filter((run) => run.status === "failed" || run.status === "cancelled")
+      .map((run) => (
+        <p key={run.id} className="text-sm text-muted-foreground">
+          {run.status === "cancelled" ? "Run stopped" : `Run failed: ${run.error ?? "Unknown error"}`}
         </p>
       ))}
   </>
@@ -450,15 +450,13 @@ export const AgentConversation = ({
     ...agentsMessagesOptions({ path: { conversation_id: conversation.id } }),
     staleTime: Infinity,
   })
-  const turns = useQuery(agentsRunsOptions({ path: { conversation_id: conversation.id } }))
-  const lastFinished = turns.data
-    ?.filter((turn) => turn.status !== "pending" && turn.status !== "running")
-    .slice(-1)[0]?.id
+  const runs = useQuery(agentsRunsOptions({ path: { conversation_id: conversation.id } }))
+  const lastFinished = runs.data?.filter((run) => run.status !== "pending" && run.status !== "running").slice(-1)[0]?.id
   useEffect(() => {
     if (lastFinished)
       query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversation.id } }) })
   }, [lastFinished, query, conversation.id])
-  const active = turns.data?.find((turn) => turn.status === "pending" || turn.status === "running")
+  const active = runs.data?.find((run) => run.status === "pending" || run.status === "running")
   const historyMessages = (history.data ?? []) as unknown as Message[]
   const live = useAgentRun(conversation.id, active, historyMessages, !history.isPending && !history.isFetching)
   const submitRun = useMutation({ ...agentsSubmitMutation() })
@@ -479,7 +477,7 @@ export const AgentConversation = ({
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
     (history.error ? extractErrorMessage(history.error) : "") ||
-    (turns.error ? extractErrorMessage(turns.error) : "") ||
+    (runs.error ? extractErrorMessage(runs.error) : "") ||
     live.error ||
     (cancel.error ? extractErrorMessage(cancel.error) : "")
   return (
@@ -492,7 +490,7 @@ export const AgentConversation = ({
           reasoningTimes={live.reasoningTimes}
         />
         <RunStatus active={active} busy={live.busy} />
-        <RunFailures turns={turns.data} />
+        <RunFailures runs={runs.data} />
         <ConversationError message={error} active={!!active} onReconnect={live.reconnect} />
       </ChatScroller>
       <div className="mx-auto w-full max-w-3xl px-4 pb-6 pt-2">

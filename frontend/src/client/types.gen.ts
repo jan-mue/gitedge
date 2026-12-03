@@ -2791,7 +2791,7 @@ export type ReviewedFileUpdate = {
 /**
  * RunCreate
  *
- * Idempotent turn submission with a provider-qualified model.
+ * Idempotent run submission with a provider-qualified model.
  */
 export type RunCreate = {
     /**
@@ -2811,7 +2811,7 @@ export type RunCreate = {
 /**
  * RunPublic
  *
- * Turn state and durable invocation reference.
+ * Run state and durable invocation reference.
  */
 export type RunPublic = {
     /**

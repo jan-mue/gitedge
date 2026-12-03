@@ -5,8 +5,8 @@ import pytest
 import restate
 from pydantic_ai import Agent
 
-from app.agents.dependencies import AgentDeps
-from app.agents.runner import run_agent
+from app.agents.chat import AgentDeps
+from app.services.agent_runner import AgentRunnerService
 from tests.integration.agents.containers import RESTATE_IMAGE
 from tests.integration.agents.proxy import interrupted_ollama
 
@@ -30,7 +30,7 @@ async def test_interrupted_model_replaces_partial_tokens(
         @service.handler()
         async def run(_ctx: restate.Context, prompt: str) -> str:
             async with agent_model_resources(endpoint) as (deps, model):
-                result = await run_agent(
+                result = await AgentRunnerService.run_agent(
                     Agent(model, deps_type=AgentDeps),
                     deps,
                     run_id="retry-run",

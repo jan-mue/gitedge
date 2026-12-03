@@ -48,13 +48,13 @@ async def create_conversation(
 
 @router.post("/conversations/{conversation_id}/runs", status_code=202)
 async def submit(conversation_id: uuid.UUID, body: RunCreate, user: CurrentUser, agents: AgentServiceDep) -> RunPublic:
-    """Accept a durable turn without tying execution to this request."""
+    """Accept a durable run without tying execution to this request."""
     return RunPublic.model_validate(await agents.submit(conversation_id, body, user))
 
 
 @router.get("/runs/{run_id}")
 async def status(run_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep) -> RunPublic:
-    """Get an authorized turn status."""
+    """Get an authorized run status."""
     return RunPublic.model_validate(await agents.get_run(run_id, user))
 
 
@@ -123,7 +123,7 @@ async def cancel_run(
     run_id: uuid.UUID, user: CurrentUser, agents: AgentServiceDep, streams: AgentStreamsStoreDep
 ) -> RunPublic:
     """Request a durable stop without tying cancellation to a browser connection."""
-    turn = await agents.get_run(run_id, user)
-    if turn.status in {"pending", "running"}:
+    agent_run = await agents.get_run(run_id, user)
+    if agent_run.status in {"pending", "running"}:
         await streams.cancel(str(run_id))
-    return RunPublic.model_validate(turn)
+    return RunPublic.model_validate(agent_run)

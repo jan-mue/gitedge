@@ -54,8 +54,8 @@ class AgentRunStore(CrudStore[AgentRun]):
         """Find an earlier idempotent submission."""
 
     @abstractmethod
-    async def create_run(self, turn: AgentRun) -> AgentRun:
-        """Deduplicate concurrent submissions and persist the turn."""
+    async def create_run(self, agent_run: AgentRun) -> AgentRun:
+        """Deduplicate concurrent submissions and persist the run."""
 
     @abstractmethod
     async def start(self, run: AgentRun) -> None:
@@ -71,11 +71,11 @@ class AgentRunStore(CrudStore[AgentRun]):
 
     @abstractmethod
     async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:
-        """List turns belonging to a conversation."""
+        """List runs belonging to a conversation."""
 
     @abstractmethod
     async def active_run(self, conversation_id: uuid.UUID) -> AgentRun | None:
-        """Find a pending or running turn."""
+        """Find a pending or running run."""
 
 
 class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
@@ -93,13 +93,13 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
         )
 
     @override
-    async def create_run(self, turn: AgentRun) -> AgentRun:
+    async def create_run(self, agent_run: AgentRun) -> AgentRun:
         """Atomically deduplicate concurrent submissions by conversation/request ID."""
-        conversation = await self.db.get(AgentConversation, turn.conversation_id)
+        conversation = await self.db.get(AgentConversation, agent_run.conversation_id)
         if conversation is None:
             raise RuntimeError("Conversation was not found")
         await self.db.execute(select(User.id).where(User.id == conversation.user_id).with_for_update())
-        existing = await self.request(turn.conversation_id, turn.request_id)
+        existing = await self.request(agent_run.conversation_id, agent_run.request_id)
         if existing is not None:
             await self.db.commit()
             return existing
@@ -118,19 +118,19 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
         await self.db.execute(
             insert(AgentRun)
             .values(
-                id=turn.id,
-                conversation_id=turn.conversation_id,
-                request_id=turn.request_id,
-                prompt=turn.prompt,
-                model=turn.model,
+                id=agent_run.id,
+                conversation_id=agent_run.conversation_id,
+                request_id=agent_run.request_id,
+                prompt=agent_run.prompt,
+                model=agent_run.model,
                 status="pending",
             )
             .on_conflict_do_nothing(index_elements=[AgentRun.conversation_id, AgentRun.request_id])
         )
         await self.db.commit()
-        stored = await self.request(turn.conversation_id, turn.request_id)
+        stored = await self.request(agent_run.conversation_id, agent_run.request_id)
         if stored is None:
-            raise RuntimeError("Turn submission was not persisted")
+            raise RuntimeError("Run submission was not persisted")
         return stored
 
     @override
@@ -161,7 +161,7 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
 
     @override
     async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:
-        """Read turns in execution order for reconnect and notifications."""
+        """Read runs in execution order for reconnect and notifications."""
         return list(
             await self.db.scalars(
                 select(AgentRun).where(AgentRun.conversation_id == conversation_id).order_by(AgentRun.created_at)

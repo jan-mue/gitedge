@@ -1488,12 +1488,12 @@ class FakeAgentRunStore(AgentRunStore):
         )
 
     @override
-    async def create_run(self, turn: AgentRun) -> AgentRun:
-        existing = await self.request(turn.conversation_id, turn.request_id)
+    async def create_run(self, agent_run: AgentRun) -> AgentRun:
+        existing = await self.request(agent_run.conversation_id, agent_run.request_id)
         if existing is not None:
             return existing
-        await self.add(turn)
-        return turn
+        await self.add(agent_run)
+        return agent_run
 
     @override
     async def start(self, run: AgentRun) -> None:

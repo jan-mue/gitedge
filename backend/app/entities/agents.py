@@ -31,7 +31,7 @@ class AgentConversation(Base):
 
 
 class AgentRun(Base):
-    """One durable turn, with a stable invocation and terminal notification state."""
+    """One durable run, with a stable invocation and terminal notification state."""
 
     __tablename__ = "agent_run"
     __table_args__ = (UniqueConstraint("conversation_id", "request_id"),)

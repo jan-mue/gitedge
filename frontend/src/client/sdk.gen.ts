@@ -1976,7 +1976,7 @@ export class AgentsService {
     /**
      * Submit
      *
-     * Accept a durable turn without tying execution to this request.
+     * Accept a durable run without tying execution to this request.
      */
     public static submit<ThrowOnError extends boolean = true>(options: Options<agentsSubmitData, ThrowOnError>): RequestResult<agentsSubmitResponses, agentsSubmitErrors, ThrowOnError> {
         return (options.client ?? client).post<agentsSubmitResponses, agentsSubmitErrors, ThrowOnError>({
@@ -1993,7 +1993,7 @@ export class AgentsService {
     /**
      * Status
      *
-     * Get an authorized turn status.
+     * Get an authorized run status.
      */
     public static status<ThrowOnError extends boolean = true>(options: Options<agentsStatusData, ThrowOnError>): RequestResult<agentsStatusResponses, agentsStatusErrors, ThrowOnError> {
         return (options.client ?? client).get<agentsStatusResponses, agentsStatusErrors, ThrowOnError>({

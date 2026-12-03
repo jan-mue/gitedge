@@ -39,7 +39,7 @@ async def test_submit_rejects_models_that_are_not_available(mocker: MockerFixtur
     assert fake_stores.agent_runs.items == {}
 
 
-async def test_submit_durably_enqueues_an_ollama_turn(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+async def test_submit_durably_enqueues_an_ollama_run(mocker: MockerFixture, fake_stores: FakeStores) -> None:
     mocker.patch(
         "app.services.agents.available_models",
         new=mocker.AsyncMock(return_value=["ollama:test"]),

@@ -5,7 +5,7 @@ import uuid
 from pydantic import BaseModel
 
 
-class AgentTurnRequest(BaseModel):
+class AgentRunRequest(BaseModel):
     """Server-selected identity and conversation scope for one run."""
 
     run_id: str

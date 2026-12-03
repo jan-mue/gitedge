@@ -3,7 +3,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic_ai import RunCancelled
 
-from app.agents.main import agent_runs, failure_code
+from app.agents.main import agent_runs
+from app.services.agent_runner import failure_code
 
 
 def test_discovery_advertises_bounded_invocation_retries() -> None:

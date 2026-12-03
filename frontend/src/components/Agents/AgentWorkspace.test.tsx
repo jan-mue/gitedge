@@ -30,7 +30,7 @@ describe("agent workspace", () => {
     expect(await screen.findByRole("menuitemradio", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
   })
 
-  test("creates a chat and submits its first turn", async () => {
+  test("creates a chat and submits its first run", async () => {
     routerSearch.conversation = undefined
     const submitted: unknown[] = []
     server.use(

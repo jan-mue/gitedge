@@ -1,21 +1,30 @@
 """A simple sandbox-free chat agent with no external tools."""
 
+from __future__ import annotations
+
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from pydantic_ai import Agent, AgentRunResult
+from pydantic_ai import Agent
 
-from app.agents.dependencies import AgentDeps
 from app.agents.providers import resolve_model
-from app.agents.runner import run_agent
 
 if TYPE_CHECKING:
-    from pydantic_ai.conversation import Conversation
     from pydantic_ai.models import Model
+
+    from app.clients.agent_streams import AgentEventStore
 
 DEFAULT_INSTRUCTIONS = (
     "You are GitEdge's helpful assistant. Answer clearly and concisely in Markdown. "
     "You cannot read repositories, run commands, or access the network."
 )
+
+
+@dataclass(kw_only=True)
+class AgentDeps:
+    """Resources available to a sandbox-free chat agent."""
+
+    streams: AgentEventStore
 
 
 def create_chat_agent(model: str | Model, instructions: str = "") -> Agent[AgentDeps, str]:
@@ -24,27 +33,4 @@ def create_chat_agent(model: str | Model, instructions: str = "") -> Agent[Agent
         resolve_model(model) if isinstance(model, str) else model,
         deps_type=AgentDeps,
         instructions=instructions or DEFAULT_INSTRUCTIONS,
-    )
-
-
-async def run_chat_agent(
-    deps: AgentDeps,
-    *,
-    run_id: str,
-    conversation_id: str,
-    prompt: str,
-    model: str | Model,
-    instructions: str = "",
-    conversation: Conversation | None = None,
-    finish_stream: bool = True,
-) -> AgentRunResult:
-    """Run the chat agent with durable, replayable AG-UI output."""
-    return await run_agent(
-        create_chat_agent(model, instructions),
-        deps,
-        run_id=run_id,
-        conversation_id=conversation_id,
-        prompt=prompt,
-        conversation=conversation,
-        finish_stream=finish_stream,
     )
