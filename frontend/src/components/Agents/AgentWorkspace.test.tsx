@@ -28,6 +28,7 @@ describe("agent workspace", () => {
     await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
     await user.click(trigger)
     expect(await screen.findByRole("menuitem", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitem", { name: "None" })).toBeInTheDocument()
     expect(screen.getByRole("menuitem", { name: "High" })).toBeInTheDocument()
   })
 

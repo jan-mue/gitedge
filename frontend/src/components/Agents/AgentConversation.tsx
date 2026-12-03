@@ -99,6 +99,7 @@ const ContextUsage = ({ tokens }: { tokens: number }) => {
 }
 
 const REASONING_EFFORTS: { value: ReasoningEffort; label: string }[] = [
+  { value: "none", label: "None" },
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
@@ -396,8 +397,8 @@ const MessageList = ({
   )
 }
 
-const RunStatus = ({ active, busy }: { active?: RunPublic; busy: boolean }) => {
-  if (active?.status !== "pending" || busy) return null
+const RunStatus = ({ active, started }: { active?: RunPublic; started: boolean }) => {
+  if (!active || started) return null
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="size-4 animate-spin text-primary" />
@@ -504,7 +505,7 @@ export const AgentConversation = ({
           busy={live.busy}
           reasoningTimes={live.reasoningTimes}
         />
-        <RunStatus active={active} busy={live.busy} />
+        <RunStatus active={active} started={live.started} />
         <RunFailures runs={runs.data} />
         <ConversationError message={error} active={!!active} onReconnect={live.reconnect} />
       </ChatScroller>

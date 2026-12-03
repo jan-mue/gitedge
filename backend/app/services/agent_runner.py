@@ -356,7 +356,7 @@ class AgentRunnerService:
                 prompt,
                 run_id=run_id,
                 conversation=conversation,
-                model_settings=ModelSettings(thinking=reasoning_effort),
+                model_settings=ModelSettings(thinking=False if reasoning_effort == "none" else reasoning_effort),
                 usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
                 # Redis already journals/deduplicates events; the SDK's auto-wrap callback
                 # returns an unawaited coroutine in restate-sdk 1.5.2.

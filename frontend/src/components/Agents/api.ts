@@ -1,6 +1,6 @@
 export type { ConversationPublic, RunPublic } from "@/client"
 
-export type ReasoningEffort = "low" | "medium" | "high"
+export type ReasoningEffort = "none" | "low" | "medium" | "high"
 
 export const agentsBase = `${import.meta.env.VITE_API_URL ?? ""}/api/v1/agents`
 export const agentHeaders = () => ({

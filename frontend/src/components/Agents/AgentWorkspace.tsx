@@ -187,7 +187,7 @@ export const AgentWorkspace = () => {
   )
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(() => {
     const stored = localStorage.getItem("gitedge:agents:reasoning")
-    return stored === "low" || stored === "medium" || stored === "high" ? stored : "high"
+    return stored === "none" || stored === "low" || stored === "medium" || stored === "high" ? stored : "high"
   })
   const [filter, setFilter] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)

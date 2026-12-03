@@ -2809,7 +2809,7 @@ export type RunCreate = {
     /**
      * Reasoning Effort
      */
-    reasoning_effort?: 'low' | 'medium' | 'high';
+    reasoning_effort?: 'none' | 'low' | 'medium' | 'high';
 };
 
 /**
@@ -2849,7 +2849,7 @@ export type RunPublic = {
     /**
      * Reasoning Effort
      */
-    reasoning_effort: 'low' | 'medium' | 'high';
+    reasoning_effort: 'none' | 'low' | 'medium' | 'high';
     /**
      * Created At
      */

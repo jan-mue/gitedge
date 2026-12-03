@@ -21,6 +21,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
   const [reasoningTimes, setReasoningTimes] = useState<Record<string, ReasoningTiming>>({})
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [started, setStarted] = useState(false)
   const [retry, setRetry] = useState(0)
   const runId = run?.id
   const prompt = run?.prompt
@@ -29,7 +30,9 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     if (!runId || !ready) return
     let mounted = true
     let stopped = false
+    const initialMessageCount = initial.current.length + 1
     setBusy(true)
+    setStarted(false)
     setError("")
     const timings: Record<string, ReasoningTiming> = {}
     const publishTimings = () =>
@@ -60,7 +63,9 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
             publishTimings()
           },
           onMessagesChanged: ({ messages }) => {
-            if (mounted) setMessages([...messages])
+            if (!mounted) return
+            setMessages([...messages])
+            if (messages.length > initialMessageCount) setStarted(true)
           },
           onRunErrorEvent: ({ event }) => {
             stopped = event.code === "RunCancelled"
@@ -106,6 +111,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     messages,
     reasoningTimes,
     busy: !!runId && busy,
+    started: !!runId && started,
     error,
     reconnect: () => setRetry((value) => value + 1),
   }
