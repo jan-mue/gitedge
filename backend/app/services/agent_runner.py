@@ -27,6 +27,7 @@ from pydantic_ai.conversation_store import ConversationConflict
 from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import StreamedResponse
+from pydantic_ai.settings import ModelSettings
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
 from pydantic_ai.usage import UsageLimits
 from restate import RunOptions
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from app.clients.agents import AgentConversationStore, AgentRunStore
     from app.clients.users import UserStore
     from app.entities.agents import AgentConversation, AgentRun
+    from app.schemas.agents import ReasoningEffort
     from app.services.notifications import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -157,6 +159,7 @@ class AgentRunnerService:
                 "status": agent_run.status,
                 "prompt": agent_run.prompt,
                 "model": agent_run.model,
+                "reasoning_effort": agent_run.reasoning_effort,
                 "user_id": str(user.id),
                 "conversation": ConversationTypeAdapter.dump_json(conversation).decode(),
             }
@@ -178,6 +181,7 @@ class AgentRunnerService:
                 user_id=uuid.UUID(data["user_id"]),
                 prompt=data["prompt"],
                 model=data["model"],
+                reasoning_effort=data["reasoning_effort"],
             )
             async with chat_model(request.model) as model:
                 self.model = model
@@ -196,6 +200,7 @@ class AgentRunnerService:
                     conversation_id=str(conversation_row.id),
                     prompt=request.prompt,
                     model=self.model,
+                    reasoning_effort=request.reasoning_effort,
                     conversation=conversation,
                     finish_stream=False,
                 )
@@ -235,6 +240,7 @@ class AgentRunnerService:
         conversation_id: str,
         prompt: str,
         model: str | Model,
+        reasoning_effort: ReasoningEffort = "high",
         instructions: str = "",
         conversation: Conversation | None = None,
         finish_stream: bool = True,
@@ -246,6 +252,7 @@ class AgentRunnerService:
             run_id=run_id,
             conversation_id=conversation_id,
             prompt=prompt,
+            reasoning_effort=reasoning_effort,
             conversation=conversation,
             finish_stream=finish_stream,
         )
@@ -258,6 +265,7 @@ class AgentRunnerService:
         run_id: str,
         conversation_id: str,
         prompt: str,
+        reasoning_effort: ReasoningEffort = "high",
         conversation: Conversation | None = None,
         finish_stream: bool = True,
     ) -> AgentRunResult:
@@ -348,6 +356,7 @@ class AgentRunnerService:
                 prompt,
                 run_id=run_id,
                 conversation=conversation,
+                model_settings=ModelSettings(thinking=reasoning_effort),
                 usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
                 # Redis already journals/deduplicates events; the SDK's auto-wrap callback
                 # returns an unawaited coroutine in restate-sdk 1.5.2.

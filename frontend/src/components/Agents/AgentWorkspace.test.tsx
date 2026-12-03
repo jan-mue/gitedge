@@ -24,10 +24,11 @@ describe("agent workspace", () => {
     routerSearch.conversation = undefined
     server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
     const { user } = render(<AgentWorkspace />)
-    const trigger = screen.getByRole("button", { name: "Model" })
+    const trigger = screen.getByRole("button", { name: "Model and reasoning" })
     await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
     await user.click(trigger)
-    expect(await screen.findByRole("menuitemradio", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(await screen.findByRole("menuitem", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitem", { name: "High" })).toBeInTheDocument()
   })
 
   test("creates a chat and submits its first run", async () => {
@@ -59,6 +60,7 @@ describe("agent workspace", () => {
             error: null,
             prompt: "Hello",
             model: models[0],
+            reasoning_effort: "low",
             created_at: "2026-11-19T00:00:00Z",
             finished_at: null,
           },
@@ -69,10 +71,12 @@ describe("agent workspace", () => {
       handleAgentsRuns({ body: [] }),
     )
     const { user } = render(<AgentWorkspace />)
+    await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Low" }))
     await user.type(screen.getByLabelText("Message agent"), "Hello")
     await user.click(screen.getByRole("button", { name: "Send message" }))
     await waitFor(() => expect(submitted).toHaveLength(1))
-    expect(submitted[0]).toMatchObject({ prompt: "Hello", model: models[0] })
+    expect(submitted[0]).toMatchObject({ prompt: "Hello", model: models[0], reasoning_effort: "low" })
   })
 
   test("deletes a conversation after confirmation", async () => {

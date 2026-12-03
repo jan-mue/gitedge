@@ -20,7 +20,12 @@ async def test_ollama_durable_run(agent_model_resources: AgentModelResources, ag
     async def run(_ctx: restate.Context, prompt: str) -> str:
         async with agent_model_resources(None) as (deps, model):
             await AgentRunnerService.run_chat_agent(
-                deps, run_id="ollama-run", conversation_id="ollama-conversation", prompt=prompt, model=model
+                deps,
+                run_id="ollama-run",
+                conversation_id="ollama-conversation",
+                prompt=prompt,
+                model=model,
+                reasoning_effort="low",
             )
             return "done"
 

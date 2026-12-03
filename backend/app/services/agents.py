@@ -61,16 +61,31 @@ class AgentService:
                 conversation_id=conversation.id,
                 request_id=str(body.request_id),
                 model=body.model,
+                reasoning_effort=body.reasoning_effort,
                 prompt=body.prompt,
                 status="pending",
             )
             agent_run = await self.runs.create_run(agent_run)
-        if agent_run.prompt != body.prompt or agent_run.model != body.model:
+        if (
+            agent_run.prompt != body.prompt
+            or agent_run.model != body.model
+            or agent_run.reasoning_effort != body.reasoning_effort
+        ):
             raise ConflictError("Request ID already used for a different run")
         if agent_run.invocation_id:
             return agent_run
-        agent_run.invocation_id = await self.invocations.submit(agent_run.id)
+        try:
+            agent_run.invocation_id = await self.invocations.submit(agent_run.id)
+        except Exception as error:
+            await self.runs.fail(agent_run, type(error).__name__)
+            raise
         await self.runs.update(agent_run)
+        return agent_run
+
+    async def cancel_pending_run(self, agent_run: AgentRun) -> AgentRun:
+        """Terminate a run that has no active handler yet so it cannot stay queued forever."""
+        if agent_run.status == "pending":
+            await self.runs.fail(agent_run, "RunCancelled")
         return agent_run
 
     async def list_conversations(self, user: User) -> list[ConversationPublic]:

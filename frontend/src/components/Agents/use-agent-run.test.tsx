@@ -36,6 +36,7 @@ const activeRun: RunPublic = {
   error: null,
   prompt: "Hello",
   model: "ollama:test",
+  reasoning_effort: "high",
   created_at: "2026-11-19T00:00:00Z",
   finished_at: null,
 }

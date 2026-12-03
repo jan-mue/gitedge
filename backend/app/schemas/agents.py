@@ -2,8 +2,11 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+ReasoningEffort = Literal["low", "medium", "high"]
 
 
 class ConversationCreate(BaseModel):
@@ -29,6 +32,7 @@ class RunCreate(BaseModel):
     request_id: uuid.UUID
     prompt: str = Field(min_length=1, max_length=100_000)
     model: str = Field(min_length=1, max_length=250)
+    reasoning_effort: ReasoningEffort = "high"
 
 
 class RunPublic(BaseModel):
@@ -42,6 +46,7 @@ class RunPublic(BaseModel):
     error: str | None
     prompt: str
     model: str
+    reasoning_effort: ReasoningEffort
     created_at: datetime
     finished_at: datetime | None
 

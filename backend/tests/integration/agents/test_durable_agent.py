@@ -22,7 +22,12 @@ async def test_restate_agent_tokens(
     async def run(_ctx: restate.Context, prompt: str) -> str:
         async with agent_model_resources(None) as (deps, model):
             result = await AgentRunnerService.run_chat_agent(
-                deps, run_id="run-1", conversation_id="conversation-1", prompt=prompt, model=model
+                deps,
+                run_id="run-1",
+                conversation_id="conversation-1",
+                prompt=prompt,
+                model=model,
+                reasoning_effort="low",
             )
             return str(len(result.all_messages()))
 

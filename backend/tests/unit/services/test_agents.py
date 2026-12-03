@@ -53,13 +53,67 @@ async def test_submit_durably_enqueues_an_ollama_run(mocker: MockerFixture, fake
         InMemoryConversationStore(),
         fake_stores.agent_invocations,
     )
-    body = RunCreate(request_id=uuid.uuid4(), prompt="Hi", model="ollama:test")
+    body = RunCreate(request_id=uuid.uuid4(), prompt="Hi", model="ollama:test", reasoning_effort="low")
 
     result = await service.submit(conversation.id, body, user)
 
     assert result.invocation_id == f"invocation-{result.id}"
+    assert result.reasoning_effort == "low"
     assert fake_stores.agent_runs.items[result.id] is result
     assert fake_stores.agent_invocations.submissions[result.id] == result.invocation_id
+
+
+async def test_failed_invocation_marks_the_run_failed(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+    mocker.patch(
+        "app.services.agents.available_models",
+        new=mocker.AsyncMock(return_value=["ollama:test"]),
+    )
+    user = User(id=uuid.uuid4())
+    conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title="Hello")
+    fake_stores.agent_conversations.seed(conversation)
+    invocations = mocker.Mock()
+    invocations.submit = mocker.AsyncMock(side_effect=RuntimeError("offline"))
+    service = AgentService(
+        fake_stores.agent_conversations, fake_stores.agent_runs, InMemoryConversationStore(), invocations
+    )
+
+    with pytest.raises(RuntimeError, match="offline"):
+        await service.submit(
+            conversation.id,
+            RunCreate(request_id=uuid.uuid4(), prompt="Hi", model="ollama:test"),
+            user,
+        )
+
+    agent_run = next(iter(fake_stores.agent_runs.items.values()))
+    assert agent_run.status == "failed"
+    assert agent_run.error == "RuntimeError"
+
+
+async def test_cancel_pending_run_marks_it_cancelled(fake_stores: FakeStores) -> None:
+    user = User(id=uuid.uuid4())
+    conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title="Pending")
+    fake_stores.agent_conversations.seed(conversation)
+    agent_run = AgentRun(
+        id=uuid.uuid4(),
+        conversation_id=conversation.id,
+        request_id=str(uuid.uuid4()),
+        model="ollama:test",
+        prompt="Wait",
+        status="pending",
+    )
+    await fake_stores.agent_runs.add(agent_run)
+    service = AgentService(
+        fake_stores.agent_conversations,
+        fake_stores.agent_runs,
+        InMemoryConversationStore(),
+        fake_stores.agent_invocations,
+    )
+
+    result = await service.cancel_pending_run(agent_run)
+
+    assert result.status == "cancelled"
+    assert result.error == "RunCancelled"
+    assert fake_stores.agent_runs.items[agent_run.id].status == "cancelled"
 
 
 async def test_delete_conversation_removes_messages_and_conversation(fake_stores: FakeStores) -> None:

@@ -64,6 +64,7 @@ async def test_restate_agent_only_notifies_background_runs(
                     conversation_id=conversation_id,
                     request_id=str(uuid.uuid4()),
                     model=f"ollama:{OLLAMA_MODEL}",
+                    reasoning_effort="low",
                     prompt="Reply with exactly: ready",
                     status="pending",
                 )

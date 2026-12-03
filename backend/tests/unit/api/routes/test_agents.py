@@ -85,13 +85,14 @@ def test_submit_and_list_conversation_runs(
 
     response = client.post(
         f"{settings.API_V1_STR}/agents/conversations/{created['id']}/runs",
-        json={"request_id": request_id, "prompt": "Hi", "model": "ollama:test"},
+        json={"request_id": request_id, "prompt": "Hi", "model": "ollama:test", "reasoning_effort": "low"},
         headers=superuser_token_headers,
     )
     assert response.status_code == 202
     run = response.json()
     assert run["conversation_id"] == created["id"]
     assert run["status"] == "pending"
+    assert run["reasoning_effort"] == "low"
     assert run["invocation_id"] == f"invocation-{run['id']}"
     assert uuid.UUID(run["id"]) in fake_stores.agent_runs.items
     assert uuid.UUID(run["id"]) in fake_stores.agent_invocations.submissions

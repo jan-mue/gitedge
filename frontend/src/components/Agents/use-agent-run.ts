@@ -32,7 +32,6 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     setBusy(true)
     setError("")
     const timings: Record<string, ReasoningTiming> = {}
-    let latestTimestamp: number | undefined
     const publishTimings = () =>
       setReasoningTimes(Object.fromEntries(Object.entries(timings).map(([id, timing]) => [id, { ...timing }])))
     const client = new HttpAgent({
@@ -48,17 +47,15 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
         {
           onEvent: ({ event }) => {
             if (!mounted) return
-            const timestamp = typeof event.timestamp === "number" ? event.timestamp : undefined
-            if (timestamp !== undefined) latestTimestamp = timestamp
             if (event.type !== EventType.REASONING_MESSAGE_START && event.type !== EventType.REASONING_MESSAGE_END)
               return
             const messageId = "messageId" in event && typeof event.messageId === "string" ? event.messageId : undefined
             if (!messageId) return
+            const now = Date.now()
             if (event.type === EventType.REASONING_MESSAGE_START) {
-              timings[messageId] = { start: timestamp ?? Date.now() }
+              timings[messageId] = { start: now }
             } else {
-              const start = timings[messageId]?.start ?? timestamp ?? Date.now()
-              timings[messageId] = { start, end: timestamp ?? Date.now() }
+              timings[messageId] = { start: timings[messageId]?.start ?? now, end: now }
             }
             publishTimings()
           },
@@ -89,7 +86,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
       })
       .finally(() => {
         if (!mounted) return
-        const endedAt = latestTimestamp ?? Date.now()
+        const endedAt = Date.now()
         let changed = false
         for (const timing of Object.values(timings)) {
           if (!timing.end) {

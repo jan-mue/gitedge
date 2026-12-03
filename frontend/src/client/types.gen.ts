@@ -2806,6 +2806,10 @@ export type RunCreate = {
      * Model
      */
     model: string;
+    /**
+     * Reasoning Effort
+     */
+    reasoning_effort?: 'low' | 'medium' | 'high';
 };
 
 /**
@@ -2842,6 +2846,10 @@ export type RunPublic = {
      * Model
      */
     model: string;
+    /**
+     * Reasoning Effort
+     */
+    reasoning_effort: 'low' | 'medium' | 'high';
     /**
      * Created At
      */

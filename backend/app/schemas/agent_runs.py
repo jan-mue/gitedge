@@ -4,6 +4,8 @@ import uuid
 
 from pydantic import BaseModel
 
+from app.schemas.agents import ReasoningEffort
+
 
 class AgentRunRequest(BaseModel):
     """Server-selected identity and conversation scope for one run."""
@@ -13,3 +15,4 @@ class AgentRunRequest(BaseModel):
     user_id: uuid.UUID
     prompt: str
     model: str
+    reasoning_effort: ReasoningEffort

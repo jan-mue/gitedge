@@ -36,6 +36,7 @@ async def test_interrupted_model_replaces_partial_tokens(
                     run_id="retry-run",
                     conversation_id="retry-conversation",
                     prompt=prompt,
+                    reasoning_effort="low",
                 )
                 return str(len(result.all_messages()))
 

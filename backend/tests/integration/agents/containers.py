@@ -6,7 +6,7 @@ from testcontainers.community.ollama import OllamaContainer
 OLLAMA_IMAGE = "ollama/ollama:0.40.16"
 # renovate: datasource=docker depName=restatedev/restate
 RESTATE_IMAGE = "restatedev/restate:1.8.1"
-OLLAMA_MODEL = "qwen3.5:0.8b"
+OLLAMA_MODEL = "qwen2.5:0.5b"
 
 
 def ollama_container() -> OllamaContainer:

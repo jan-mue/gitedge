@@ -123,6 +123,7 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
                 request_id=agent_run.request_id,
                 prompt=agent_run.prompt,
                 model=agent_run.model,
+                reasoning_effort=agent_run.reasoning_effort,
                 status="pending",
             )
             .on_conflict_do_nothing(index_elements=[AgentRun.conversation_id, AgentRun.request_id])

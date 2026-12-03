@@ -37,8 +37,8 @@ services:
     image: restatedev/restate:1.8.1
     restart: always
     ports:
-      - "8080:8080"
-      - "9070:9070"
+      - "${RESTATE_INGRESS_PORT:-8080}:8080"
+      - "${RESTATE_ADMIN_PORT:-9070}:9070"
     environment:
       RESTATE_BOOTSTRAP_NUM_PARTITIONS: "1"
       RESTATE_DEFAULT_NUM_PARTITIONS: "1"

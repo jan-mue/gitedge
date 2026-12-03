@@ -1,3 +1,12 @@
+const EVENT_TIMEOUT_MS = 120_000
+
+class AgentStreamTimeoutError extends Error {
+  constructor() {
+    super("The agent run timed out. Stop it and try again.")
+    this.name = "AgentStreamTimeoutError"
+  }
+}
+
 /** Reconnect the AG-UI transport with an exclusive Redis stream cursor. */
 export const durableAgentStream = (url: string, headers: HeadersInit, signal?: AbortSignal | null) => {
   const encoder = new TextEncoder()
@@ -5,6 +14,7 @@ export const durableAgentStream = (url: string, headers: HeadersInit, signal?: A
     async start(controller) {
       let cursor = "0-0"
       let failures = 0
+      let lastEventAt = Date.now()
       try {
         while (!signal?.aborted) {
           try {
@@ -31,11 +41,13 @@ export const durableAgentStream = (url: string, headers: HeadersInit, signal?: A
                     controller.enqueue(encoder.encode(`${frame}\n\n`))
                     if (position) cursor = position[1]
                     failures = 0
+                    lastEventAt = Date.now()
                     if (event.type === "RUN_FINISHED" || event.type === "RUN_ERROR") {
                       controller.close()
                       return
                     }
                   }
+                  if (Date.now() - lastEventAt > EVENT_TIMEOUT_MS) throw new AgentStreamTimeoutError()
                   boundary = pending.indexOf("\n\n")
                 }
               }
@@ -44,7 +56,7 @@ export const durableAgentStream = (url: string, headers: HeadersInit, signal?: A
               reader.releaseLock()
             }
           } catch (error) {
-            if (signal?.aborted || ++failures > 5) throw error
+            if (signal?.aborted || error instanceof AgentStreamTimeoutError || ++failures > 5) throw error
           }
           await new Promise((resolve) => setTimeout(resolve, 300))
         }

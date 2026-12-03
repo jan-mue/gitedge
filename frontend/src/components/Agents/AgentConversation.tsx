@@ -26,11 +26,9 @@ import {
   ChatScroller,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   InputGroup,
   InputGroupAddon,
@@ -48,25 +46,15 @@ import {
 } from "@/components/design-system"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
-import type { ConversationPublic, RunPublic } from "./api"
+import type { ConversationPublic, ReasoningEffort, RunPublic } from "./api"
 import { type ReasoningTiming, useAgentRun } from "./use-agent-run"
 
 const promptSchema = z.object({ prompt: z.string().trim().min(1).max(100000) })
 
 const titleCase = (value: string) =>
   value.replace(/[-_:]/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())
-const modelProvider = (model: string) => (model.includes(":") ? model.slice(0, model.indexOf(":")) : "Other")
 const modelName = (model: string) => (model.includes(":") ? model.slice(model.indexOf(":") + 1) : model)
 const modelLabel = (model: string) => titleCase(modelName(model))
-
-const groupModels = (models: string[]) => {
-  const groups = new Map<string, string[]>()
-  for (const model of models) {
-    const provider = modelProvider(model)
-    groups.set(provider, [...(groups.get(provider) ?? []), model])
-  }
-  return [...groups.entries()]
-}
 
 const formatDuration = (seconds: number) =>
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
@@ -110,39 +98,60 @@ const ContextUsage = ({ tokens }: { tokens: number }) => {
   )
 }
 
-const ModelSelector = ({
+const REASONING_EFFORTS: { value: ReasoningEffort; label: string }[] = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+]
+
+const reasoningLabel = (value: ReasoningEffort) =>
+  REASONING_EFFORTS.find((effort) => effort.value === value)?.label ?? titleCase(value)
+
+const ModelSettingsSelector = ({
   model,
   models,
+  reasoningEffort,
   onModelChange,
+  onReasoningEffortChange,
 }: {
   model: string
   models: string[]
+  reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
+  onReasoningEffortChange: (value: ReasoningEffort) => void
 }) => (
   <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <InputGroupButton size="sm" variant="ghost" aria-label="Model">
-        {model ? modelLabel(model) : "Select model"}
+      <InputGroupButton size="sm" variant="ghost" aria-label="Model and reasoning">
+        <span className="text-foreground">{model ? modelLabel(model) : "Select model"}</span>
+        <span className="text-muted-foreground">{reasoningLabel(reasoningEffort)}</span>
         <ChevronDown className="size-3 text-muted-foreground" />
       </InputGroupButton>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" appearance="filter">
+      <DropdownMenuLabel>
+        <span className="text-xs font-normal text-muted-foreground">Model</span>
+      </DropdownMenuLabel>
       {models.length ? (
-        <DropdownMenuRadioGroup value={model} onValueChange={onModelChange}>
-          {groupModels(models).map(([provider, values]) => (
-            <DropdownMenuGroup key={provider}>
-              <DropdownMenuLabel>{titleCase(provider)}</DropdownMenuLabel>
-              {values.map((value) => (
-                <DropdownMenuRadioItem key={value} value={value}>
-                  {modelLabel(value)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuGroup>
-          ))}
-        </DropdownMenuRadioGroup>
+        models.map((value) => (
+          <DropdownMenuItem key={value} onSelect={() => onModelChange(value)}>
+            <span className="flex-1">{modelLabel(value)}</span>
+            {model === value && <Check className="size-4 text-foreground" />}
+          </DropdownMenuItem>
+        ))
       ) : (
         <DropdownMenuItem disabled>No models available</DropdownMenuItem>
       )}
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>
+        <span className="text-xs font-normal text-muted-foreground">Reasoning</span>
+      </DropdownMenuLabel>
+      {REASONING_EFFORTS.map((effort) => (
+        <DropdownMenuItem key={effort.value} onSelect={() => onReasoningEffortChange(effort.value)}>
+          <span className="flex-1">{effort.label}</span>
+          {reasoningEffort === effort.value && <Check className="size-4 text-foreground" />}
+        </DropdownMenuItem>
+      ))}
     </DropdownMenuContent>
   </DropdownMenu>
 )
@@ -150,7 +159,9 @@ const ModelSelector = ({
 export const AgentComposer = ({
   model,
   models = [],
+  reasoningEffort,
   onModelChange,
+  onReasoningEffortChange,
   onSend,
   pending,
   onStop,
@@ -159,7 +170,9 @@ export const AgentComposer = ({
 }: {
   model: string
   models?: string[]
+  reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
+  onReasoningEffortChange: (value: ReasoningEffort) => void
   onSend: (prompt: string) => Promise<unknown>
   pending: boolean
   onStop?: () => void
@@ -203,7 +216,13 @@ export const AgentComposer = ({
         />
         <InputGroupAddon align="block-end" appearance="chatFooter">
           {tokens !== undefined && <ContextUsage tokens={tokens} />}
-          <ModelSelector model={model} models={models} onModelChange={onModelChange} />
+          <ModelSettingsSelector
+            model={model}
+            models={models}
+            reasoningEffort={reasoningEffort}
+            onModelChange={onModelChange}
+            onReasoningEffortChange={onReasoningEffortChange}
+          />
           {pending && onStop ? (
             <InputGroupButton
               type="button"
@@ -353,49 +372,36 @@ const MessageList = ({
   loading: boolean
   busy: boolean
   reasoningTimes: Record<string, ReasoningTiming>
-}) => (
-  <>
-    {loading && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
-    {messages.map((message, index) => (
-      <ChatItem key={message.id} messageId={message.id} scrollAnchor={message.role === "user"}>
-        <MessageView
-          message={message}
-          streaming={busy && index === messages.length - 1}
-          reasoningTimes={reasoningTimes}
-        />
-      </ChatItem>
-    ))}
-  </>
-)
+}) => {
+  let lastUserIndex = -1
+  messages.forEach((message, index) => {
+    if (message.role === "user") lastUserIndex = index
+  })
+  return (
+    <>
+      {loading && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
+      {messages.map((message, index) => {
+        if (message.role === "reasoning" && index < lastUserIndex) return null
+        return (
+          <ChatItem key={message.id} messageId={message.id} scrollAnchor={message.role === "user"}>
+            <MessageView
+              message={message}
+              streaming={busy && index === messages.length - 1}
+              reasoningTimes={reasoningTimes}
+            />
+          </ChatItem>
+        )
+      })}
+    </>
+  )
+}
 
 const RunStatus = ({ active, busy }: { active?: RunPublic; busy: boolean }) => {
-  const [now, setNow] = useState(() => Date.now())
-  const running = !!active || busy
-  useEffect(() => {
-    if (!running) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [running])
-  if (!running) return null
-  if (active?.status === "pending")
-    return (
-      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin text-primary" />
-        Queueing run…
-      </p>
-    )
-  const seconds = active
-    ? Math.max(
-        0,
-        Math.round(
-          ((active.finished_at ? Date.parse(active.finished_at) : now) - Date.parse(active.created_at)) / 1000,
-        ),
-      )
-    : 0
+  if (active?.status !== "pending" || busy) return null
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="size-4 animate-spin text-primary" />
-      Working for {formatDuration(seconds)}
+      Queueing run…
     </p>
   )
 }
@@ -438,12 +444,16 @@ export const AgentConversation = ({
   conversation,
   model,
   models,
+  reasoningEffort,
   onModelChange,
+  onReasoningEffortChange,
 }: {
   conversation: ConversationPublic
   model: string
   models: string[]
+  reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
+  onReasoningEffortChange: (value: ReasoningEffort) => void
 }) => {
   const query = useQueryClient()
   const history = useQuery({
@@ -461,17 +471,22 @@ export const AgentConversation = ({
   const live = useAgentRun(conversation.id, active, historyMessages, !history.isPending && !history.isFetching)
   const submitRun = useMutation({ ...agentsSubmitMutation() })
   const submit = async (prompt: string) => {
-    await submitRun.mutateAsync({
-      path: { conversation_id: conversation.id },
-      body: { request_id: crypto.randomUUID(), prompt, model },
-    })
-    await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
-    await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+    try {
+      await submitRun.mutateAsync({
+        path: { conversation_id: conversation.id },
+        body: { request_id: crypto.randomUUID(), prompt, model, reasoning_effort: reasoningEffort },
+      })
+    } finally {
+      await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+      await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+    }
   }
   const cancel = useMutation({
     ...agentsCancelRunMutation(),
-    onSuccess: () =>
-      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) }),
+    onSuccess: () => {
+      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+      query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+    },
   })
   const messages = live.messages.length > 0 ? live.messages : historyMessages
   const tokens = useMemo(() => estimateTokens(messages), [messages])
@@ -497,7 +512,9 @@ export const AgentConversation = ({
         <AgentComposer
           model={model}
           models={models}
+          reasoningEffort={reasoningEffort}
           onModelChange={onModelChange}
+          onReasoningEffortChange={onReasoningEffortChange}
           onSend={submit}
           pending={!!active || live.busy}
           onStop={() => active && cancel.mutate({ path: { run_id: active.id } })}

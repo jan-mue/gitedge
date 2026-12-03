@@ -48,6 +48,10 @@ Start the local services (Postgres, Redis, MinIO, Restate):
 docker-compose up -d
 ```
 
+If another local service already uses port `8080`, set
+`RESTATE_INGRESS_PORT=8081` and `RESTATE_INGRESS_URL=http://localhost:8081`
+in `.env` before starting the services.
+
 The agent chat uses a local [Ollama](https://ollama.com/) server by default.
 Pull any model you want to chat with:
 

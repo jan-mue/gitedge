@@ -40,6 +40,7 @@ class AgentRun(Base):
     )
     request_id: Mapped[str] = mapped_column(String(100))
     model: Mapped[str] = mapped_column(String(250))
+    reasoning_effort: Mapped[str] = mapped_column(String(20), default="high", server_default="high")
     prompt: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="pending")
     invocation_id: Mapped[str | None] = mapped_column(Text)

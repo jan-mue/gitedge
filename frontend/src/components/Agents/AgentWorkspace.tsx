@@ -33,7 +33,7 @@ import {
 import { NotificationReturnBanner } from "@/components/Notifications/NotificationReturnBanner"
 import { extractErrorMessage } from "@/utils"
 import { AgentComposer, AgentConversation } from "./AgentConversation"
-import type { ConversationPublic } from "./api"
+import type { ConversationPublic, ReasoningEffort } from "./api"
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>
@@ -135,12 +135,16 @@ const ChatSidebar = ({
 const EmptyWorkspace = ({
   model,
   models,
+  reasoningEffort,
   onModelChange,
+  onReasoningEffortChange,
   onSend,
 }: {
   model: string
   models: string[]
+  reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
+  onReasoningEffortChange: (value: ReasoningEffort) => void
   onSend: (prompt: string) => Promise<unknown>
 }) => (
   <>
@@ -154,7 +158,9 @@ const EmptyWorkspace = ({
       <AgentComposer
         model={model}
         models={models}
+        reasoningEffort={reasoningEffort}
         onModelChange={onModelChange}
+        onReasoningEffortChange={onReasoningEffortChange}
         onSend={onSend}
         pending={false}
         placeholder="Ask anything"
@@ -179,6 +185,10 @@ export const AgentWorkspace = () => {
   const [model, setModel] = useState<string | undefined>(
     () => localStorage.getItem("gitedge:agents:model") ?? undefined,
   )
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(() => {
+    const stored = localStorage.getItem("gitedge:agents:reasoning")
+    return stored === "low" || stored === "medium" || stored === "high" ? stored : "high"
+  })
   const [filter, setFilter] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -195,6 +205,10 @@ export const AgentWorkspace = () => {
   const changeModel = (value: string) => {
     setModel(value)
     localStorage.setItem("gitedge:agents:model", value)
+  }
+  const changeReasoningEffort = (value: ReasoningEffort) => {
+    setReasoningEffort(value)
+    localStorage.setItem("gitedge:agents:reasoning", value)
   }
   const select = (conversation?: string) => {
     navigate({ to: "/agents", search: conversation ? { conversation } : {} })
@@ -220,12 +234,20 @@ export const AgentWorkspace = () => {
   const create = async (prompt: string) => {
     const chat = await createConversation.mutateAsync({ body: { title: prompt.slice(0, 200) } })
     query.setQueryData<ConversationPublic[]>(agentsConversationsQueryKey(), (old) => [chat, ...(old ?? [])])
-    await submit.mutateAsync({
-      path: { conversation_id: chat.id },
-      body: { request_id: crypto.randomUUID(), prompt, model: currentModel },
-    })
+    try {
+      await submit.mutateAsync({
+        path: { conversation_id: chat.id },
+        body: {
+          request_id: crypto.randomUUID(),
+          prompt,
+          model: currentModel,
+          reasoning_effort: reasoningEffort,
+        },
+      })
+    } finally {
+      await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+    }
     select(chat.id)
-    await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
   }
   const sidebar = (
     <ChatSidebar
@@ -310,10 +332,19 @@ export const AgentWorkspace = () => {
             conversation={selected}
             model={currentModel}
             models={models.data ?? []}
+            reasoningEffort={reasoningEffort}
             onModelChange={changeModel}
+            onReasoningEffortChange={changeReasoningEffort}
           />
         ) : (
-          <EmptyWorkspace model={currentModel} models={models.data ?? []} onModelChange={changeModel} onSend={create} />
+          <EmptyWorkspace
+            model={currentModel}
+            models={models.data ?? []}
+            reasoningEffort={reasoningEffort}
+            onModelChange={changeModel}
+            onReasoningEffortChange={changeReasoningEffort}
+            onSend={create}
+          />
         )}
         {!models.isPending && !models.error && !models.data?.length && (
           <p className="p-4 text-sm text-muted-foreground">
