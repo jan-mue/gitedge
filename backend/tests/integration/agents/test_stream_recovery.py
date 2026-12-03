@@ -42,9 +42,7 @@ async def test_interrupted_model_replaces_partial_tokens(
         async with restate.create_test_harness(
             restate.app([service], protocol="request_response"), restate_image=RESTATE_IMAGE, always_replay=True
         ) as harness:
-            result = await harness.client.service_call(
-                run, arg="Write a short greeting of at least ten words. Do not use any tools."
-            )
+            result = await harness.client.service_call(run, arg="Reply with exactly: hello world")
         assert int(result) >= 2
     events = [json.loads(value) for value in await agent_streams.history("retry-run")]
     resets = [index for index, event in enumerate(events) if event["type"] == "MESSAGES_SNAPSHOT"]

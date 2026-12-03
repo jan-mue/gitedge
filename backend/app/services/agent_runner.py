@@ -34,11 +34,8 @@ from restate.ext.pydantic import RestateAgent
 
 from app.agents.chat import AgentDeps, create_chat_agent
 from app.agents.providers import chat_model
-from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates annotations
-from app.clients.agent_streams import AgentEventStore  # noqa: TC001 - Restate evaluates annotations
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
-from app.entities.agents import AgentConversation, AgentRun  # noqa: TC001 - Restate evaluates annotations
 from app.schemas.agent_runs import AgentRunRequest
 
 if TYPE_CHECKING:
@@ -48,8 +45,11 @@ if TYPE_CHECKING:
     from pydantic_ai.models import Model
 
     from app.clients.activity import ActivityStore
+    from app.clients.agent_conversations import PostgresConversationStore
+    from app.clients.agent_streams import AgentEventStore
     from app.clients.agents import AgentConversationStore, AgentRunStore
     from app.clients.users import UserStore
+    from app.entities.agents import AgentConversation, AgentRun
     from app.services.notifications import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -161,6 +161,12 @@ class AgentRunnerService:
                 "conversation": ConversationTypeAdapter.dump_json(conversation).decode(),
             }
 
+        async def notify_completed_run() -> None:
+            await self.notify_terminal_run(deps.streams, agent_run, conversation_row, failed=False)
+
+        async def notify_failed_run() -> None:
+            await self.notify_terminal_run(deps.streams, agent_run, conversation_row, failed=True)
+
         try:
             data = await ctx.run_typed("load authorized run", load_input, STEP_RETRIES)
             if data["status"] in {"completed", "failed", "cancelled"}:
@@ -193,17 +199,13 @@ class AgentRunnerService:
                     conversation=conversation,
                     finish_stream=False,
                 )
-                await ctx.run_typed(
-                    "save conversation",
-                    partial(persist_conversation, self.conversation_store, result, data["user_id"]),
-                    STEP_RETRIES,
-                )
+
+                async def save_conversation() -> None:
+                    await persist_conversation(self.conversation_store, result, data["user_id"])
+
+                await ctx.run_typed("save conversation", save_conversation, STEP_RETRIES)
                 await ctx.run_typed("save completed run", partial(self.runs.finish, agent_run), STEP_RETRIES)
-                await ctx.run_typed(
-                    "notify completed run",
-                    partial(self.notify_terminal_run, deps.streams, agent_run, conversation_row, failed=False),
-                    STEP_RETRIES,
-                )
+                await ctx.run_typed("notify completed run", notify_completed_run, STEP_RETRIES)
                 event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
                 await ctx.run_typed(
                     "publish completed run",
@@ -216,11 +218,7 @@ class AgentRunnerService:
             # Never expose provider responses or credential errors in notifications.
             code = failure_code(error)
             await ctx.run_typed("save failed run", partial(self.runs.fail, agent_run, code), STEP_RETRIES)
-            await ctx.run_typed(
-                "notify failed run",
-                partial(self.notify_terminal_run, deps.streams, agent_run, conversation_row, failed=True),
-                STEP_RETRIES,
-            )
+            await ctx.run_typed("notify failed run", notify_failed_run, STEP_RETRIES)
             failure = RunErrorEvent(message="Agent run failed", code=code)
             await ctx.run_typed(
                 "publish failed run",
