@@ -172,6 +172,8 @@ ignore_names = [
     "__signature__",
     "metadata",
     "model_config",
+    # Group: Used by run_app_locally outside vulture's scan paths
+    "RESTATE_ADMIN_URL",
     # Group: Agent session field serialized through the API
     "pinned",
     # Group: RepositoryChanges TypedDict keys

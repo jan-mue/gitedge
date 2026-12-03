@@ -73,12 +73,19 @@ cd backend
 uv run python run_app_locally.py
 ```
 
-Register the agent services with Restate once the backend is running. Re-run
-this with `--force` whenever the agent service or handler definitions change:
+When running through `run_app_locally.py`, a dev-only helper automatically
+registers the agent endpoint with Restate, retrying until the server is
+accepting requests. If registration is unavailable or the deployment URL
+differs, run this manually:
 
 ```shell
 restate deployments register http://host.docker.internal:8000/restate --force --use-http1.1
 ```
+
+Vercel deployments are registered by
+`.github/workflows/register-restate.yaml` when Vercel promotes a deployment.
+Configure `RESTATE_ADMIN_URL`, `RESTATE_AUTH_TOKEN`, and optionally
+`VERCEL_PROTECTION_BYPASS_TOKEN` as repository secrets.
 
 In another terminal, run the frontend (serves on <http://localhost:5173> and
 proxies `/api` to the backend):
@@ -109,6 +116,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `EMAILS_FROM_EMAIL` / `EMAILS_FROM_NAME` | From address and name for outgoing email. |
 | `VERCEL_ENV` / `FRONTEND_HOST` | Deployment environment and production frontend origin (see below). |
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
+| `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
 | `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL; available models are discovered from `/v1/models`. |
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |

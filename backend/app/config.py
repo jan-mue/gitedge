@@ -85,6 +85,7 @@ class Settings(BaseSettings):
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
     RESTATE_INGRESS_URL: str = "http://localhost:8080"
+    RESTATE_ADMIN_URL: str = "http://localhost:9070"
     RESTATE_AUTH_TOKEN: str = ""
     RESTATE_IDENTITY_PUBLIC_KEY: str = ""
 
