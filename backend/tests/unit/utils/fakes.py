@@ -15,6 +15,7 @@ from pydantic_ai.conversation_store import InMemoryConversationStore
 from sqlalchemy.schema import ColumnDefault
 
 from app.clients.activity import ActivityStore
+from app.clients.agent_credentials import AgentCredentialStore
 from app.clients.agent_streams import AgentEventStore
 from app.clients.agents import AgentConversationStore, AgentRunStore
 from app.clients.authorization import AccessEntity, AuthorizationStore
@@ -42,6 +43,7 @@ from app.clients.users import UserStore
 from app.clients.watchers import WatcherStore
 from app.config import settings
 from app.entities.activity import AGENT_ACTIVITY_KINDS, Activity, ActivityKind, ActivityTargetType
+from app.entities.agents import AgentCredential
 from app.entities.authorization import Team
 from app.entities.base import Base
 from app.entities.comments import Comment
@@ -1365,6 +1367,54 @@ class FakeNotificationStore(FakeCrudStore[Notification], NotificationStore):
             self.subscribed.add(key)
 
 
+class FakeAgentCredentialStore(AgentCredentialStore):
+    """In-memory provider connections with plaintext fakes for tests."""
+
+    def __init__(self) -> None:
+        """Initialize connections."""
+        self.items: dict[tuple[uuid.UUID, str], AgentCredential] = {}
+
+    @override
+    async def list_for_user(self, user_id: uuid.UUID) -> list[AgentCredential]:
+        return sorted(
+            (item for (owner, _), item in self.items.items() if owner == user_id),
+            key=lambda item: item.provider,
+        )
+
+    @override
+    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
+        return self.items.get((user_id, provider))
+
+    @override
+    async def save(
+        self,
+        user_id: uuid.UUID,
+        provider: str,
+        label: str,
+        secret: str | None,
+        base_url: str | None,
+    ) -> AgentCredential:
+        existing = self.items.get((user_id, provider))
+        connection = AgentCredential(
+            id=existing.id if existing else uuid.uuid4(),
+            user_id=user_id,
+            provider=provider,
+            label=label,
+            base_url=base_url,
+            encrypted_secret=secret,
+        )
+        self.items[(user_id, provider)] = connection
+        return connection
+
+    @override
+    async def remove(self, user_id: uuid.UUID, provider: str) -> None:
+        self.items.pop((user_id, provider), None)
+
+    @override
+    def decrypt(self, connection: AgentCredential) -> str | None:
+        return connection.encrypted_secret
+
+
 class FakeAgentConversationStore(AgentConversationStore):
     """Minimal in-memory conversation store for service tests."""
 
@@ -1630,6 +1680,7 @@ class FakeStores:
     activity: FakeActivityStore
     notifications: FakeNotificationStore
     agent_conversations: FakeAgentConversationStore
+    agent_credentials: FakeAgentCredentialStore
     agent_runs: FakeAgentRunStore
     agent_invocations: FakeAgentInvocationClient
     agent_events: FakeAgentEventStore
@@ -1689,6 +1740,7 @@ def build_fake_stores() -> FakeStores:
         activity=FakeActivityStore(users, repository),
         notifications=FakeNotificationStore(repository),
         agent_conversations=FakeAgentConversationStore(),
+        agent_credentials=FakeAgentCredentialStore(),
         agent_runs=FakeAgentRunStore(),
         agent_invocations=FakeAgentInvocationClient(),
         agent_events=FakeAgentEventStore(),

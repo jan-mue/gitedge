@@ -60,3 +60,15 @@ class AgentConversationMessage(Base):
     kind: Mapped[str] = mapped_column(String(20), default="message")
     message: Mapped[dict] = mapped_column(JSON)
     conversation: Mapped[AgentConversation] = relationship(back_populates="messages")
+
+
+class AgentCredential(Base):
+    """An account-owned provider connection with encrypted secret material."""
+
+    __tablename__ = "agent_credential"
+    __table_args__ = (UniqueConstraint("user_id", "provider"),)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(100))
+    label: Mapped[str] = mapped_column(String(200))
+    base_url: Mapped[str | None] = mapped_column(Text)
+    encrypted_secret: Mapped[str | None] = mapped_column(Text)

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import {
   Archive,
+  KeyRound,
   Loader2,
   MessageSquare,
   PanelLeft,
@@ -34,6 +35,7 @@ import { NotificationReturnBanner } from "@/components/Notifications/Notificatio
 import { extractErrorMessage } from "@/utils"
 import { AgentComposer, AgentConversation } from "./AgentConversation"
 import type { ConversationPublic, ReasoningEffort } from "./api"
+import { CredentialDialog } from "./CredentialDialog"
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>
@@ -66,6 +68,7 @@ const ChatSidebar = ({
   onToggleSearch,
   onFilterChange,
   onSelect,
+  onCredentials,
 }: {
   conversations?: ConversationPublic[]
   selected?: ConversationPublic
@@ -74,6 +77,7 @@ const ChatSidebar = ({
   onToggleSearch: () => void
   onFilterChange: (value: string) => void
   onSelect: (conversation?: string) => void
+  onCredentials: () => void
 }) => {
   const visible = conversations?.filter((chat) => chat.title.toLowerCase().includes(filter.toLowerCase()))
   const pinned = visible?.filter((chat) => chat.pinned) ?? []
@@ -104,10 +108,14 @@ const ChatSidebar = ({
           />
         </div>
       )}
-      <div className="px-2">
+      <div className="space-y-0.5 px-2">
         <Button variant="agentChat" onClick={() => onSelect()}>
           <SquarePen className="size-4" />
           New chat
+        </Button>
+        <Button variant="agentChat" onClick={onCredentials}>
+          <KeyRound className="size-4" />
+          AI credentials
         </Button>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
@@ -192,6 +200,7 @@ export const AgentWorkspace = () => {
   const [filter, setFilter] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [credentialsOpen, setCredentialsOpen] = useState(false)
   const [mobile, setMobile] = useState(false)
   const conversations = useQuery(agentsConversationsOptions())
   const models = useQuery(agentsModelsOptions())
@@ -261,6 +270,7 @@ export const AgentWorkspace = () => {
       }}
       onFilterChange={setFilter}
       onSelect={select}
+      onCredentials={() => setCredentialsOpen(true)}
     />
   )
   return (
@@ -348,7 +358,7 @@ export const AgentWorkspace = () => {
         )}
         {!models.isPending && !models.error && !models.data?.length && (
           <p className="p-4 text-sm text-muted-foreground">
-            No Ollama models are available. Make sure Ollama is running and has at least one model pulled.
+            No models are available. Add an Ollama or OpenCode connection in AI credentials.
           </p>
         )}
       </main>
@@ -379,6 +389,7 @@ export const AgentWorkspace = () => {
           <div className="h-[70dvh]">{sidebar}</div>
         </DialogContent>
       </Dialog>
+      <CredentialDialog open={credentialsOpen} onOpenChange={setCredentialsOpen} />
     </div>
   )
 }

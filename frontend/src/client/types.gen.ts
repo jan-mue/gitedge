@@ -797,6 +797,46 @@ export type CreateRepositoryRequest = {
 };
 
 /**
+ * CredentialCreate
+ *
+ * Provider settings and a secret that cannot be read back.
+ */
+export type CredentialCreate = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Secret
+     */
+    secret?: null;
+    /**
+     * Base Url
+     */
+    base_url?: string | null;
+};
+
+/**
+ * CredentialPublic
+ *
+ * Safe provider connection metadata.
+ */
+export type CredentialPublic = {
+    /**
+     * Provider
+     */
+    provider: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Base Url
+     */
+    base_url?: string | null;
+};
+
+/**
  * DataSource
  *
  * Bytes carried inline.
@@ -1829,6 +1869,34 @@ export type ProfilePublic = {
      */
     display_name?: string | null;
     principal_type: PrincipalType;
+};
+
+/**
+ * ProviderPublic
+ *
+ * A configurable provider without any secret material.
+ */
+export type ProviderPublic = {
+    /**
+     * Provider
+     */
+    provider: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Requires Base Url
+     */
+    requires_base_url: boolean;
+    /**
+     * Secret Required
+     */
+    secret_required: boolean;
+    /**
+     * Default Base Url
+     */
+    default_base_url?: string | null;
 };
 
 /**
@@ -3511,6 +3579,26 @@ export type WatchersPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * CredentialCreate
+ *
+ * Provider settings and a secret that cannot be read back.
+ */
+export type CredentialCreateWritable = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Secret
+     */
+    secret?: string | null;
+    /**
+     * Base Url
+     */
+    base_url?: string | null;
 };
 
 export type notificationsListNotificationsData = {
@@ -7780,6 +7868,102 @@ export type agentsModelsResponses = {
 };
 
 export type agentsModelsResponse = agentsModelsResponses[keyof agentsModelsResponses];
+
+export type agentsProvidersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/providers';
+};
+
+export type agentsProvidersResponses = {
+    /**
+     * Response Agents-Providers
+     *
+     * Successful Response
+     */
+    200: Array<ProviderPublic>;
+};
+
+export type agentsProvidersResponse = agentsProvidersResponses[keyof agentsProvidersResponses];
+
+export type agentsCredentialsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/credentials';
+};
+
+export type agentsCredentialsResponses = {
+    /**
+     * Response Agents-Credentials
+     *
+     * Successful Response
+     */
+    200: Array<CredentialPublic>;
+};
+
+export type agentsCredentialsResponse = agentsCredentialsResponses[keyof agentsCredentialsResponses];
+
+export type agentsRemoveCredentialsData = {
+    body?: never;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/credentials/{provider}';
+};
+
+export type agentsRemoveCredentialsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRemoveCredentialsError = agentsRemoveCredentialsErrors[keyof agentsRemoveCredentialsErrors];
+
+export type agentsRemoveCredentialsResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type agentsRemoveCredentialsResponse = agentsRemoveCredentialsResponses[keyof agentsRemoveCredentialsResponses];
+
+export type agentsSaveCredentialsData = {
+    body: CredentialCreateWritable;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/credentials/{provider}';
+};
+
+export type agentsSaveCredentialsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsSaveCredentialsError = agentsSaveCredentialsErrors[keyof agentsSaveCredentialsErrors];
+
+export type agentsSaveCredentialsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CredentialPublic;
+};
+
+export type agentsSaveCredentialsResponse = agentsSaveCredentialsResponses[keyof agentsSaveCredentialsResponses];
 
 export type agentsConversationsData = {
     body?: never;

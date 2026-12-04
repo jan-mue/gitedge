@@ -9,12 +9,15 @@ from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 
-from app.agents.providers import available_models
+from app.agents.catalog import AGENT_PROVIDERS
 from app.api.dependencies import AgentServiceDep, AgentStreamsStoreDep, CurrentUser
 from app.schemas.agents import (
     ConversationCreate,
     ConversationPublic,
     ConversationUpdate,
+    CredentialCreate,
+    CredentialPublic,
+    ProviderPublic,
     RunCreate,
     RunPublic,
 )
@@ -27,9 +30,44 @@ _WATCH_REFRESH_SECONDS = 5
 
 
 @router.get("/models")
-async def models(_user: CurrentUser) -> list[str]:
-    """List the models currently served by Ollama."""
-    return await available_models()
+async def models(user: CurrentUser, agents: AgentServiceDep) -> list[str]:
+    """List models available through the user's configured connections."""
+    return await agents.models(user)
+
+
+@router.get("/providers")
+async def providers(_user: CurrentUser) -> list[ProviderPublic]:
+    """List configurable providers without secret material."""
+    return [
+        ProviderPublic(
+            provider=provider,
+            label=spec.label,
+            requires_base_url=spec.requires_base_url,
+            secret_required=spec.secret_required,
+            default_base_url=spec.default_base_url,
+        )
+        for provider, spec in AGENT_PROVIDERS.items()
+    ]
+
+
+@router.get("/credentials")
+async def credentials(user: CurrentUser, agents: AgentServiceDep) -> list[CredentialPublic]:
+    """List provider connection metadata."""
+    return await agents.provider_connections(user)
+
+
+@router.put("/credentials/{provider}")
+async def save_credentials(
+    provider: str, body: CredentialCreate, user: CurrentUser, agents: AgentServiceDep
+) -> CredentialPublic:
+    """Replace a provider key or endpoint; secrets cannot be read back."""
+    return await agents.save_connection(provider, body, user)
+
+
+@router.delete("/credentials/{provider}", status_code=204)
+async def remove_credentials(provider: str, user: CurrentUser, agents: AgentServiceDep) -> None:
+    """Revoke this account's provider connection."""
+    await agents.remove_connection(provider, user)
 
 
 @router.get("/conversations")

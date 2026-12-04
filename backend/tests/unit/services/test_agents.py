@@ -26,7 +26,11 @@ async def test_submit_rejects_models_that_are_not_available(mocker: MockerFixtur
     conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title="Hello")
     fake_stores.agent_conversations.seed(conversation)
     service = AgentService(
-        fake_stores.agent_conversations, fake_stores.agent_runs, InMemoryConversationStore(), mocker.Mock()
+        fake_stores.agent_conversations,
+        fake_stores.agent_runs,
+        InMemoryConversationStore(),
+        fake_stores.agent_credentials,
+        mocker.Mock(),
     )
 
     with pytest.raises(InvalidInputError, match="Model is not configured"):
@@ -51,6 +55,7 @@ async def test_submit_durably_enqueues_an_ollama_run(mocker: MockerFixture, fake
         fake_stores.agent_conversations,
         fake_stores.agent_runs,
         InMemoryConversationStore(),
+        fake_stores.agent_credentials,
         fake_stores.agent_invocations,
     )
     body = RunCreate(request_id=uuid.uuid4(), prompt="Hi", model="ollama:test", reasoning_effort="low")
@@ -74,7 +79,11 @@ async def test_failed_invocation_marks_the_run_failed(mocker: MockerFixture, fak
     invocations = mocker.Mock()
     invocations.submit = mocker.AsyncMock(side_effect=RuntimeError("offline"))
     service = AgentService(
-        fake_stores.agent_conversations, fake_stores.agent_runs, InMemoryConversationStore(), invocations
+        fake_stores.agent_conversations,
+        fake_stores.agent_runs,
+        InMemoryConversationStore(),
+        fake_stores.agent_credentials,
+        invocations,
     )
 
     with pytest.raises(RuntimeError, match="offline"):
@@ -106,6 +115,7 @@ async def test_cancel_pending_run_marks_it_cancelled(fake_stores: FakeStores) ->
         fake_stores.agent_conversations,
         fake_stores.agent_runs,
         InMemoryConversationStore(),
+        fake_stores.agent_credentials,
         fake_stores.agent_invocations,
     )
 
@@ -124,7 +134,11 @@ async def test_delete_conversation_removes_messages_and_conversation(fake_stores
     stored = Conversation(conversation_id=str(conversation.id))
     await messages.save(stored, scope=str(user.id))
     service = AgentService(
-        fake_stores.agent_conversations, fake_stores.agent_runs, messages, fake_stores.agent_invocations
+        fake_stores.agent_conversations,
+        fake_stores.agent_runs,
+        messages,
+        fake_stores.agent_credentials,
+        fake_stores.agent_invocations,
     )
 
     await service.delete_conversation(conversation.id, user)
@@ -148,6 +162,7 @@ async def test_delete_conversation_waits_for_active_run(fake_stores: FakeStores)
         fake_stores.agent_conversations,
         fake_stores.agent_runs,
         InMemoryConversationStore(),
+        fake_stores.agent_credentials,
         fake_stores.agent_invocations,
     )
 

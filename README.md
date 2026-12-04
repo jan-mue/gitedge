@@ -52,8 +52,10 @@ If another local service already uses port `8080`, set
 `RESTATE_INGRESS_PORT=8081` and `RESTATE_INGRESS_URL=http://localhost:8081`
 in `.env` before starting the services.
 
-The agent chat uses a local [Ollama](https://ollama.com/) server by default.
-Pull any model you want to chat with:
+The agent chat connects to providers configured under **Agents → AI credentials**.
+Add a local [Ollama](https://ollama.com/) endpoint such as
+`http://localhost:11434/v1`, or connect OpenCode Zen/Go with an API key. Pull any
+Ollama model you want to chat with:
 
 ```shell
 ollama pull qwen2.5:0.5b
@@ -118,8 +120,10 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
 | `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
-| `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL; available models are discovered from `/v1/models`. |
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
+
+Agent provider keys and endpoints are configured per account in the UI and
+encrypted with `SECRET_KEY`; they are never returned to the browser.
 
 Email sending is disabled unless both `SMTP_HOST` and `EMAILS_FROM_EMAIL` are
 set. In development, default secrets only produce warnings; in preview and
