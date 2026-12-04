@@ -1,0 +1,118 @@
+import { HttpAgent, type Message } from "@ag-ui/client"
+import { EventType } from "@ag-ui/core"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef, useState } from "react"
+import {
+  agentsConversationsQueryKey,
+  agentsMessagesQueryKey,
+  agentsRunsQueryKey,
+  notificationsListNotificationsQueryKey,
+} from "@/client/@tanstack/react-query.gen"
+import { agentHeaders, agentsBase, type RunPublic } from "./api"
+import { durableAgentStream } from "./durable-stream"
+
+export type ReasoningTiming = { start: number; end?: number }
+
+export const useAgentRun = (conversationId: string, run: RunPublic | undefined, history: Message[], ready: boolean) => {
+  const query = useQueryClient()
+  const initial = useRef(history)
+  initial.current = history
+  const [messages, setMessages] = useState<Message[]>([])
+  const [reasoningTimes, setReasoningTimes] = useState<Record<string, ReasoningTiming>>({})
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [started, setStarted] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const runId = run?.id
+  const prompt = run?.prompt
+  // biome-ignore lint/correctness/useExhaustiveDependencies(retry): explicitly restart the same subscription on reconnect
+  useEffect(() => {
+    if (!runId || !ready) return
+    let mounted = true
+    let stopped = false
+    const initialMessageCount = initial.current.length + 1
+    setBusy(true)
+    setStarted(false)
+    setError("")
+    const timings: Record<string, ReasoningTiming> = {}
+    const publishTimings = () =>
+      setReasoningTimes(Object.fromEntries(Object.entries(timings).map(([id, timing]) => [id, { ...timing }])))
+    const client = new HttpAgent({
+      url: `${agentsBase}/runs/${runId}/events`,
+      threadId: conversationId,
+      initialMessages: [...initial.current, { id: `user-${runId}`, role: "user", content: prompt ?? "" }],
+      fetch: (url, request) => durableAgentStream(url, agentHeaders(), request.signal),
+    })
+    setMessages([...client.messages])
+    client
+      .runAgent(
+        { runId },
+        {
+          onEvent: ({ event }) => {
+            if (!mounted) return
+            if (event.type !== EventType.REASONING_MESSAGE_START && event.type !== EventType.REASONING_MESSAGE_END)
+              return
+            const messageId = "messageId" in event && typeof event.messageId === "string" ? event.messageId : undefined
+            if (!messageId) return
+            const now = Date.now()
+            if (event.type === EventType.REASONING_MESSAGE_START) {
+              timings[messageId] = { start: now }
+            } else {
+              timings[messageId] = { start: timings[messageId]?.start ?? now, end: now }
+            }
+            publishTimings()
+          },
+          onMessagesChanged: ({ messages }) => {
+            if (!mounted) return
+            setMessages([...messages])
+            if (messages.length > initialMessageCount) setStarted(true)
+          },
+          onRunErrorEvent: ({ event }) => {
+            stopped = event.code === "RunCancelled"
+          },
+        },
+      )
+      .then(async () => {
+        if (!mounted) return
+        await Promise.all([
+          query.invalidateQueries({ queryKey: agentsConversationsQueryKey() }),
+          query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) }),
+          query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) }),
+          query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() }),
+        ])
+      })
+      .catch((reason) => {
+        if (mounted && !stopped) setError(reason instanceof Error ? reason.message : "Unable to connect to the agent")
+        if (mounted) {
+          query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+          query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
+          query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() })
+        }
+      })
+      .finally(() => {
+        if (!mounted) return
+        const endedAt = Date.now()
+        let changed = false
+        for (const timing of Object.values(timings)) {
+          if (!timing.end) {
+            timing.end = endedAt
+            changed = true
+          }
+        }
+        if (changed) publishTimings()
+        setBusy(false)
+      })
+    return () => {
+      mounted = false
+      client.abortRun()
+    }
+  }, [runId, prompt, conversationId, ready, query, retry])
+  return {
+    messages,
+    reasoningTimes,
+    busy: !!runId && busy,
+    started: !!runId && started,
+    error,
+    reconnect: () => setRetry((value) => value + 1),
+  }
+}

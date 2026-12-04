@@ -6,6 +6,7 @@ import {
   AtSign,
   Bell,
   BellOff,
+  Bot,
   Check,
   CheckCheck,
   Inbox,
@@ -50,6 +51,7 @@ const reasons = [
   { id: "reaction", label: "Reactions", icon: SmilePlus },
   { id: "author", label: "Authored", icon: Pin },
   { id: "subscribed", label: "Watching", icon: Bell },
+  { id: "agent", label: "Agent runs", icon: Bot },
 ]
 const PAGE_SIZE = 50
 const timeAgo = (date: string) => {
@@ -127,6 +129,7 @@ export const NotificationCenter = () => {
     return result
   }, {})
   const selectedVisible = visible.filter((n) => selected.has(n.id)).map((n) => n.id)
+  const unsubscribable = visible.filter((n) => selected.has(n.id) && n.repo_id !== null).map((n) => n.id)
   const allSelected = visible.length > 0 && selectedVisible.length === visible.length
   const toggle = (ids: string[], force?: boolean) =>
     setSelected((previous) => {
@@ -323,8 +326,8 @@ export const NotificationCenter = () => {
                 <Button
                   variant="notificationAction"
                   size="notificationAction"
-                  disabled={busy}
-                  onClick={() => bulk({ unsubscribed: true })}
+                  disabled={busy || unsubscribable.length === 0}
+                  onClick={() => patch(unsubscribable, { unsubscribed: true })}
                 >
                   <BellOff className="w-3.5 h-3.5" />
                   Unsubscribe
@@ -366,40 +369,51 @@ export const NotificationCenter = () => {
                   />
                 }
                 title={
-                  <Link
-                    to="/$owner/$repo"
-                    params={{ owner: repo.split("/")[0], repo: repo.split("/")[1] }}
-                    appearance="notificationRepository"
-                  >
-                    {repo}
-                  </Link>
+                  items[0]?.repo_id != null ? (
+                    <Link
+                      to="/$owner/$repo"
+                      params={{ owner: repo.split("/")[0], repo: repo.split("/")[1] }}
+                      appearance="notificationRepository"
+                    >
+                      {repo}
+                    </Link>
+                  ) : (
+                    <span>{repo}</span>
+                  )
                 }
                 actions={
-                  <>
-                    <Button variant="notificationAction" size="notificationAction" onClick={() => setManaging(repo)}>
-                      <Settings2 className="w-3.5 h-3.5" />
-                      Manage
-                    </Button>
-                    {view !== "archived" && (
-                      <Button
-                        variant="notificationAction"
-                        size="notificationAction"
-                        disabled={busy}
-                        onClick={() =>
-                          clearRepository.mutate({ path: { owner: repo.split("/")[0], repo: repo.split("/")[1] } })
-                        }
-                      >
-                        <Archive className="w-3.5 h-3.5" />
-                        Clear
+                  items[0]?.repo_id != null ? (
+                    <>
+                      <Button variant="notificationAction" size="notificationAction" onClick={() => setManaging(repo)}>
+                        <Settings2 className="w-3.5 h-3.5" />
+                        Manage
                       </Button>
-                    )}
-                  </>
+                      {view !== "archived" && (
+                        <Button
+                          variant="notificationAction"
+                          size="notificationAction"
+                          disabled={busy}
+                          onClick={() =>
+                            clearRepository.mutate({ path: { owner: repo.split("/")[0], repo: repo.split("/")[1] } })
+                          }
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                          Clear
+                        </Button>
+                      )}
+                    </>
+                  ) : undefined
                 }
               >
                 {items.map((n) => {
                   const meta = categoryMeta[n.category]
                   const event = notificationEvent(n)
-                  const [path, hash] = n.url.split("#")
+                  const [target, hash] = n.url.split("#")
+                  const [path, targetQuery] = target.split("?")
+                  const targetSearch = {
+                    ...origin(n),
+                    ...Object.fromEntries(new URLSearchParams(targetQuery)),
+                  }
                   return (
                     <NotificationItem
                       key={n.id}
@@ -461,24 +475,26 @@ export const NotificationCenter = () => {
                           >
                             {n.is_archived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
                           </Button>
-                          <Button
-                            variant="notificationIcon"
-                            size="notificationIcon"
-                            disabled={busy}
-                            aria-pressed={n.unsubscribed}
-                            aria-label={n.unsubscribed ? "Resubscribe" : "Unsubscribe"}
-                            title={n.unsubscribed ? "Resubscribe to thread" : "Unsubscribe from this thread"}
-                            onClick={() => patch([n.id], { unsubscribed: !n.unsubscribed })}
-                          >
-                            {n.unsubscribed ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-                          </Button>
+                          {n.repo_id != null && (
+                            <Button
+                              variant="notificationIcon"
+                              size="notificationIcon"
+                              disabled={busy}
+                              aria-pressed={n.unsubscribed}
+                              aria-label={n.unsubscribed ? "Resubscribe" : "Unsubscribe"}
+                              title={n.unsubscribed ? "Resubscribe to thread" : "Unsubscribe from this thread"}
+                              onClick={() => patch([n.id], { unsubscribed: !n.unsubscribed })}
+                            >
+                              {n.unsubscribed ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+                            </Button>
+                          )}
                         </>
                       }
                     >
                       <Link
                         to={path}
                         hash={hash}
-                        search={origin(n)}
+                        search={targetSearch}
                         appearance="notificationTarget"
                         onClick={() => {
                           if (!n.is_read) patch([n.id], { is_read: true })

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AtSign, CircleDot, GitPullRequest, Tag, Users } from "lucide-react"
+import { AtSign, Bot, CircleDot, GitPullRequest, Tag, Users } from "lucide-react"
 import { useId } from "react"
 import {
   notificationsGetRepositoryPreferencesOptions,
@@ -20,12 +20,17 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
-export const categoryMeta = {
+const repositoryCategoryMeta = {
   pull: { label: "Pull requests", icon: GitPullRequest, color: "text-success" },
   issue: { label: "Issues", icon: CircleDot, color: "text-success" },
   release: { label: "Releases", icon: Tag, color: "text-warning" },
   mention: { label: "Direct mentions", icon: AtSign, color: "text-primary" },
   repository: { label: "Repository activity", icon: Users, color: "text-info" },
+}
+
+export const categoryMeta = {
+  ...repositoryCategoryMeta,
+  agent: { label: "Agent runs", icon: Bot, color: "text-primary" },
 }
 
 export const RepositoryNotificationOptions = ({
@@ -63,8 +68,8 @@ export const RepositoryNotificationOptions = ({
     )
   return (
     <NotificationPreferenceList compact={compact}>
-      {(Object.keys(categoryMeta) as (keyof typeof categoryMeta)[]).map((category) => {
-        const meta = categoryMeta[category]
+      {(Object.keys(repositoryCategoryMeta) as (keyof typeof repositoryCategoryMeta)[]).map((category) => {
+        const meta = repositoryCategoryMeta[category]
         return (
           <NotificationPreferenceOption
             compact={compact}

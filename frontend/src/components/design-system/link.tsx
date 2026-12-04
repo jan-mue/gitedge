@@ -6,6 +6,8 @@ const appearances = {
   notificationReturn:
     "flex items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-background text-foreground hover:bg-accent shrink-0 font-medium",
   notificationNav: "relative p-1.5 rounded text-foreground hover:bg-accent transition-colors",
+  navIcon:
+    "relative flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[active=true]:bg-accent data-[active=true]:text-foreground",
   notificationTarget: "flex-1 min-w-0 group",
   notificationRepository: "text-sm font-semibold text-foreground hover:text-primary truncate",
 

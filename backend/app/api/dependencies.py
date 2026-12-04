@@ -11,11 +11,23 @@ from fastapi import BackgroundTasks, Depends, Request
 from fastapi.security import APIKeyHeader, HTTPBasic, HTTPBasicCredentials, OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
+from pydantic_ai.conversation_store import ConversationStore
+from redis.asyncio import Redis
 from redis_fastapi import get_async_redis
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from upstash_redis.asyncio import Redis as UpstashRedis
 
 from app.clients.activity import ActivityStore, SQLActivityStore
+from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
+from app.clients.agent_streams import AgentStreamStore
+from app.clients.agents import (
+    AgentConversationStore,
+    AgentRunStore,
+    SQLAgentConversationStore,
+    SQLAgentRunStore,
+)
 from app.clients.authorization import AuthorizationStore, SQLAuthorizationStore
 from app.clients.blob_storage import BlobStorageClient, S3Client, VercelBlobClient
 from app.clients.cache import (
@@ -49,6 +61,7 @@ from app.exceptions import AuthenticationError, InvalidPersonalAccessTokenError,
 from app.permissions import account_can
 from app.schemas.token import TokenPayload
 from app.services.activity import ActivityService
+from app.services.agents import AgentService
 from app.services.authorization import AuthorizationService
 from app.services.comments import CommentService
 from app.services.crud import CrudService
@@ -69,6 +82,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from sqlalchemy.ext.asyncio import async_sessionmaker
+
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +105,52 @@ async def get_db(request: Request) -> AsyncGenerator[AsyncSession]:
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
+
+
+def get_agent_conversation_store(session: SessionDep) -> SQLAgentConversationStore:
+    """Store agent conversations in the request database or an in-memory override."""
+    return SQLAgentConversationStore(session)
+
+
+AgentConversationStoreDep = Annotated[AgentConversationStore, Depends(get_agent_conversation_store)]
+SQLAgentConversationStoreDep = Annotated[SQLAgentConversationStore, Depends(get_agent_conversation_store)]
+
+
+def get_conversation_store(conversations: SQLAgentConversationStoreDep) -> ConversationStore:
+    """Store agent conversations in the request database or an in-memory override."""
+    return PostgresConversationStore(conversations)
+
+
+ConversationStoreDep = Annotated[ConversationStore, Depends(get_conversation_store)]
+
+
+def get_agent_run_store(session: SessionDep) -> AgentRunStore:
+    """Store durable agent runs in the request database or an in-memory override."""
+    return SQLAgentRunStore(session)
+
+
+AgentRunStoreDep = Annotated[AgentRunStore, Depends(get_agent_run_store)]
+
+
+def get_agent_invocations() -> AgentInvocationClient:
+    """Submit agent runs to Restate or an in-memory override."""
+    return RestateInvocationClient()
+
+
+AgentInvocationClientDep = Annotated[AgentInvocationClient, Depends(get_agent_invocations)]
+
+
+def get_agent_service(
+    conversations: AgentConversationStoreDep,
+    runs: AgentRunStoreDep,
+    conversation_store: ConversationStoreDep,
+    invocations: AgentInvocationClientDep,
+) -> AgentService:
+    """Wire agent stores using request-scoped dependencies."""
+    return AgentService(conversations, runs, conversation_store, invocations)
+
+
+AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]
 
 
 def get_user_store(session: SessionDep) -> UserStore:
@@ -292,6 +352,20 @@ def get_blob_client() -> BlobStorageClient:
 
 
 BlobStorageClientDep = Annotated[BlobStorageClient, Depends(get_blob_client)]
+
+
+async def get_agent_streams_store() -> AsyncGenerator[AgentStreamStore]:
+    """Keep stream persistence alive through the entire Restate or SSE response."""
+    if settings.REDIS_KIND == "rest":
+        yield AgentStreamStore(UpstashRedis(url=settings.REDIS_URL, token=settings.REDIS_PASSWORD or ""))
+    else:
+        async with Redis.from_url(
+            settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=True
+        ) as client:
+            yield AgentStreamStore(client)
+
+
+AgentStreamsStoreDep = Annotated[AgentStreamStore, Depends(get_agent_streams_store, scope="request")]
 
 
 @cache

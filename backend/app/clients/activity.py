@@ -9,7 +9,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.clients.database import CrudStore, SQLStore
-from app.entities.activity import Activity, ActivityKind, ActivityTargetType
+from app.entities.activity import AGENT_ACTIVITY_KINDS, Activity, ActivityKind, ActivityTargetType
 from app.entities.comments import Comment
 from app.entities.issues import Issue
 from app.entities.repositories import Repository
@@ -103,7 +103,7 @@ class SQLActivityStore(ActivityStore, SQLStore[Activity]):
         result = await self.db.scalars(
             select(Activity)
             .options(*_ACTIVITY_OPTIONS)
-            .where(Activity.kind != ActivityKind.REACTION)
+            .where(Activity.kind.not_in((ActivityKind.REACTION, *AGENT_ACTIVITY_KINDS)))
             .order_by(Activity.created_at.desc())
             .offset(offset)
             .limit(limit)

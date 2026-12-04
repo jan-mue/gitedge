@@ -10,6 +10,8 @@ import pytest
 from app.api.dependencies import get_email_client
 from app.clients.email import SMTPClient
 from app.config import settings
+from app.entities.activity import Activity, ActivityKind, ActivityTargetType
+from app.entities.notifications import Notification
 from app.entities.repositories import Repository
 from app.entities.users import User
 from app.entities.watchers import Watcher
@@ -400,3 +402,42 @@ def test_audience_preferences_and_notifications_are_processed_once(
     batch.assert_awaited_once()
     assert len(preferences.call_args.args[0]) == 11
     assert len(batch.call_args.args[0]) == 11
+
+
+async def test_agent_notifications_share_the_activity_inbox(
+    client: TestClient, superuser_token_headers: dict[str, str], fake_stores: FakeStores
+) -> None:
+    user = next(iter(fake_stores.users.items.values()))
+    conversation_id = uuid.uuid4()
+    activity = Activity(
+        actor_id=user.id,
+        repo_id=None,
+        kind=ActivityKind.AGENT_RUN_COMPLETED,
+        title="Find the failing test",
+        target_type=ActivityTargetType.AGENT_CONVERSATION,
+        target_id=conversation_id,
+    )
+    await fake_stores.activity.add(activity)
+    notification = Notification(user_id=user.id, activity_id=activity.id, reason="agent", category="agent")
+    notification.activity = activity
+    await fake_stores.notifications.add_many([notification])
+
+    result = inbox(client, superuser_token_headers)
+    assert result["count"] == 1
+    assert result["repositories"] == ["Agents"]
+    assert result["repository_counts"] == {"Agents": 1}
+    entry = result["data"][0]
+    assert entry["repo_id"] is None
+    assert entry["repo"] == "Agents"
+    assert entry["category"] == "agent"
+    assert entry["kind"] == "agent_run_completed"
+    assert entry["url"] == f"/agents?conversation={conversation_id}"
+    assert inbox(client, superuser_token_headers, reason="agent")["count"] == 1
+
+    assert (
+        client.patch(
+            f"{URL}/", headers=superuser_token_headers, json={"ids": [entry["id"]], "unsubscribed": True}
+        ).status_code
+        == 204
+    )
+    assert inbox(client, superuser_token_headers)["count"] == 1

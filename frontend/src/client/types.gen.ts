@@ -25,7 +25,47 @@ export type ActivitiesPublic = {
  *
  * Kinds of activity recorded in the feed.
  */
-export type ActivityKind = 'star' | 'watch' | 'fork' | 'issue_open' | 'issue_close' | 'issue_reopen' | 'comment' | 'comment_edit' | 'reaction' | 'issue_edit' | 'pull_request_edit' | 'pull_request_open' | 'pull_request_merge' | 'pull_request_close' | 'pull_request_reopen' | 'release';
+export type ActivityKind = 'star' | 'watch' | 'fork' | 'issue_open' | 'issue_close' | 'issue_reopen' | 'comment' | 'comment_edit' | 'reaction' | 'issue_edit' | 'pull_request_edit' | 'pull_request_open' | 'pull_request_merge' | 'pull_request_close' | 'pull_request_reopen' | 'release' | 'agent_run_completed' | 'agent_run_failed';
+
+/**
+ * ActivityMessage
+ *
+ * Structured progress that is not conversation content, materialised as a
+ * message so it keeps its place in the sequence. Stands alone rather than
+ * composing BaseMessage, because its content is an object rather than a
+ * string.
+ */
+export type ActivityMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'activity';
+    /**
+     * Activitytype
+     */
+    activityType: string;
+    /**
+     * Content
+     */
+    content: {
+        [key: string]: unknown;
+    };
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+};
 
 /**
  * ActivityOverview
@@ -176,7 +216,82 @@ export type ActivityTargetPreview = {
  *
  * Types of targets an activity event can reference.
  */
-export type ActivityTargetType = 'repository' | 'issue' | 'pull_request' | 'release';
+export type ActivityTargetType = 'repository' | 'issue' | 'pull_request' | 'release' | 'agent_conversation';
+
+/**
+ * AssistantMessage
+ *
+ * A message from the agent. Content is optional because a turn may consist
+ * only of tool calls.
+ */
+export type AssistantMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'assistant';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Content
+     */
+    content?: string | null;
+    /**
+     * Toolcalls
+     */
+    toolCalls?: Array<ToolCall> | null;
+    [key: string]: unknown;
+};
+
+/**
+ * AudioPart
+ *
+ * An audio part.
+ */
+export type AudioPart = {
+    /**
+     * Type
+     */
+    type?: 'audio';
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Source
+     */
+    source: ({
+        type: 'data';
+    } & DataSource) | ({
+        type: 'url';
+    } & UrlSource) | ({
+        type: 'file';
+    } & FileSource);
+    /**
+     * Metadata
+     */
+    metadata?: unknown | null;
+    [key: string]: unknown;
+};
 
 /**
  * BlameContent
@@ -602,6 +717,66 @@ export type ContributorActivity = {
 };
 
 /**
+ * ConversationCreate
+ *
+ * Start a private chat conversation.
+ */
+export type ConversationCreate = {
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ConversationPublic
+ *
+ * Conversation listing entry.
+ */
+export type ConversationPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Pinned
+     */
+    pinned?: boolean;
+    /**
+     * Archived
+     */
+    archived?: boolean;
+    /**
+     * Active Run
+     */
+    active_run?: string | null;
+};
+
+/**
+ * ConversationUpdate
+ *
+ * Persistent sidebar preferences.
+ */
+export type ConversationUpdate = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Pinned
+     */
+    pinned?: boolean | null;
+    /**
+     * Archived
+     */
+    archived?: boolean | null;
+};
+
+/**
  * CreateRepositoryRequest
  *
  * Request to create a new repository.
@@ -619,6 +794,66 @@ export type CreateRepositoryRequest = {
      * Is Private
      */
     is_private?: boolean;
+};
+
+/**
+ * DataSource
+ *
+ * Bytes carried inline.
+ */
+export type DataSource = {
+    /**
+     * Type
+     */
+    type?: 'data';
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Mimetype
+     */
+    mimeType: string;
+    [key: string]: unknown;
+};
+
+/**
+ * DeveloperMessage
+ *
+ * Instructions from the application developer.
+ */
+export type DeveloperMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'developer';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Content
+     */
+    content: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -706,6 +941,37 @@ export type DiffToken = {
 };
 
 /**
+ * DocumentPart
+ *
+ * A document part.
+ */
+export type DocumentPart = {
+    /**
+     * Type
+     */
+    type?: 'document';
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Source
+     */
+    source: ({
+        type: 'data';
+    } & DataSource) | ({
+        type: 'url';
+    } & UrlSource) | ({
+        type: 'file';
+    } & FileSource);
+    /**
+     * Metadata
+     */
+    metadata?: unknown | null;
+    [key: string]: unknown;
+};
+
+/**
  * FileContent
  *
  * File content with syntax highlighting.
@@ -760,6 +1026,35 @@ export type FileIndex = {
      * Paths
      */
     paths: Array<string>;
+};
+
+/**
+ * FileSource
+ *
+ * Bytes already at the provider, named by a handle the provider issued: an
+ * OpenAI or Anthropic file id, a Gemini file URI, a storage URL only that
+ * provider can read. No bytes travel and nothing is fetched. Only the
+ * provider that minted the handle can resolve it; a peer that cannot drops
+ * the part as it drops any part it cannot use.
+ */
+export type FileSource = {
+    /**
+     * Type
+     */
+    type?: 'file';
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Provider
+     */
+    provider?: string | null;
+    /**
+     * Mimetype
+     */
+    mimeType?: string | null;
+    [key: string]: unknown;
 };
 
 /**
@@ -835,6 +1130,23 @@ export type ForksPublic = {
 };
 
 /**
+ * FunctionCall
+ *
+ * The name and arguments of a tool call.
+ */
+export type FunctionCall = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Arguments
+     */
+    arguments: string;
+    [key: string]: unknown;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -842,6 +1154,37 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * ImagePart
+ *
+ * An image part.
+ */
+export type ImagePart = {
+    /**
+     * Type
+     */
+    type?: 'image';
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Source
+     */
+    source: ({
+        type: 'data';
+    } & DataSource) | ({
+        type: 'url';
+    } & UrlSource) | ({
+        type: 'file';
+    } & FileSource);
+    /**
+     * Metadata
+     */
+    metadata?: unknown | null;
+    [key: string]: unknown;
 };
 
 /**
@@ -1048,7 +1391,7 @@ export type NewPassword = {
  *
  * Categories of activity delivered to the notification center.
  */
-export type NotificationCategory = 'issue' | 'pull' | 'mention' | 'release' | 'repository';
+export type NotificationCategory = 'issue' | 'pull' | 'mention' | 'release' | 'repository' | 'agent';
 
 /**
  * NotificationPreferences
@@ -1091,7 +1434,7 @@ export type NotificationPublic = {
     /**
      * Repo Id
      */
-    repo_id: string;
+    repo_id: string | null;
     /**
      * Repo
      */
@@ -1729,6 +2072,42 @@ export type ReadmeContent = {
      * Html
      */
     html: string;
+};
+
+/**
+ * ReasoningMessage
+ *
+ * A span of the agent's reasoning, materialised as a message. Stands alone
+ * rather than composing BaseMessage, because it carries no name.
+ */
+export type ReasoningMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'reasoning';
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
 };
 
 /**
@@ -2410,6 +2789,78 @@ export type ReviewedFileUpdate = {
 };
 
 /**
+ * RunCreate
+ *
+ * Idempotent run submission with a provider-qualified model.
+ */
+export type RunCreate = {
+    /**
+     * Request Id
+     */
+    request_id: string;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Reasoning Effort
+     */
+    reasoning_effort?: 'none' | 'low' | 'medium' | 'high';
+};
+
+/**
+ * RunPublic
+ *
+ * Run state and durable invocation reference.
+ */
+export type RunPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Invocation Id
+     */
+    invocation_id: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Reasoning Effort
+     */
+    reasoning_effort: 'none' | 'low' | 'medium' | 'high';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+};
+
+/**
  * StarState
  *
  * Whether the current user starred a repository, and the total count.
@@ -2439,6 +2890,45 @@ export type StargazersPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * SystemMessage
+ *
+ * Instructions from the system.
+ */
+export type SystemMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'system';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Content
+     */
+    content: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -2510,6 +3000,31 @@ export type TeamPublic = {
 };
 
 /**
+ * TextPart
+ *
+ * A text part.
+ */
+export type TextPart = {
+    /**
+     * Type
+     */
+    type?: 'text';
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Metadata
+     */
+    metadata?: unknown | null;
+    [key: string]: unknown;
+};
+
+/**
  * Token
  *
  * OAuth2 token response schema.
@@ -2551,6 +3066,80 @@ export type TokenRepositoryOption = {
  * Operations a personal access token can authorize.
  */
 export type TokenScope = 'git:read' | 'git:write' | 'repository:read' | 'repository:write' | 'repository:delete' | 'issues:write' | 'pull_requests:write' | 'pull_requests:merge' | 'comments:write' | 'reviews:write' | 'releases:write';
+
+/**
+ * ToolCall
+ *
+ * A call an assistant message made. Carries no subagent attribution of its
+ * own and inherits its containing message's, since several calls can share
+ * one parent.
+ */
+export type ToolCall = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Type
+     */
+    type?: 'function';
+    function: FunctionCall;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+};
+
+/**
+ * ToolMessage
+ *
+ * What a tool returned, as a message in the conversation. Stands alone
+ * rather than composing BaseMessage, because it carries no name.
+ */
+export type ToolMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'tool';
+    /**
+     * Content
+     */
+    content: string | Array<TextPart | ImagePart | AudioPart | VideoPart | DocumentPart>;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+};
 
 /**
  * TreeEntry
@@ -2618,6 +3207,27 @@ export type UpdatePassword = {
 };
 
 /**
+ * UrlSource
+ *
+ * Bytes referenced by URL, fetched by whoever needs them.
+ */
+export type UrlSource = {
+    /**
+     * Type
+     */
+    type?: 'url';
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Mimetype
+     */
+    mimeType?: string | null;
+    [key: string]: unknown;
+};
+
+/**
  * UserCreate
  *
  * Schema for creating a new user.
@@ -2647,6 +3257,45 @@ export type UserCreate = {
      * Password
      */
     password: string;
+};
+
+/**
+ * UserMessage
+ *
+ * A message from the person using the application.
+ */
+export type UserMessage = {
+    /**
+     * Subagentrunid
+     */
+    subagentRunId?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role?: 'user';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Encryptedvalue
+     */
+    encryptedValue?: string | null;
+    /**
+     * Metadata
+     */
+    metadata?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Content
+     */
+    content: string | Array<TextPart | ImagePart | AudioPart | VideoPart | DocumentPart>;
+    [key: string]: unknown;
 };
 
 /**
@@ -2799,6 +3448,37 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * VideoPart
+ *
+ * A video part.
+ */
+export type VideoPart = {
+    /**
+     * Type
+     */
+    type?: 'video';
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Source
+     */
+    source: ({
+        type: 'data';
+    } & DataSource) | ({
+        type: 'url';
+    } & UrlSource) | ({
+        type: 'file';
+    } & FileSource);
+    /**
+     * Metadata
+     */
+    metadata?: unknown | null;
+    [key: string]: unknown;
 };
 
 /**
@@ -7082,3 +7762,312 @@ export type privateCreateUserResponses = {
 };
 
 export type privateCreateUserResponse = privateCreateUserResponses[keyof privateCreateUserResponses];
+
+export type agentsModelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/models';
+};
+
+export type agentsModelsResponses = {
+    /**
+     * Response Agents-Models
+     *
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type agentsModelsResponse = agentsModelsResponses[keyof agentsModelsResponses];
+
+export type agentsConversationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/conversations';
+};
+
+export type agentsConversationsResponses = {
+    /**
+     * Response Agents-Conversations
+     *
+     * Successful Response
+     */
+    200: Array<ConversationPublic>;
+};
+
+export type agentsConversationsResponse = agentsConversationsResponses[keyof agentsConversationsResponses];
+
+export type agentsCreateConversationData = {
+    body: ConversationCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/conversations';
+};
+
+export type agentsCreateConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateConversationError = agentsCreateConversationErrors[keyof agentsCreateConversationErrors];
+
+export type agentsCreateConversationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ConversationPublic;
+};
+
+export type agentsCreateConversationResponse = agentsCreateConversationResponses[keyof agentsCreateConversationResponses];
+
+export type agentsRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/conversations/{conversation_id}/runs';
+};
+
+export type agentsRunsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsRunsError = agentsRunsErrors[keyof agentsRunsErrors];
+
+export type agentsRunsResponses = {
+    /**
+     * Response Agents-Runs
+     *
+     * Successful Response
+     */
+    200: Array<RunPublic>;
+};
+
+export type agentsRunsResponse = agentsRunsResponses[keyof agentsRunsResponses];
+
+export type agentsSubmitData = {
+    body: RunCreate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/conversations/{conversation_id}/runs';
+};
+
+export type agentsSubmitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsSubmitError = agentsSubmitErrors[keyof agentsSubmitErrors];
+
+export type agentsSubmitResponses = {
+    /**
+     * Successful Response
+     */
+    202: RunPublic;
+};
+
+export type agentsSubmitResponse = agentsSubmitResponses[keyof agentsSubmitResponses];
+
+export type agentsStatusData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/runs/{run_id}';
+};
+
+export type agentsStatusErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsStatusError = agentsStatusErrors[keyof agentsStatusErrors];
+
+export type agentsStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunPublic;
+};
+
+export type agentsStatusResponse = agentsStatusResponses[keyof agentsStatusResponses];
+
+export type agentsEventsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Last-Event-Id
+         */
+        'last-event-id'?: string;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/runs/{run_id}/events';
+};
+
+export type agentsEventsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsEventsError = agentsEventsErrors[keyof agentsEventsErrors];
+
+export type agentsEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type agentsMessagesData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/conversations/{conversation_id}/messages';
+};
+
+export type agentsMessagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsMessagesError = agentsMessagesErrors[keyof agentsMessagesErrors];
+
+export type agentsMessagesResponses = {
+    /**
+     * Response Agents-Messages
+     *
+     * Successful Response
+     */
+    200: Array<DeveloperMessage | SystemMessage | AssistantMessage | UserMessage | ToolMessage | ActivityMessage | ReasoningMessage>;
+};
+
+export type agentsMessagesResponse = agentsMessagesResponses[keyof agentsMessagesResponses];
+
+export type agentsDeleteConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/conversations/{conversation_id}';
+};
+
+export type agentsDeleteConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsDeleteConversationError = agentsDeleteConversationErrors[keyof agentsDeleteConversationErrors];
+
+export type agentsDeleteConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type agentsDeleteConversationResponse = agentsDeleteConversationResponses[keyof agentsDeleteConversationResponses];
+
+export type agentsUpdateConversationData = {
+    body: ConversationUpdate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/conversations/{conversation_id}';
+};
+
+export type agentsUpdateConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateConversationError = agentsUpdateConversationErrors[keyof agentsUpdateConversationErrors];
+
+export type agentsUpdateConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationPublic;
+};
+
+export type agentsUpdateConversationResponse = agentsUpdateConversationResponses[keyof agentsUpdateConversationResponses];
+
+export type agentsCancelRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/runs/{run_id}/cancel';
+};
+
+export type agentsCancelRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCancelRunError = agentsCancelRunErrors[keyof agentsCancelRunErrors];
+
+export type agentsCancelRunResponses = {
+    /**
+     * Successful Response
+     */
+    202: RunPublic;
+};
+
+export type agentsCancelRunResponse = agentsCancelRunResponses[keyof agentsCancelRunResponses];

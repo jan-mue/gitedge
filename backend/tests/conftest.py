@@ -15,9 +15,12 @@ import httpx2
 import psycopg
 import pytest
 import redis
+import redis.asyncio as aioredis
+import restate
 from alembic.command import upgrade
 from alembic.config import Config
 from pydantic import PostgresDsn, TypeAdapter
+from restate.harness import create_app_server, create_restate_container
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 from testcontainers.mailpit import MailpitContainer
@@ -26,14 +29,16 @@ from testcontainers.postgres import PostgresContainer
 from testcontainers.redis import RedisContainer
 from xprocess import ProcessStarter
 
+from app.agents.main import agent_runs
 from app.clients.blob_storage import S3Client
 from app.clients.database import create_session_factory
 from app.config import settings
 from app.constants import BACKEND_DIR
 from app.utils.security import get_password_hash
+from tests.integration.agents.containers import RESTATE_IMAGE
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine, Generator
+    from collections.abc import AsyncGenerator, Coroutine, Generator
 
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
     from xprocess import XProcess
@@ -70,13 +75,16 @@ def mailpit_smtp_port(mailpit_container: MailpitContainer) -> int:
 
 @pytest.fixture(scope="session")
 def infrastructure(mailpit_smtp_host: str, mailpit_smtp_port: int) -> Generator[dict[str, str]]:
-    """Start infrastructure containers (DB, Redis, MinIO)."""
+    """Start the database, Redis, storage, and Restate harness for the session."""
     with (
         PostgresContainer("postgres:18.2", driver="psycopg") as postgres,
         RedisContainer("redis:8.6.0") as redis,
         MinioContainer(
             "cgr.dev/chainguard/minio@sha256:9dcc028b309030afa86fc1fc8d93907ae373ea3fb75277cca3fc77e4645932b7"
         ) as minio,
+        create_restate_container(
+            restate_image=RESTATE_IMAGE, always_replay=True, disable_retries=True
+        ) as restate_server,
     ):
         db_url = postgres.get_connection_url()
         redis_url = f"redis://{redis.get_container_host_ip()}:{redis.get_exposed_port(6379)}/0"
@@ -131,7 +139,16 @@ def infrastructure(mailpit_smtp_host: str, mailpit_smtp_port: int) -> Generator[
                 )
             conn.commit()
 
-        yield env
+        app = restate.app([agent_runs], protocol="request_response")
+        with create_app_server(app) as bind_address:
+            response = restate_server.get_admin_client().post(
+                "/deployments", headers={"content-type": "application/json"}, json={"uri": bind_address}
+            )
+            if not response.is_success:
+                raise RuntimeError(f"Unable to register agent service: {response.status_code} {response.text}")
+            env["RESTATE_INGRESS_URL"] = restate_server.ingress_url()
+            env["RESTATE_ADMIN_API_URL"] = restate_server.admin_url()
+            yield env
 
 
 @pytest.fixture(scope="session")
@@ -147,6 +164,17 @@ def db_engine(infrastructure: dict[str, str]) -> Generator[AsyncEngine]:
 def session_factory(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     """Reuse one session factory while each test gets an isolated transaction."""
     return create_session_factory(db_engine)
+
+
+@pytest.fixture
+async def redis_client(infrastructure: dict[str, str]) -> AsyncGenerator[aioredis.Redis]:
+    """Use the real Redis testcontainer for every command and script."""
+    async with aioredis.from_url(infrastructure["REDIS_URL"], decode_responses=False) as client:
+        await client.flushdb()
+        try:
+            yield client
+        finally:
+            await client.flushdb()
 
 
 def _delete_repository_rows() -> None:

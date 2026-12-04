@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.clients.notifications import SQLNotificationStore, notification_thread
 from app.clients.users import SQLUserStore
-from app.entities.activity import Activity, ActivityKind
+from app.entities.activity import Activity, ActivityKind, ActivityTargetType
 from app.entities.notifications import (
     Notification,
     NotificationPreference,
@@ -18,6 +18,7 @@ from app.entities.notifications import (
 )
 from app.entities.repositories import Repository
 from app.entities.users import User
+from app.schemas.notifications import NotificationFilter
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -101,6 +102,34 @@ async def test_preferences_and_notifications_are_batched(
             )
         finally:
             event.remove(db_engine.sync_engine, "before_cursor_execute", record_statement)
+
+
+async def test_personal_activity_notifications_share_the_inbox(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as db:
+        owner = await SQLUserStore(db).get_by_name("admin")
+        assert owner is not None
+        conversation_id = uuid.uuid4()
+        activity = Activity(
+            actor_id=owner.id,
+            repo_id=None,
+            kind=ActivityKind.AGENT_RUN_COMPLETED,
+            title="Find the failing test",
+            target_type=ActivityTargetType.AGENT_CONVERSATION,
+            target_id=conversation_id,
+        )
+        db.add(activity)
+        await db.commit()
+        notification = Notification(user_id=owner.id, activity_id=activity.id, category="agent", reason="agent")
+        await SQLNotificationStore(db).add_many([notification])
+
+        page = await SQLNotificationStore(db).page(owner, NotificationFilter())
+        assert page.count == 1
+        assert page.repository_counts == {"Agents": 1}
+        assert page.entries[0].category == "agent"
+        assert page.entries[0].activity.repo_id is None
+        assert page.entries[0].activity.target_id == conversation_id
 
 
 async def test_notification_batch_rolls_back_together(session_factory: async_sessionmaker[AsyncSession]) -> None:

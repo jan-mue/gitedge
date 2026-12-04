@@ -81,6 +81,14 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
+    AGENTS_OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
+    AGENTS_MAX_ACTIVE_RUNS: int = 5
+    AGENTS_MAX_REQUESTS: int = 100
+    RESTATE_INGRESS_URL: str = "http://localhost:8080"
+    RESTATE_ADMIN_URL: str = "http://localhost:9070"
+    RESTATE_AUTH_TOKEN: str = ""
+    RESTATE_IDENTITY_PUBLIC_KEY: str = ""
+
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = secrets.token_urlsafe(32)
     # 60 minutes * 24 hours * 8 days = 8 days
@@ -172,7 +180,6 @@ class Settings(BaseSettings):
         for host in self.DATABASE_URL.hosts():
             self._check_default_secret("DATABASE_URL password", host["password"])
         self._check_default_secret("FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD)
-
         return self
 
     @property

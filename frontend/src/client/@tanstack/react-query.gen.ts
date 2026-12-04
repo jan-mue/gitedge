@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { ActivityService, AuthorizationService, CommentsService, ForksService, GitService, LoginService, NotificationsService, type Options, OrganizationsService, PersonalAccessTokensService, PrivateService, ProfilesService, ReleasesService, RepositoriesService, ReviewsService, StarsService, UsersService, UtilsService, WatchersService } from '../sdk.gen';
-import type { activityGetFeedData, activityGetFeedError, activityGetFeedResponse, activityGetRepositoryActivityData, activityGetRepositoryActivityError, activityGetRepositoryActivityResponse, activityGetRepositoryActivityStatisticsData, activityGetRepositoryActivityStatisticsError, activityGetRepositoryActivityStatisticsResponse, authorizationCreateTeamData, authorizationCreateTeamError, authorizationCreateTeamResponse, authorizationDeleteTeamData, authorizationDeleteTeamError, authorizationDeleteTeamResponse, authorizationGetOrganizationPermissionsData, authorizationGetOrganizationPermissionsError, authorizationGetOrganizationPermissionsResponse, authorizationGetPermissionsData, authorizationGetPermissionsError, authorizationGetPermissionsResponse, authorizationListCollaboratorsData, authorizationListCollaboratorsError, authorizationListCollaboratorsResponse, authorizationListCollaboratorTeamsData, authorizationListCollaboratorTeamsError, authorizationListCollaboratorTeamsResponse, authorizationListMembersData, authorizationListMembersError, authorizationListMembersResponse, authorizationListTeamMembersData, authorizationListTeamMembersError, authorizationListTeamMembersResponse, authorizationListTeamsData, authorizationListTeamsError, authorizationListTeamsResponse, authorizationRemoveCollaboratorData, authorizationRemoveCollaboratorError, authorizationRemoveCollaboratorResponse, authorizationRemoveMemberData, authorizationRemoveMemberError, authorizationRemoveMemberResponse, authorizationRemoveTeamMemberData, authorizationRemoveTeamMemberError, authorizationRemoveTeamMemberResponse, authorizationSearchCollaboratorCandidatesData, authorizationSearchCollaboratorCandidatesError, authorizationSearchCollaboratorCandidatesResponse, authorizationSearchMemberCandidatesData, authorizationSearchMemberCandidatesError, authorizationSearchMemberCandidatesResponse, authorizationSetCollaboratorData, authorizationSetCollaboratorError, authorizationSetCollaboratorResponse, authorizationSetMemberData, authorizationSetMemberError, authorizationSetMemberResponse, authorizationSetTeamMemberData, authorizationSetTeamMemberError, authorizationSetTeamMemberResponse, commentsAddReactionData, commentsAddReactionError, commentsAddReactionResponse, commentsCreateCommentData, commentsCreateCommentError, commentsCreateCommentResponse, commentsDeleteCommentData, commentsDeleteCommentError, commentsDeleteCommentResponse, commentsListCommentsData, commentsListCommentsError, commentsListCommentsResponse, commentsListReactionsData, commentsListReactionsError, commentsListReactionsResponse, commentsRemoveReactionData, commentsRemoveReactionError, commentsRemoveReactionResponse, commentsUpdateCommentData, commentsUpdateCommentError, commentsUpdateCommentResponse, forksForkRepositoryData, forksForkRepositoryError, forksForkRepositoryResponse, forksListForksData, forksListForksError, forksListForksResponse, gitGetHeadData, gitGetHeadError, gitGetInfoPacksData, gitGetInfoPacksError, gitGetInfoRefsData, gitGetInfoRefsError, gitGetLooseObjectData, gitGetLooseObjectError, gitGetPackFileData, gitGetPackFileError, gitGitReceivePackData, gitGitReceivePackError, gitGitUploadPackData, gitGitUploadPackError, loginLoginAccessTokenData, loginLoginAccessTokenError, loginLoginAccessTokenResponse, loginRecoverPasswordData, loginRecoverPasswordError, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentError, loginRecoverPasswordResponse, loginResetPasswordData, loginResetPasswordError, loginResetPasswordResponse, loginTestTokenData, loginTestTokenResponse, notificationsArchiveRepositoryData, notificationsArchiveRepositoryError, notificationsArchiveRepositoryResponse, notificationsGetPreferencesData, notificationsGetPreferencesResponse, notificationsGetRepositoryPreferencesData, notificationsGetRepositoryPreferencesError, notificationsGetRepositoryPreferencesResponse, notificationsListNotificationsData, notificationsListNotificationsError, notificationsListNotificationsResponse, notificationsMarkAllReadData, notificationsMarkAllReadResponse, notificationsSetPreferencesData, notificationsSetPreferencesError, notificationsSetPreferencesResponse, notificationsSetRepositoryPreferencesData, notificationsSetRepositoryPreferencesError, notificationsSetRepositoryPreferencesResponse, notificationsUpdateNotificationsData, notificationsUpdateNotificationsError, notificationsUpdateNotificationsResponse, organizationsCreateOrganizationData, organizationsCreateOrganizationError, organizationsCreateOrganizationResponse, organizationsListOrganizationsData, organizationsListOrganizationsError, organizationsListOrganizationsResponse, personalAccessTokensCreateTokenData, personalAccessTokensCreateTokenError, personalAccessTokensCreateTokenResponse, personalAccessTokensListTokensData, personalAccessTokensListTokensResponse, personalAccessTokensRepositoryOptionsData, personalAccessTokensRepositoryOptionsResponse, personalAccessTokensRevokeTokenData, personalAccessTokensRevokeTokenError, personalAccessTokensRevokeTokenResponse, personalAccessTokensRotateTokenData, personalAccessTokensRotateTokenError, personalAccessTokensRotateTokenResponse, privateCreateUserData, privateCreateUserError, privateCreateUserResponse, profilesListUserRepositoriesData, profilesListUserRepositoriesError, profilesListUserRepositoriesResponse, profilesListUserStarredRepositoriesData, profilesListUserStarredRepositoriesError, profilesListUserStarredRepositoriesResponse, profilesReadUserByUsernameData, profilesReadUserByUsernameError, profilesReadUserByUsernameResponse, releasesCreateReleaseData, releasesCreateReleaseError, releasesCreateReleaseResponse, releasesGetReleaseData, releasesGetReleaseError, releasesGetReleaseResponse, releasesListReleasesData, releasesListReleasesError, releasesListReleasesResponse, releasesListTagsData, releasesListTagsError, releasesListTagsResponse, releasesUpdateReleaseData, releasesUpdateReleaseError, releasesUpdateReleaseResponse, repositoriesCompareRevisionsData, repositoriesCompareRevisionsError, repositoriesCompareRevisionsResponse, repositoriesCreateIssueData, repositoriesCreateIssueError, repositoriesCreateIssueResponse, repositoriesCreatePullRequestData, repositoriesCreatePullRequestError, repositoriesCreatePullRequestResponse, repositoriesCreateRepositoryData, repositoriesCreateRepositoryError, repositoriesCreateRepositoryResponse, repositoriesDeleteRepositoryData, repositoriesDeleteRepositoryError, repositoriesDeleteRepositoryResponse, repositoriesGetBlameData, repositoriesGetBlameError, repositoriesGetBlameResponse, repositoriesGetBlobData, repositoriesGetBlobError, repositoriesGetBlobResponse, repositoriesGetCommitData, repositoriesGetCommitError, repositoriesGetCommitResponse, repositoriesGetDiffFileData, repositoriesGetDiffFileError, repositoriesGetDiffFileResponse, repositoriesGetFileIndexData, repositoriesGetFileIndexError, repositoriesGetFileIndexResponse, repositoriesGetIssueData, repositoriesGetIssueError, repositoriesGetIssueResponse, repositoriesGetPullRequestCommitsData, repositoriesGetPullRequestCommitsError, repositoriesGetPullRequestCommitsResponse, repositoriesGetPullRequestData, repositoriesGetPullRequestError, repositoriesGetPullRequestEventsData, repositoriesGetPullRequestEventsError, repositoriesGetPullRequestEventsResponse, repositoriesGetPullRequestFilesData, repositoriesGetPullRequestFilesError, repositoriesGetPullRequestFilesResponse, repositoriesGetPullRequestMergeabilityData, repositoriesGetPullRequestMergeabilityError, repositoriesGetPullRequestMergeabilityResponse, repositoriesGetPullRequestResponse, repositoriesGetRawData, repositoriesGetRawError, repositoriesGetReadmeData, repositoriesGetReadmeError, repositoriesGetReadmeResponse, repositoriesGetRepositoryData, repositoriesGetRepositoryError, repositoriesGetRepositoryInfoData, repositoriesGetRepositoryInfoError, repositoriesGetRepositoryInfoResponse, repositoriesGetRepositoryResponse, repositoriesGetSourceData, repositoriesGetSourceError, repositoriesGetSourceResponse, repositoriesGetStatisticsData, repositoriesGetStatisticsError, repositoriesGetStatisticsResponse, repositoriesGetTreeData, repositoriesGetTreeError, repositoriesGetTreeResponse, repositoriesListBranchesData, repositoriesListBranchesError, repositoriesListBranchesResponse, repositoriesListCommitsData, repositoriesListCommitsError, repositoriesListCommitsResponse, repositoriesListIssuesData, repositoriesListIssuesError, repositoriesListIssuesResponse, repositoriesListPullRequestsData, repositoriesListPullRequestsError, repositoriesListPullRequestsResponse, repositoriesListRepositoriesData, repositoriesListRepositoriesResponse, repositoriesMergePullRequestData, repositoriesMergePullRequestError, repositoriesMergePullRequestResponse, repositoriesUpdateIssueData, repositoriesUpdateIssueError, repositoriesUpdateIssueResponse, repositoriesUpdatePullRequestData, repositoriesUpdatePullRequestError, repositoriesUpdatePullRequestResponse, repositoriesUpdateRepositoryData, repositoriesUpdateRepositoryError, repositoriesUpdateRepositoryResponse, reviewsGetCommentContextData, reviewsGetCommentContextError, reviewsGetCommentContextResponse, reviewsGetWorkspaceData, reviewsGetWorkspaceError, reviewsGetWorkspaceResponse, reviewsListReviewsData, reviewsListReviewsError, reviewsListReviewsResponse, reviewsMarkReviewedData, reviewsMarkReviewedError, reviewsMarkReviewedResponse, reviewsReplyToReviewData, reviewsReplyToReviewError, reviewsReplyToReviewResponse, reviewsSaveDraftData, reviewsSaveDraftError, reviewsSaveDraftResponse, reviewsSubmitReviewData, reviewsSubmitReviewError, reviewsSubmitReviewResponse, starsGetStarStateData, starsGetStarStateError, starsGetStarStateResponse, starsListStargazersData, starsListStargazersError, starsListStargazersResponse, starsListStarredRepositoriesData, starsListStarredRepositoriesError, starsListStarredRepositoriesResponse, starsStarRepositoryData, starsStarRepositoryError, starsStarRepositoryResponse, starsUnstarRepositoryData, starsUnstarRepositoryError, starsUnstarRepositoryResponse, usersCreateUserData, usersCreateUserError, usersCreateUserResponse, usersDeleteUserData, usersDeleteUserError, usersDeleteUserMeData, usersDeleteUserMeResponse, usersDeleteUserResponse, usersReadUserMeData, usersReadUserMeResponse, usersReadUsersData, usersReadUsersError, usersReadUsersResponse, usersRegisterUserData, usersRegisterUserError, usersRegisterUserResponse, usersUpdatePasswordMeData, usersUpdatePasswordMeError, usersUpdatePasswordMeResponse, usersUpdateUserData, usersUpdateUserError, usersUpdateUserMeData, usersUpdateUserMeError, usersUpdateUserMeResponse, usersUpdateUserResponse, utilsHealthCheckData, utilsHealthCheckResponse, utilsPreviewMarkdownData, utilsPreviewMarkdownError, utilsPreviewMarkdownResponse, utilsTestEmailData, utilsTestEmailError, utilsTestEmailResponse, watchersGetWatchStateData, watchersGetWatchStateError, watchersGetWatchStateResponse, watchersListWatchersData, watchersListWatchersError, watchersListWatchersResponse, watchersUnwatchRepositoryData, watchersUnwatchRepositoryError, watchersUnwatchRepositoryResponse, watchersWatchRepositoryData, watchersWatchRepositoryError, watchersWatchRepositoryResponse } from '../types.gen';
+import { ActivityService, AgentsService, AuthorizationService, CommentsService, ForksService, GitService, LoginService, NotificationsService, type Options, OrganizationsService, PersonalAccessTokensService, PrivateService, ProfilesService, ReleasesService, RepositoriesService, ReviewsService, StarsService, UsersService, UtilsService, WatchersService } from '../sdk.gen';
+import type { activityGetFeedData, activityGetFeedError, activityGetFeedResponse, activityGetRepositoryActivityData, activityGetRepositoryActivityError, activityGetRepositoryActivityResponse, activityGetRepositoryActivityStatisticsData, activityGetRepositoryActivityStatisticsError, activityGetRepositoryActivityStatisticsResponse, agentsCancelRunData, agentsCancelRunError, agentsCancelRunResponse, agentsConversationsData, agentsConversationsResponse, agentsCreateConversationData, agentsCreateConversationError, agentsCreateConversationResponse, agentsDeleteConversationData, agentsDeleteConversationError, agentsDeleteConversationResponse, agentsEventsData, agentsEventsError, agentsMessagesData, agentsMessagesError, agentsMessagesResponse, agentsModelsData, agentsModelsResponse, agentsRunsData, agentsRunsError, agentsRunsResponse, agentsStatusData, agentsStatusError, agentsStatusResponse, agentsSubmitData, agentsSubmitError, agentsSubmitResponse, agentsUpdateConversationData, agentsUpdateConversationError, agentsUpdateConversationResponse, authorizationCreateTeamData, authorizationCreateTeamError, authorizationCreateTeamResponse, authorizationDeleteTeamData, authorizationDeleteTeamError, authorizationDeleteTeamResponse, authorizationGetOrganizationPermissionsData, authorizationGetOrganizationPermissionsError, authorizationGetOrganizationPermissionsResponse, authorizationGetPermissionsData, authorizationGetPermissionsError, authorizationGetPermissionsResponse, authorizationListCollaboratorsData, authorizationListCollaboratorsError, authorizationListCollaboratorsResponse, authorizationListCollaboratorTeamsData, authorizationListCollaboratorTeamsError, authorizationListCollaboratorTeamsResponse, authorizationListMembersData, authorizationListMembersError, authorizationListMembersResponse, authorizationListTeamMembersData, authorizationListTeamMembersError, authorizationListTeamMembersResponse, authorizationListTeamsData, authorizationListTeamsError, authorizationListTeamsResponse, authorizationRemoveCollaboratorData, authorizationRemoveCollaboratorError, authorizationRemoveCollaboratorResponse, authorizationRemoveMemberData, authorizationRemoveMemberError, authorizationRemoveMemberResponse, authorizationRemoveTeamMemberData, authorizationRemoveTeamMemberError, authorizationRemoveTeamMemberResponse, authorizationSearchCollaboratorCandidatesData, authorizationSearchCollaboratorCandidatesError, authorizationSearchCollaboratorCandidatesResponse, authorizationSearchMemberCandidatesData, authorizationSearchMemberCandidatesError, authorizationSearchMemberCandidatesResponse, authorizationSetCollaboratorData, authorizationSetCollaboratorError, authorizationSetCollaboratorResponse, authorizationSetMemberData, authorizationSetMemberError, authorizationSetMemberResponse, authorizationSetTeamMemberData, authorizationSetTeamMemberError, authorizationSetTeamMemberResponse, commentsAddReactionData, commentsAddReactionError, commentsAddReactionResponse, commentsCreateCommentData, commentsCreateCommentError, commentsCreateCommentResponse, commentsDeleteCommentData, commentsDeleteCommentError, commentsDeleteCommentResponse, commentsListCommentsData, commentsListCommentsError, commentsListCommentsResponse, commentsListReactionsData, commentsListReactionsError, commentsListReactionsResponse, commentsRemoveReactionData, commentsRemoveReactionError, commentsRemoveReactionResponse, commentsUpdateCommentData, commentsUpdateCommentError, commentsUpdateCommentResponse, forksForkRepositoryData, forksForkRepositoryError, forksForkRepositoryResponse, forksListForksData, forksListForksError, forksListForksResponse, gitGetHeadData, gitGetHeadError, gitGetInfoPacksData, gitGetInfoPacksError, gitGetInfoRefsData, gitGetInfoRefsError, gitGetLooseObjectData, gitGetLooseObjectError, gitGetPackFileData, gitGetPackFileError, gitGitReceivePackData, gitGitReceivePackError, gitGitUploadPackData, gitGitUploadPackError, loginLoginAccessTokenData, loginLoginAccessTokenError, loginLoginAccessTokenResponse, loginRecoverPasswordData, loginRecoverPasswordError, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentError, loginRecoverPasswordResponse, loginResetPasswordData, loginResetPasswordError, loginResetPasswordResponse, loginTestTokenData, loginTestTokenResponse, notificationsArchiveRepositoryData, notificationsArchiveRepositoryError, notificationsArchiveRepositoryResponse, notificationsGetPreferencesData, notificationsGetPreferencesResponse, notificationsGetRepositoryPreferencesData, notificationsGetRepositoryPreferencesError, notificationsGetRepositoryPreferencesResponse, notificationsListNotificationsData, notificationsListNotificationsError, notificationsListNotificationsResponse, notificationsMarkAllReadData, notificationsMarkAllReadResponse, notificationsSetPreferencesData, notificationsSetPreferencesError, notificationsSetPreferencesResponse, notificationsSetRepositoryPreferencesData, notificationsSetRepositoryPreferencesError, notificationsSetRepositoryPreferencesResponse, notificationsUpdateNotificationsData, notificationsUpdateNotificationsError, notificationsUpdateNotificationsResponse, organizationsCreateOrganizationData, organizationsCreateOrganizationError, organizationsCreateOrganizationResponse, organizationsListOrganizationsData, organizationsListOrganizationsError, organizationsListOrganizationsResponse, personalAccessTokensCreateTokenData, personalAccessTokensCreateTokenError, personalAccessTokensCreateTokenResponse, personalAccessTokensListTokensData, personalAccessTokensListTokensResponse, personalAccessTokensRepositoryOptionsData, personalAccessTokensRepositoryOptionsResponse, personalAccessTokensRevokeTokenData, personalAccessTokensRevokeTokenError, personalAccessTokensRevokeTokenResponse, personalAccessTokensRotateTokenData, personalAccessTokensRotateTokenError, personalAccessTokensRotateTokenResponse, privateCreateUserData, privateCreateUserError, privateCreateUserResponse, profilesListUserRepositoriesData, profilesListUserRepositoriesError, profilesListUserRepositoriesResponse, profilesListUserStarredRepositoriesData, profilesListUserStarredRepositoriesError, profilesListUserStarredRepositoriesResponse, profilesReadUserByUsernameData, profilesReadUserByUsernameError, profilesReadUserByUsernameResponse, releasesCreateReleaseData, releasesCreateReleaseError, releasesCreateReleaseResponse, releasesGetReleaseData, releasesGetReleaseError, releasesGetReleaseResponse, releasesListReleasesData, releasesListReleasesError, releasesListReleasesResponse, releasesListTagsData, releasesListTagsError, releasesListTagsResponse, releasesUpdateReleaseData, releasesUpdateReleaseError, releasesUpdateReleaseResponse, repositoriesCompareRevisionsData, repositoriesCompareRevisionsError, repositoriesCompareRevisionsResponse, repositoriesCreateIssueData, repositoriesCreateIssueError, repositoriesCreateIssueResponse, repositoriesCreatePullRequestData, repositoriesCreatePullRequestError, repositoriesCreatePullRequestResponse, repositoriesCreateRepositoryData, repositoriesCreateRepositoryError, repositoriesCreateRepositoryResponse, repositoriesDeleteRepositoryData, repositoriesDeleteRepositoryError, repositoriesDeleteRepositoryResponse, repositoriesGetBlameData, repositoriesGetBlameError, repositoriesGetBlameResponse, repositoriesGetBlobData, repositoriesGetBlobError, repositoriesGetBlobResponse, repositoriesGetCommitData, repositoriesGetCommitError, repositoriesGetCommitResponse, repositoriesGetDiffFileData, repositoriesGetDiffFileError, repositoriesGetDiffFileResponse, repositoriesGetFileIndexData, repositoriesGetFileIndexError, repositoriesGetFileIndexResponse, repositoriesGetIssueData, repositoriesGetIssueError, repositoriesGetIssueResponse, repositoriesGetPullRequestCommitsData, repositoriesGetPullRequestCommitsError, repositoriesGetPullRequestCommitsResponse, repositoriesGetPullRequestData, repositoriesGetPullRequestError, repositoriesGetPullRequestEventsData, repositoriesGetPullRequestEventsError, repositoriesGetPullRequestEventsResponse, repositoriesGetPullRequestFilesData, repositoriesGetPullRequestFilesError, repositoriesGetPullRequestFilesResponse, repositoriesGetPullRequestMergeabilityData, repositoriesGetPullRequestMergeabilityError, repositoriesGetPullRequestMergeabilityResponse, repositoriesGetPullRequestResponse, repositoriesGetRawData, repositoriesGetRawError, repositoriesGetReadmeData, repositoriesGetReadmeError, repositoriesGetReadmeResponse, repositoriesGetRepositoryData, repositoriesGetRepositoryError, repositoriesGetRepositoryInfoData, repositoriesGetRepositoryInfoError, repositoriesGetRepositoryInfoResponse, repositoriesGetRepositoryResponse, repositoriesGetSourceData, repositoriesGetSourceError, repositoriesGetSourceResponse, repositoriesGetStatisticsData, repositoriesGetStatisticsError, repositoriesGetStatisticsResponse, repositoriesGetTreeData, repositoriesGetTreeError, repositoriesGetTreeResponse, repositoriesListBranchesData, repositoriesListBranchesError, repositoriesListBranchesResponse, repositoriesListCommitsData, repositoriesListCommitsError, repositoriesListCommitsResponse, repositoriesListIssuesData, repositoriesListIssuesError, repositoriesListIssuesResponse, repositoriesListPullRequestsData, repositoriesListPullRequestsError, repositoriesListPullRequestsResponse, repositoriesListRepositoriesData, repositoriesListRepositoriesResponse, repositoriesMergePullRequestData, repositoriesMergePullRequestError, repositoriesMergePullRequestResponse, repositoriesUpdateIssueData, repositoriesUpdateIssueError, repositoriesUpdateIssueResponse, repositoriesUpdatePullRequestData, repositoriesUpdatePullRequestError, repositoriesUpdatePullRequestResponse, repositoriesUpdateRepositoryData, repositoriesUpdateRepositoryError, repositoriesUpdateRepositoryResponse, reviewsGetCommentContextData, reviewsGetCommentContextError, reviewsGetCommentContextResponse, reviewsGetWorkspaceData, reviewsGetWorkspaceError, reviewsGetWorkspaceResponse, reviewsListReviewsData, reviewsListReviewsError, reviewsListReviewsResponse, reviewsMarkReviewedData, reviewsMarkReviewedError, reviewsMarkReviewedResponse, reviewsReplyToReviewData, reviewsReplyToReviewError, reviewsReplyToReviewResponse, reviewsSaveDraftData, reviewsSaveDraftError, reviewsSaveDraftResponse, reviewsSubmitReviewData, reviewsSubmitReviewError, reviewsSubmitReviewResponse, starsGetStarStateData, starsGetStarStateError, starsGetStarStateResponse, starsListStargazersData, starsListStargazersError, starsListStargazersResponse, starsListStarredRepositoriesData, starsListStarredRepositoriesError, starsListStarredRepositoriesResponse, starsStarRepositoryData, starsStarRepositoryError, starsStarRepositoryResponse, starsUnstarRepositoryData, starsUnstarRepositoryError, starsUnstarRepositoryResponse, usersCreateUserData, usersCreateUserError, usersCreateUserResponse, usersDeleteUserData, usersDeleteUserError, usersDeleteUserMeData, usersDeleteUserMeResponse, usersDeleteUserResponse, usersReadUserMeData, usersReadUserMeResponse, usersReadUsersData, usersReadUsersError, usersReadUsersResponse, usersRegisterUserData, usersRegisterUserError, usersRegisterUserResponse, usersUpdatePasswordMeData, usersUpdatePasswordMeError, usersUpdatePasswordMeResponse, usersUpdateUserData, usersUpdateUserError, usersUpdateUserMeData, usersUpdateUserMeError, usersUpdateUserMeResponse, usersUpdateUserResponse, utilsHealthCheckData, utilsHealthCheckResponse, utilsPreviewMarkdownData, utilsPreviewMarkdownError, utilsPreviewMarkdownResponse, utilsTestEmailData, utilsTestEmailError, utilsTestEmailResponse, watchersGetWatchStateData, watchersGetWatchStateError, watchersGetWatchStateResponse, watchersListWatchersData, watchersListWatchersError, watchersListWatchersResponse, watchersUnwatchRepositoryData, watchersUnwatchRepositoryError, watchersUnwatchRepositoryResponse, watchersWatchRepositoryData, watchersWatchRepositoryError, watchersWatchRepositoryResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -2901,6 +2901,221 @@ export const privateCreateUserMutation = (options?: Partial<Options<privateCreat
     const mutationOptions: UseMutationOptions<privateCreateUserResponse, privateCreateUserError, Options<privateCreateUserData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await PrivateService.createUser({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const agentsModelsQueryKey = (options?: Options<agentsModelsData>) => createQueryKey('agentsModels', options);
+
+/**
+ * Models
+ *
+ * List the models currently served by Ollama.
+ */
+export const agentsModelsOptions = (options?: Options<agentsModelsData>) => queryOptions<agentsModelsResponse, DefaultError, agentsModelsResponse, ReturnType<typeof agentsModelsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await AgentsService.models({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: agentsModelsQueryKey(options)
+});
+
+export const agentsConversationsQueryKey = (options?: Options<agentsConversationsData>) => createQueryKey('agentsConversations', options);
+
+/**
+ * Conversations
+ *
+ * List private conversations.
+ */
+export const agentsConversationsOptions = (options?: Options<agentsConversationsData>) => queryOptions<agentsConversationsResponse, DefaultError, agentsConversationsResponse, ReturnType<typeof agentsConversationsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await AgentsService.conversations({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: agentsConversationsQueryKey(options)
+});
+
+/**
+ * Create Conversation
+ *
+ * Start a new private chat conversation.
+ */
+export const agentsCreateConversationMutation = (options?: Partial<Options<agentsCreateConversationData>>): UseMutationOptions<agentsCreateConversationResponse, agentsCreateConversationError, Options<agentsCreateConversationData>> => {
+    const mutationOptions: UseMutationOptions<agentsCreateConversationResponse, agentsCreateConversationError, Options<agentsCreateConversationData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await AgentsService.createConversation({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const agentsRunsQueryKey = (options: Options<agentsRunsData>) => createQueryKey('agentsRuns', options);
+
+/**
+ * Runs
+ *
+ * Find durable invocations for reattachment after a refresh.
+ */
+export const agentsRunsOptions = (options: Options<agentsRunsData>) => queryOptions<agentsRunsResponse, agentsRunsError, agentsRunsResponse, ReturnType<typeof agentsRunsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await AgentsService.runs({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: agentsRunsQueryKey(options)
+});
+
+/**
+ * Submit
+ *
+ * Accept a durable run without tying execution to this request.
+ */
+export const agentsSubmitMutation = (options?: Partial<Options<agentsSubmitData>>): UseMutationOptions<agentsSubmitResponse, agentsSubmitError, Options<agentsSubmitData>> => {
+    const mutationOptions: UseMutationOptions<agentsSubmitResponse, agentsSubmitError, Options<agentsSubmitData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await AgentsService.submit({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const agentsStatusQueryKey = (options: Options<agentsStatusData>) => createQueryKey('agentsStatus', options);
+
+/**
+ * Status
+ *
+ * Get an authorized run status.
+ */
+export const agentsStatusOptions = (options: Options<agentsStatusData>) => queryOptions<agentsStatusResponse, agentsStatusError, agentsStatusResponse, ReturnType<typeof agentsStatusQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await AgentsService.status({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: agentsStatusQueryKey(options)
+});
+
+export const agentsEventsQueryKey = (options: Options<agentsEventsData>) => createQueryKey('agentsEvents', options);
+
+/**
+ * Events
+ *
+ * Replay stored AG-UI protocol events from Last-Event-ID.
+ */
+export const agentsEventsOptions = (options: Options<agentsEventsData>) => queryOptions<unknown, agentsEventsError, unknown, ReturnType<typeof agentsEventsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await AgentsService.events({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: agentsEventsQueryKey(options)
+});
+
+export const agentsMessagesQueryKey = (options: Options<agentsMessagesData>) => createQueryKey('agentsMessages', options);
+
+/**
+ * Messages
+ *
+ * Read persisted conversation history in the same AG-UI format as live events.
+ */
+export const agentsMessagesOptions = (options: Options<agentsMessagesData>) => queryOptions<agentsMessagesResponse, agentsMessagesError, agentsMessagesResponse, ReturnType<typeof agentsMessagesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await AgentsService.messages({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: agentsMessagesQueryKey(options)
+});
+
+/**
+ * Delete Conversation
+ *
+ * Permanently delete an idle owned conversation and its messages.
+ */
+export const agentsDeleteConversationMutation = (options?: Partial<Options<agentsDeleteConversationData>>): UseMutationOptions<agentsDeleteConversationResponse, agentsDeleteConversationError, Options<agentsDeleteConversationData>> => {
+    const mutationOptions: UseMutationOptions<agentsDeleteConversationResponse, agentsDeleteConversationError, Options<agentsDeleteConversationData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await AgentsService.deleteConversation({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Conversation
+ *
+ * Persist chat names, pinning, and archiving.
+ */
+export const agentsUpdateConversationMutation = (options?: Partial<Options<agentsUpdateConversationData>>): UseMutationOptions<agentsUpdateConversationResponse, agentsUpdateConversationError, Options<agentsUpdateConversationData>> => {
+    const mutationOptions: UseMutationOptions<agentsUpdateConversationResponse, agentsUpdateConversationError, Options<agentsUpdateConversationData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await AgentsService.updateConversation({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Cancel Run
+ *
+ * Request a durable stop without tying cancellation to a browser connection.
+ */
+export const agentsCancelRunMutation = (options?: Partial<Options<agentsCancelRunData>>): UseMutationOptions<agentsCancelRunResponse, agentsCancelRunError, Options<agentsCancelRunData>> => {
+    const mutationOptions: UseMutationOptions<agentsCancelRunResponse, agentsCancelRunError, Options<agentsCancelRunData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await AgentsService.cancelRun({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
