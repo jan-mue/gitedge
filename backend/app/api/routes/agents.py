@@ -4,7 +4,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Annotated
 
-from ag_ui.core import Message
+from ag_ui.core import Message, RunErrorEvent
 from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter
@@ -125,6 +125,10 @@ async def cancel_run(
     """Request a durable stop without tying cancellation to a browser connection."""
     agent_run = await agents.get_run(run_id, user)
     if agent_run.status in {"pending", "running"}:
+        was_pending = agent_run.status == "pending"
         agent_run = await agents.cancel_pending_run(agent_run)
         await streams.cancel(str(run_id))
+        if was_pending:
+            failure = RunErrorEvent(message="Agent run cancelled", code="RunCancelled")
+            await streams.append(str(run_id), "terminal", failure.model_dump_json(by_alias=True))
     return RunPublic.model_validate(agent_run)

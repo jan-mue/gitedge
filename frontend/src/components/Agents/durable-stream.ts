@@ -1,4 +1,5 @@
-const EVENT_TIMEOUT_MS = 120_000
+const FIRST_EVENT_TIMEOUT_MS = 300_000
+const IDLE_TIMEOUT_MS = 120_000
 
 class AgentStreamTimeoutError extends Error {
   constructor() {
@@ -14,6 +15,7 @@ export const durableAgentStream = (url: string, headers: HeadersInit, signal?: A
     async start(controller) {
       let cursor = "0-0"
       let failures = 0
+      let receivedData = false
       let lastEventAt = Date.now()
       try {
         while (!signal?.aborted) {
@@ -41,13 +43,15 @@ export const durableAgentStream = (url: string, headers: HeadersInit, signal?: A
                     controller.enqueue(encoder.encode(`${frame}\n\n`))
                     if (position) cursor = position[1]
                     failures = 0
+                    receivedData = true
                     lastEventAt = Date.now()
                     if (event.type === "RUN_FINISHED" || event.type === "RUN_ERROR") {
                       controller.close()
                       return
                     }
                   }
-                  if (Date.now() - lastEventAt > EVENT_TIMEOUT_MS) throw new AgentStreamTimeoutError()
+                  const timeout = receivedData ? IDLE_TIMEOUT_MS : FIRST_EVENT_TIMEOUT_MS
+                  if (Date.now() - lastEventAt > timeout) throw new AgentStreamTimeoutError()
                   boundary = pending.indexOf("\n\n")
                 }
               }

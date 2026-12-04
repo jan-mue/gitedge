@@ -135,7 +135,12 @@ const ModelSettingsSelector = ({
       </DropdownMenuLabel>
       {models.length ? (
         models.map((value) => (
-          <DropdownMenuItem key={value} onSelect={() => onModelChange(value)}>
+          <DropdownMenuItem
+            key={value}
+            role="menuitemradio"
+            aria-checked={model === value}
+            onSelect={() => onModelChange(value)}
+          >
             <span className="flex-1">{modelLabel(value)}</span>
             {model === value && <Check className="size-4 text-foreground" />}
           </DropdownMenuItem>
@@ -148,7 +153,12 @@ const ModelSettingsSelector = ({
         <span className="text-xs font-normal text-muted-foreground">Reasoning</span>
       </DropdownMenuLabel>
       {REASONING_EFFORTS.map((effort) => (
-        <DropdownMenuItem key={effort.value} onSelect={() => onReasoningEffortChange(effort.value)}>
+        <DropdownMenuItem
+          key={effort.value}
+          role="menuitemradio"
+          aria-checked={reasoningEffort === effort.value}
+          onSelect={() => onReasoningEffortChange(effort.value)}
+        >
           <span className="flex-1">{effort.label}</span>
           {reasoningEffort === effort.value && <Check className="size-4 text-foreground" />}
         </DropdownMenuItem>
@@ -489,7 +499,7 @@ export const AgentConversation = ({
       query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     },
   })
-  const messages = live.messages.length > 0 ? live.messages : historyMessages
+  const messages = active && live.messages.length > 0 ? live.messages : historyMessages
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
     (history.error ? extractErrorMessage(history.error) : "") ||

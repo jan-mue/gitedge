@@ -154,7 +154,10 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
 
     @override
     async def fail(self, run: AgentRun, message: str) -> None:
-        """Persist terminal failure for conversation notifications."""
+        """Persist terminal failure without overwriting an earlier terminal state."""
+        persisted = await self.db.scalar(select(AgentRun.status).where(AgentRun.id == run.id))
+        if persisted in {"completed", "failed", "cancelled"}:
+            return
         run.status = "cancelled" if message == "RunCancelled" else "failed"
         run.error = message
         run.finished_at = datetime.now(UTC)

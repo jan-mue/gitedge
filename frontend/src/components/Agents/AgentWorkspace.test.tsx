@@ -27,9 +27,9 @@ describe("agent workspace", () => {
     const trigger = screen.getByRole("button", { name: "Model and reasoning" })
     await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
     await user.click(trigger)
-    expect(await screen.findByRole("menuitem", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitem", { name: "None" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitem", { name: "High" })).toBeInTheDocument()
+    expect(await screen.findByRole("menuitemradio", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitemradio", { name: "None" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitemradio", { name: "High" })).toBeChecked()
   })
 
   test("creates a chat and submits its first run", async () => {
@@ -73,7 +73,7 @@ describe("agent workspace", () => {
     )
     const { user } = render(<AgentWorkspace />)
     await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
-    await user.click(await screen.findByRole("menuitem", { name: "Low" }))
+    await user.click(await screen.findByRole("menuitemradio", { name: "Low" }))
     await user.type(screen.getByLabelText("Message agent"), "Hello")
     await user.click(screen.getByRole("button", { name: "Send message" }))
     await waitFor(() => expect(submitted).toHaveLength(1))

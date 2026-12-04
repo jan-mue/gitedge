@@ -1510,6 +1510,8 @@ class FakeAgentRunStore(AgentRunStore):
 
     @override
     async def fail(self, run: AgentRun, message: str) -> None:
+        if run.status in {"completed", "failed", "cancelled"}:
+            return
         run.status = "cancelled" if message == "RunCancelled" else "failed"
         run.error = message
         run.finished_at = datetime.now(UTC)

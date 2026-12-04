@@ -51,6 +51,7 @@ async def test_terminal_agent_run_uses_the_shared_notification_inbox(fake_stores
     assert notification.category == "agent"
     assert activity.repo_id is None
     assert activity.kind == ActivityKind.AGENT_RUN_COMPLETED
+    assert activity.title == "Find the failing test"
     assert activity.target_type == ActivityTargetType.AGENT_CONVERSATION
     assert activity.target_id == conversation.id
     assert activity_url(activity) == f"/agents?conversation={conversation.id}"

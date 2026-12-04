@@ -33,7 +33,7 @@ from pydantic_ai.usage import UsageLimits
 from restate import RunOptions
 from restate.ext.pydantic import RestateAgent
 
-from app.agents.chat import AgentDeps, create_chat_agent
+from app.agents.chat import AgentDeps, create_chat_agent, generate_conversation_title
 from app.agents.providers import chat_model
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
@@ -184,7 +184,6 @@ class AgentRunnerService:
                 reasoning_effort=data["reasoning_effort"],
             )
             async with chat_model(request.model) as model:
-                self.model = model
                 if await deps.streams.cancelled(run_id):
                     raise RunCancelled("Run stopped")
                 started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
@@ -199,7 +198,7 @@ class AgentRunnerService:
                     run_id=run_id,
                     conversation_id=str(conversation_row.id),
                     prompt=request.prompt,
-                    model=self.model,
+                    model=model,
                     reasoning_effort=request.reasoning_effort,
                     conversation=conversation,
                     finish_stream=False,
@@ -209,27 +208,44 @@ class AgentRunnerService:
                     await persist_conversation(self.conversation_store, result, data["user_id"])
 
                 await ctx.run_typed("save conversation", save_conversation, STEP_RETRIES)
+
+                async def save_generated_title() -> None:
+                    title = await generate_conversation_title(model, request.prompt)
+                    await self.conversations.update(conversation_row, {"title": title})
+
+                if conversation_row.title == request.prompt[:200]:
+                    try:
+                        await ctx.run_typed("generate conversation title", save_generated_title, STEP_RETRIES)
+                    except restate.TerminalError as title_error:
+                        logger.warning("Unable to generate conversation title %s: %s", run_id, title_error)
                 await ctx.run_typed("save completed run", partial(self.runs.finish, agent_run), STEP_RETRIES)
-                await ctx.run_typed("notify completed run", notify_completed_run, STEP_RETRIES)
                 event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
                 await ctx.run_typed(
                     "publish completed run",
                     partial(deps.streams.append, run_id, "terminal", event.model_dump_json(by_alias=True)),
                     STEP_RETRIES,
                 )
+                try:
+                    await ctx.run_typed("notify completed run", notify_completed_run, STEP_RETRIES)
+                except restate.TerminalError as notify_error:
+                    logger.warning("Unable to notify completed run %s: %s", run_id, notify_error)
                 return run_id
         except (AgentRunError, UserError, restate.TerminalError) as error:
             logger.warning("Agent run %s failed (%s)", run_id, type(error).__name__)
             # Never expose provider responses or credential errors in notifications.
             code = failure_code(error)
             await ctx.run_typed("save failed run", partial(self.runs.fail, agent_run, code), STEP_RETRIES)
-            await ctx.run_typed("notify failed run", notify_failed_run, STEP_RETRIES)
             failure = RunErrorEvent(message="Agent run failed", code=code)
             await ctx.run_typed(
                 "publish failed run",
                 partial(deps.streams.append, run_id, "terminal", failure.model_dump_json(by_alias=True)),
                 STEP_RETRIES,
             )
+            if not isinstance(error, RunCancelled):
+                try:
+                    await ctx.run_typed("notify failed run", notify_failed_run, STEP_RETRIES)
+                except restate.TerminalError as notify_error:
+                    logger.warning("Unable to notify failed run %s: %s", run_id, notify_error)
             return run_id
 
     @staticmethod

@@ -1,6 +1,7 @@
 """PostgreSQL-backed PydanticAI conversations stored on agent conversations."""
 
 import uuid
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal, cast, override
 
 from pydantic import TypeAdapter
@@ -104,6 +105,7 @@ class PostgresConversationStore(ConversationStore):
             "head_id": head_id,
             "revision": record.revision,
             "record": _RECORD.dump_python(record, mode="json"),
+            "updated_at": datetime.now(UTC),
         }
         messages = [
             AgentConversationMessage(

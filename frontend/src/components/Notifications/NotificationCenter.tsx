@@ -129,6 +129,7 @@ export const NotificationCenter = () => {
     return result
   }, {})
   const selectedVisible = visible.filter((n) => selected.has(n.id)).map((n) => n.id)
+  const unsubscribable = visible.filter((n) => selected.has(n.id) && n.repo_id !== null).map((n) => n.id)
   const allSelected = visible.length > 0 && selectedVisible.length === visible.length
   const toggle = (ids: string[], force?: boolean) =>
     setSelected((previous) => {
@@ -325,8 +326,8 @@ export const NotificationCenter = () => {
                 <Button
                   variant="notificationAction"
                   size="notificationAction"
-                  disabled={busy}
-                  onClick={() => bulk({ unsubscribed: true })}
+                  disabled={busy || unsubscribable.length === 0}
+                  onClick={() => patch(unsubscribable, { unsubscribed: true })}
                 >
                   <BellOff className="w-3.5 h-3.5" />
                   Unsubscribe
