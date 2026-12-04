@@ -209,15 +209,19 @@ class AgentRunnerService:
 
                 await ctx.run_typed("save conversation", save_conversation, STEP_RETRIES)
 
+                default_title = request.prompt[:200]
+
                 async def save_generated_title() -> None:
+                    await self.conversations.refresh(conversation_row)
+                    if conversation_row.title != default_title:
+                        return
                     title = await generate_conversation_title(model, request.prompt)
                     await self.conversations.update(conversation_row, {"title": title})
 
-                if conversation_row.title == request.prompt[:200]:
-                    try:
-                        await ctx.run_typed("generate conversation title", save_generated_title, STEP_RETRIES)
-                    except restate.TerminalError as title_error:
-                        logger.warning("Unable to generate conversation title %s: %s", run_id, title_error)
+                try:
+                    await ctx.run_typed("generate conversation title", save_generated_title, STEP_RETRIES)
+                except restate.TerminalError as title_error:
+                    logger.warning("Unable to generate conversation title %s: %s", run_id, title_error)
                 await ctx.run_typed("save completed run", partial(self.runs.finish, agent_run), STEP_RETRIES)
                 event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
                 await ctx.run_typed(
