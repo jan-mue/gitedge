@@ -20,7 +20,7 @@ const conversationId = "11111111-1111-4111-8111-111111111111"
 const models = ["ollama:qwen2.5:0.5b", "ollama:qwen3.6:35b-a3b"]
 
 describe("agent workspace", () => {
-  test("lists only configured Ollama models", async () => {
+  test("lists the account's configured models", async () => {
     routerSearch.conversation = undefined
     server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
     const { user } = render(<AgentWorkspace />)

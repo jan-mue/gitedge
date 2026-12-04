@@ -17,6 +17,7 @@ def runner(fake_stores: FakeStores, notifications: NotificationService) -> Agent
         conversations=fake_stores.agent_conversations,
         runs=fake_stores.agent_runs,
         conversation_store=cast("PostgresConversationStore", fake_stores.conversations),
+        credentials=fake_stores.agent_credentials,
         activities=fake_stores.activity,
         notifications=notifications,
         users=fake_stores.users,

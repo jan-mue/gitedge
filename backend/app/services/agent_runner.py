@@ -47,6 +47,7 @@ if TYPE_CHECKING:
 
     from app.clients.activity import ActivityStore
     from app.clients.agent_conversations import PostgresConversationStore
+    from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agent_streams import AgentEventStore
     from app.clients.agents import AgentConversationStore, AgentRunStore
     from app.clients.users import UserStore
@@ -100,14 +101,16 @@ class AgentRunnerService:
         conversations: AgentConversationStore,
         runs: AgentRunStore,
         conversation_store: PostgresConversationStore,
+        credentials: AgentCredentialStore,
         activities: ActivityStore,
         notifications: NotificationService,
         users: UserStore,
     ) -> None:
-        """Bind the authorization, persistence, and notification stores."""
+        """Bind the authorization, persistence, credential, and notification stores."""
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
+        self.credentials = credentials
         self.activities = activities
         self.notifications = notifications
         self.users = users
@@ -183,7 +186,12 @@ class AgentRunnerService:
                 model=data["model"],
                 reasoning_effort=data["reasoning_effort"],
             )
-            async with chat_model(request.model) as model:
+            async with chat_model(
+                request.model,
+                request.user_id,
+                self.credentials,
+                session_id=request.conversation_id,
+            ) as model:
                 if await deps.streams.cancelled(run_id):
                     raise RunCancelled("Run stopped")
                 started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
@@ -259,7 +267,7 @@ class AgentRunnerService:
         run_id: str,
         conversation_id: str,
         prompt: str,
-        model: str | Model,
+        model: Model,
         reasoning_effort: ReasoningEffort = "high",
         instructions: str = "",
         conversation: Conversation | None = None,

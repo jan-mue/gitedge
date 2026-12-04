@@ -3,19 +3,21 @@
 import uuid
 from typing import TYPE_CHECKING
 
+from app.agents.catalog import AGENT_PROVIDERS
 from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
 from app.entities.agents import AgentConversation, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.schemas.agents import ConversationPublic
+from app.schemas.agents import ConversationPublic, CredentialPublic
 
 if TYPE_CHECKING:
     from pydantic_ai.conversation_store import ConversationStore
     from pydantic_ai.messages import ModelMessage
 
+    from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agents import AgentConversationStore, AgentRunStore
     from app.entities.users import User
-    from app.schemas.agents import ConversationCreate, ConversationUpdate, RunCreate
+    from app.schemas.agents import ConversationCreate, ConversationUpdate, CredentialCreate, RunCreate
 
 
 class AgentService:
@@ -26,13 +28,15 @@ class AgentService:
         conversations: AgentConversationStore,
         runs: AgentRunStore,
         conversation_store: ConversationStore,
+        credentials: AgentCredentialStore,
         invocations: AgentInvocationClient | None = None,
     ) -> None:
-        """Inject storage and the durable submission boundary."""
+        """Inject storage, credentials, and the durable submission boundary."""
         self.invocations = invocations or RestateInvocationClient()
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
+        self.credentials = credentials
 
     async def conversation(self, conversation_id: uuid.UUID, user: User) -> AgentConversation:
         """Authorize history, submissions, and event replay identically."""
@@ -40,6 +44,33 @@ class AgentService:
         if conversation is None or conversation.user_id != user.id:
             raise NotFoundError("Conversation not found")
         return conversation
+
+    async def models(self, user: User) -> list[str]:
+        """List models available through the account's configured connections."""
+        return await available_models(user.id, self.credentials)
+
+    async def provider_connections(self, user: User) -> list[CredentialPublic]:
+        """List connection metadata without secret material."""
+        return [
+            CredentialPublic.model_validate(connection) for connection in await self.credentials.list_for_user(user.id)
+        ]
+
+    async def save_connection(self, provider: str, body: CredentialCreate, user: User) -> CredentialPublic:
+        """Replace an account-owned provider connection."""
+        if provider not in AGENT_PROVIDERS:
+            raise InvalidInputError("Unknown agent provider")
+        connection = await self.credentials.save(
+            user.id,
+            provider,
+            body.label,
+            body.secret.get_secret_value() if body.secret else None,
+            body.base_url,
+        )
+        return CredentialPublic.model_validate(connection)
+
+    async def remove_connection(self, provider: str, user: User) -> None:
+        """Revoke one account-owned provider connection."""
+        await self.credentials.remove(user.id, provider)
 
     async def create_conversation(self, body: ConversationCreate, user: User) -> AgentConversation:
         """Create an empty private conversation owned by the authenticated user."""
@@ -52,7 +83,7 @@ class AgentService:
         conversation = await self.conversation(conversation_id, user)
         if conversation.archived:
             raise ConflictError("This conversation is archived")
-        if body.model not in await available_models():
+        if body.model not in await available_models(user.id, self.credentials):
             raise InvalidInputError("Model is not configured")
         agent_run = await self.runs.request(conversation.id, str(body.request_id))
         if agent_run is None:

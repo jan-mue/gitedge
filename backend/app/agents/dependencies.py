@@ -18,6 +18,7 @@ from upstash_redis.asyncio import Redis as UpstashRedis
 from app.agents.chat import AgentDeps
 from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
     AgentConversationStore,
@@ -100,6 +101,16 @@ def get_conversation_store(conversations: SQLAgentConversationStoreDep) -> Postg
 
 
 ConversationStoreDep = Annotated[PostgresConversationStore, Depends(get_conversation_store)]
+
+
+def get_agent_credential_store(session: SessionDep) -> AgentCredentialStore:
+    """Keep provider connection construction inside the dependency graph."""
+    return SQLAgentCredentialStore(session)
+
+
+AgentCredentialStoreDep = Annotated[AgentCredentialStore, Depends(get_agent_credential_store)]
+
+
 UserStoreDep = Annotated[UserStore, Depends(SQLUserStore, db=Depends(get_session))]
 
 
@@ -170,6 +181,7 @@ def get_agent_runner_service(
     conversations: AgentConversationStoreDep,
     runs: AgentRunStoreDep,
     conversation_store: ConversationStoreDep,
+    credentials: AgentCredentialStoreDep,
     activities: ActivityStoreDep,
     notifications: AgentNotificationServiceDep,
     users: UserStoreDep,
@@ -179,6 +191,7 @@ def get_agent_runner_service(
         conversations=conversations,
         runs=runs,
         conversation_store=conversation_store,
+        credentials=credentials,
         activities=activities,
         notifications=notifications,
         users=users,

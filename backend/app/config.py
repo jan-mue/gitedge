@@ -81,7 +81,6 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
-    AGENTS_OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
     RESTATE_INGRESS_URL: str = "http://localhost:8080"
@@ -180,6 +179,8 @@ class Settings(BaseSettings):
         for host in self.DATABASE_URL.hosts():
             self._check_default_secret("DATABASE_URL password", host["password"])
         self._check_default_secret("FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD)
+        if "SECRET_KEY" not in self.model_fields_set:
+            raise ValueError("SECRET_KEY is required to encrypt agent credentials")
         return self
 
     @property

@@ -1,49 +1,88 @@
-"""Ollama-only model resolution for agent chat."""
+"""Per-account model resolution for Ollama and OpenCode."""
 
-import os
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.providers.ollama import OllamaProvider
+from pydantic_ai.settings import ModelSettings
 
-from app.config import settings
+from app._vendor.pydantic_ai_opencode import opencode_model
+from app.agents.catalog import OPENCODE_SERVICES, opencode_models
 
 if TYPE_CHECKING:
+    import uuid
     from collections.abc import AsyncGenerator
 
     from pydantic_ai.models import Model
 
+    from app.clients.agent_credentials import AgentCredentialStore
+
 DISCOVERY_TIMEOUT = 5.0
 
 
-async def available_models() -> list[str]:
-    """Discover the models served by the configured Ollama endpoint."""
-    async with OllamaProvider(
-        base_url=settings.AGENTS_OLLAMA_BASE_URL,
-        api_key=os.environ.get("GITEDGE_OLLAMA_API_KEY"),
-    ) as provider:
-        response = await provider.client.models.list(timeout=DISCOVERY_TIMEOUT)
-    return [f"ollama:{model.id}" for model in response.data if model.id]
-
-
-def resolve_model(identifier: str) -> Model:
-    """Resolve a configured Ollama identifier without accepting browser-supplied URLs."""
+def resolve_model(
+    identifier: str,
+    *,
+    secret: str | None = None,
+    base_url: str | None = None,
+    session_id: str | None = None,
+) -> Model:
+    """Resolve a provider-qualified identifier without accepting browser-supplied models."""
     provider, separator, model = identifier.partition(":")
-    if provider != "ollama" or not separator or not model:
-        raise UserError("Only Ollama models are supported")
-    return OllamaModel(
-        model,
-        provider=OllamaProvider(
-            base_url=settings.AGENTS_OLLAMA_BASE_URL,
-            api_key=os.environ.get("GITEDGE_OLLAMA_API_KEY"),
-        ),
-    )
+    if not separator or not model:
+        raise UserError("A provider-qualified model is required")
+    if provider == "ollama":
+        if not base_url:
+            raise UserError("Configure the Ollama base URL in AI credentials")
+        return OllamaModel(model, provider=OllamaProvider(base_url=base_url, api_key=secret))
+    if provider in OPENCODE_SERVICES:
+        if not secret:
+            raise UserError("An OpenCode API key is required")
+        headers = {"User-Agent": "GitEdge/0.1.0"}
+        if session_id is not None:
+            headers["x-opencode-session"] = session_id
+        return opencode_model(
+            f"{OPENCODE_SERVICES[provider]}/{model}",
+            api_key=secret,
+            settings=ModelSettings(extra_headers=headers),
+        )
+    raise UserError("Unsupported model provider")
+
+
+async def available_models(user_id: uuid.UUID, credentials: AgentCredentialStore) -> list[str]:
+    """List models available through the account's configured connections."""
+    connections = {connection.provider: connection for connection in await credentials.list_for_user(user_id)}
+    models: list[str] = []
+    ollama = connections.get("ollama")
+    if ollama is not None and ollama.base_url:
+        async with OllamaProvider(base_url=ollama.base_url, api_key=credentials.decrypt(ollama)) as provider:
+            response = await provider.client.models.list(timeout=DISCOVERY_TIMEOUT)
+        models.extend(f"ollama:{model.id}" for model in response.data if model.id)
+    for provider in OPENCODE_SERVICES:
+        if provider in connections:
+            models.extend(opencode_models(provider))
+    return list(dict.fromkeys(models))
 
 
 @asynccontextmanager
-async def chat_model(identifier: str) -> AsyncGenerator[Model]:
-    """Keep the model's HTTP transport local to the executing handler."""
-    async with resolve_model(identifier) as model:
+async def chat_model(
+    identifier: str,
+    user_id: uuid.UUID,
+    credentials: AgentCredentialStore,
+    *,
+    session_id: str | None = None,
+) -> AsyncGenerator[Model]:
+    """Load the account's provider settings for one model invocation."""
+    provider = identifier.partition(":")[0]
+    connection = await credentials.connection(user_id, provider)
+    if connection is None:
+        raise UserError(f"Configure {provider} in AI credentials")
+    async with resolve_model(
+        identifier,
+        secret=credentials.decrypt(connection),
+        base_url=connection.base_url,
+        session_id=session_id,
+    ) as model:
         yield model
