@@ -1,20 +1,23 @@
 """SQL stores for agent conversations, durable runs, and notifications."""
 
+import uuid
 from abc import abstractmethod
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, cast, override
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 
 from app.clients.database import CrudStore, SQLStore
 from app.config import settings
-from app.entities.agents import AgentConversation, AgentRun
+from app.entities.agents import AgentConversation, AgentConversationMessage, AgentRun
 from app.entities.users import User
 from app.exceptions import ConflictError
 
 if TYPE_CHECKING:
-    import uuid
+    from collections.abc import Sequence
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,11 +31,20 @@ class AgentConversationStore(CrudStore[AgentConversation]):
 
 
 class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversation]):
-    """Keep conversation metadata and list queries outside the service layer."""
+    """Keep conversation records, messages, and list queries outside the service layer."""
 
     def __init__(self, db: AsyncSession) -> None:
         """Use the request or durable invocation's database session."""
         super().__init__(db, AgentConversation)
+
+    @override
+    async def find(self, primary_key: uuid.UUID) -> AgentConversation | None:
+        """Read the current row instead of a stale identity-mapped instance."""
+        return await self.db.scalar(
+            select(AgentConversation)
+            .where(AgentConversation.id == primary_key)
+            .execution_options(populate_existing=True)
+        )
 
     @override
     async def conversations(self, user_id: uuid.UUID) -> list[AgentConversation]:
@@ -44,6 +56,85 @@ class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversati
                 .order_by(AgentConversation.updated_at.desc())
             )
         )
+
+    async def find_records(self, *, scope: str | None, limit: int | None) -> list[AgentConversation]:
+        """List conversation rows with records, newest first."""
+        statement = (
+            select(AgentConversation)
+            .where(AgentConversation.revision.is_not(None))
+            .order_by(AgentConversation.updated_at.desc())
+        )
+        if scope is not None:
+            try:
+                statement = statement.where(AgentConversation.user_id == uuid.UUID(scope))
+            except ValueError:
+                return []
+        if limit is not None:
+            statement = statement.limit(limit)
+        return list(await self.db.scalars(statement.execution_options(populate_existing=True)))
+
+    async def find_message(self, key: uuid.UUID) -> AgentConversationMessage | None:
+        """Read one immutable conversation message."""
+        return await self.db.scalar(
+            select(AgentConversationMessage)
+            .where(AgentConversationMessage.id == key)
+            .execution_options(populate_existing=True)
+        )
+
+    async def write_record(
+        self,
+        key: uuid.UUID,
+        *,
+        head_id: uuid.UUID | None,
+        revision: str,
+        record: dict[str, object],
+        expected_revision: str | None,
+        messages: Sequence[AgentConversationMessage],
+    ) -> bool:
+        """Commit a revision-guarded record and its new messages atomically."""
+        values = {
+            "head_id": head_id,
+            "revision": revision,
+            "record": record,
+            "updated_at": datetime.now(UTC),
+        }
+        return await self._update_record(key, values, expected_revision=expected_revision, messages=messages)
+
+    async def clear_record(self, key: uuid.UUID, *, expected_revision: str) -> bool:
+        """Clear the record only while its revision still matches."""
+        values = {"head_id": None, "revision": None, "record": None}
+        return await self._update_record(key, values, expected_revision=expected_revision)
+
+    async def _update_record(
+        self,
+        key: uuid.UUID,
+        values: dict[str, object],
+        *,
+        expected_revision: str | None,
+        messages: Sequence[AgentConversationMessage] = (),
+    ) -> bool:
+        """Apply a revision-guarded row update and commit its new messages."""
+        condition = (
+            AgentConversation.revision.is_(None)
+            if expected_revision is None
+            else AgentConversation.revision == expected_revision
+        )
+        try:
+            result = cast(
+                CursorResult,
+                await self.db.execute(
+                    update(AgentConversation).where(AgentConversation.id == key, condition).values(**values)
+                ),
+            )
+            if result.rowcount != 1:
+                await self.db.rollback()
+                return False
+            self.db.add_all(messages)
+            await self.db.commit()
+            return True
+        except IntegrityError:
+            await self.db.rollback()
+            return False
 
 
 class AgentRunStore(CrudStore[AgentRun]):

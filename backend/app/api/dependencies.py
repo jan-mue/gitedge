@@ -107,20 +107,21 @@ SessionDep = Annotated[AsyncSession, Depends(get_db)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
 
 
-def get_conversation_store(session: SessionDep) -> ConversationStore:
-    """Store agent conversations in the request database or an in-memory override."""
-    return PostgresConversationStore(session)
-
-
-ConversationStoreDep = Annotated[ConversationStore, Depends(get_conversation_store)]
-
-
-def get_agent_conversation_store(session: SessionDep) -> AgentConversationStore:
+def get_agent_conversation_store(session: SessionDep) -> SQLAgentConversationStore:
     """Store agent conversations in the request database or an in-memory override."""
     return SQLAgentConversationStore(session)
 
 
 AgentConversationStoreDep = Annotated[AgentConversationStore, Depends(get_agent_conversation_store)]
+SQLAgentConversationStoreDep = Annotated[SQLAgentConversationStore, Depends(get_agent_conversation_store)]
+
+
+def get_conversation_store(conversations: SQLAgentConversationStoreDep) -> ConversationStore:
+    """Store agent conversations in the request database or an in-memory override."""
+    return PostgresConversationStore(conversations)
+
+
+ConversationStoreDep = Annotated[ConversationStore, Depends(get_conversation_store)]
 
 
 def get_agent_run_store(session: SessionDep) -> AgentRunStore:

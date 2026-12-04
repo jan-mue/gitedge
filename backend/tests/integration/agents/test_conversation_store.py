@@ -8,6 +8,7 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserProm
 from sqlalchemy import select
 
 from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agents import SQLAgentConversationStore
 from app.entities.agents import AgentConversation
 from app.entities.users import User
 
@@ -21,7 +22,7 @@ async def test_postgres_conversation_store_round_trips_and_guards_revisions(
     async with session_factory() as db:
         user = await db.scalar(select(User).where(User.email == "admin@example.com"))
         assert user is not None
-        store = PostgresConversationStore(db)
+        store = PostgresConversationStore(SQLAgentConversationStore(db))
         conversation_id = str(uuid.uuid4())
         scope = str(user.id)
         conversation_row = AgentConversation(id=uuid.UUID(conversation_id), user_id=user.id, title="Conversation store")

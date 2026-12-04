@@ -77,12 +77,13 @@ async def get_session(factory: SessionFactoryDep) -> AsyncGenerator[AsyncSession
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-def get_agent_conversation_store(session: SessionDep) -> AgentConversationStore:
+def get_agent_conversation_store(session: SessionDep) -> SQLAgentConversationStore:
     """Keep conversation store construction inside the dependency graph."""
     return SQLAgentConversationStore(session)
 
 
 AgentConversationStoreDep = Annotated[AgentConversationStore, Depends(get_agent_conversation_store)]
+SQLAgentConversationStoreDep = Annotated[SQLAgentConversationStore, Depends(get_agent_conversation_store)]
 
 
 def get_agent_run_store(session: SessionDep) -> AgentRunStore:
@@ -93,9 +94,9 @@ def get_agent_run_store(session: SessionDep) -> AgentRunStore:
 AgentRunStoreDep = Annotated[AgentRunStore, Depends(get_agent_run_store)]
 
 
-def get_conversation_store(session: SessionDep) -> PostgresConversationStore:
-    """Build the message store on the invocation-scoped database session."""
-    return PostgresConversationStore(session)
+def get_conversation_store(conversations: SQLAgentConversationStoreDep) -> PostgresConversationStore:
+    """Build the record store on the invocation-scoped conversation store."""
+    return PostgresConversationStore(conversations)
 
 
 ConversationStoreDep = Annotated[PostgresConversationStore, Depends(get_conversation_store)]
