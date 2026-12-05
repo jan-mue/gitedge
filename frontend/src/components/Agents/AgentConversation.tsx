@@ -497,12 +497,17 @@ const MessageList = ({
     <>
       {loading && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
       {messages.map((message, index) => {
-        if (message.role === "reasoning" && index < lastUserIndex) return null
+        const text = messageText(message)
+        if (message.role === "reasoning" && (!text || index < lastUserIndex)) return null
         return (
-          <ChatItem key={message.id} messageId={message.id} scrollAnchor={message.role === "user"}>
+          <ChatItem
+            key={message.id}
+            messageId={message.id}
+            scrollAnchor={message.role === "user" && index < lastUserIndex}
+          >
             <MessageView
               role={message.role}
-              text={messageText(message)}
+              text={text}
               streaming={busy && index === messages.length - 1}
               timing={reasoningTimes[message.id]}
             />
@@ -606,6 +611,7 @@ export const AgentConversation = memo(function AgentConversation({
     },
   })
   const messages = active && live.messages.length > 0 ? live.messages : historyMessages
+  const lastUserMessageId = messages.filter((message) => message.role === "user").slice(-1)[0]?.id
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
     (history.error ? extractErrorMessage(history.error) : "") ||
@@ -614,7 +620,7 @@ export const AgentConversation = memo(function AgentConversation({
     (cancel.error ? extractErrorMessage(cancel.error) : "")
   return (
     <>
-      <ChatScroller>
+      <ChatScroller scrollOn={lastUserMessageId}>
         <MessageList
           messages={messages}
           loading={history.isPending}

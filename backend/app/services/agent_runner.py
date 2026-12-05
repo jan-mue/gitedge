@@ -27,6 +27,7 @@ from pydantic_ai.conversation_store import ConversationConflict
 from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import StreamedResponse
+from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
 from pydantic_ai.usage import UsageLimits
@@ -76,6 +77,15 @@ class StableAGUIEventStream(AGUIEventStream):
 def failure_code(error: Exception) -> str:
     """Preserve the concrete failure category without exposing provider messages."""
     return type(error).__name__
+
+
+def model_settings_for(model: Model, reasoning_effort: ReasoningEffort) -> ModelSettings:
+    """Request readable reasoning summaries where the provider supports them."""
+    if reasoning_effort == "none":
+        return ModelSettings(thinking=False)
+    if isinstance(model, OpenAIResponsesModel):
+        return OpenAIResponsesModelSettings(thinking=reasoning_effort, openai_reasoning_summary="detailed")
+    return ModelSettings(thinking=reasoning_effort, thinking_summary=True)
 
 
 async def persist_conversation(
@@ -281,6 +291,7 @@ class AgentRunnerService:
             conversation_id=conversation_id,
             prompt=prompt,
             reasoning_effort=reasoning_effort,
+            model_settings=model_settings_for(model, reasoning_effort),
             conversation=conversation,
             finish_stream=finish_stream,
         )
@@ -294,6 +305,7 @@ class AgentRunnerService:
         conversation_id: str,
         prompt: str,
         reasoning_effort: ReasoningEffort = "high",
+        model_settings: ModelSettings | None = None,
         conversation: Conversation | None = None,
         finish_stream: bool = True,
     ) -> AgentRunResult:
@@ -384,7 +396,11 @@ class AgentRunnerService:
                 prompt,
                 run_id=run_id,
                 conversation=conversation,
-                model_settings=ModelSettings(thinking=False if reasoning_effort == "none" else reasoning_effort),
+                model_settings=model_settings
+                or ModelSettings(
+                    thinking=False if reasoning_effort == "none" else reasoning_effort,
+                    thinking_summary=reasoning_effort != "none",
+                ),
                 usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
                 # Redis already journals/deduplicates events; the SDK's auto-wrap callback
                 # returns an unawaited coroutine in restate-sdk 1.5.2.
