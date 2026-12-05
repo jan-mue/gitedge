@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { code } from "@streamdown/code"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowUp, Check, ChevronDown, CircleCheck, Copy, Loader2, Square } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { memo, useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { Streamdown } from "streamdown"
 import "streamdown/styles.css"
@@ -46,10 +46,11 @@ import {
 } from "@/components/design-system"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
-import type { ConversationPublic, ReasoningEffort, RunPublic } from "./api"
+import type { ReasoningEffort, RunPublic } from "./api"
 import { type ReasoningTiming, useAgentRun } from "./use-agent-run"
 
 const promptSchema = z.object({ prompt: z.string().trim().min(1).max(100000) })
+const STREAMDOWN_PLUGINS = { code }
 
 const titleCase = (value: string) =>
   value.replace(/[-_:]/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())
@@ -334,26 +335,27 @@ const UserMessage = ({ text }: { text: string }) => {
   )
 }
 
-const MessageView = ({
-  message,
+const MessageView = memo(function MessageView({
+  role,
+  text,
   streaming,
-  reasoningTimes,
+  timing,
 }: {
-  message: Message
+  role: Message["role"]
+  text: string
   streaming: boolean
-  reasoningTimes: Record<string, ReasoningTiming>
-}) => {
-  const text = messageText(message)
-  if (message.role === "reasoning")
+  timing?: ReasoningTiming
+}) {
+  if (role === "reasoning")
     return (
       <ChatMessage align="start">
         <MessageContent>
-          <ReasoningLine text={text} streaming={streaming} timing={reasoningTimes[message.id]} />
+          <ReasoningLine text={text} streaming={streaming} timing={timing} />
         </MessageContent>
       </ChatMessage>
     )
-  if (message.role === "user") return <UserMessage text={text} />
-  if (message.role !== "assistant") return null
+  if (role === "user") return <UserMessage text={text} />
+  if (role !== "assistant") return null
   return (
     <ChatMessage align="start">
       <MessageContent>
@@ -361,9 +363,9 @@ const MessageView = ({
           <Streamdown
             className="break-words text-sm leading-relaxed"
             isAnimating={streaming}
-            animated={streaming}
-            caret={streaming ? "block" : undefined}
-            plugins={{ code }}
+            animated
+            caret="block"
+            plugins={STREAMDOWN_PLUGINS}
           >
             {text}
           </Streamdown>
@@ -371,7 +373,7 @@ const MessageView = ({
       </MessageContent>
     </ChatMessage>
   )
-}
+})
 
 const MessageList = ({
   messages,
@@ -396,9 +398,10 @@ const MessageList = ({
         return (
           <ChatItem key={message.id} messageId={message.id} scrollAnchor={message.role === "user"}>
             <MessageView
-              message={message}
+              role={message.role}
+              text={messageText(message)}
               streaming={busy && index === messages.length - 1}
-              reasoningTimes={reasoningTimes}
+              timing={reasoningTimes[message.id]}
             />
           </ChatItem>
         )
@@ -451,51 +454,51 @@ const ConversationError = ({
   )
 }
 
-export const AgentConversation = ({
-  conversation,
+export const AgentConversation = memo(function AgentConversation({
+  conversationId,
   model,
   models,
   reasoningEffort,
   onModelChange,
   onReasoningEffortChange,
 }: {
-  conversation: ConversationPublic
+  conversationId: string
   model: string
   models: string[]
   reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
   onReasoningEffortChange: (value: ReasoningEffort) => void
-}) => {
+}) {
   const query = useQueryClient()
   const history = useQuery({
-    ...agentsMessagesOptions({ path: { conversation_id: conversation.id } }),
+    ...agentsMessagesOptions({ path: { conversation_id: conversationId } }),
     staleTime: Infinity,
   })
-  const runs = useQuery(agentsRunsOptions({ path: { conversation_id: conversation.id } }))
+  const runs = useQuery(agentsRunsOptions({ path: { conversation_id: conversationId } }))
   const lastFinished = runs.data?.filter((run) => run.status !== "pending" && run.status !== "running").slice(-1)[0]?.id
   useEffect(() => {
     if (lastFinished)
-      query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversation.id } }) })
-  }, [lastFinished, query, conversation.id])
+      query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) })
+  }, [lastFinished, query, conversationId])
   const active = runs.data?.find((run) => run.status === "pending" || run.status === "running")
   const historyMessages = (history.data ?? []) as unknown as Message[]
-  const live = useAgentRun(conversation.id, active, historyMessages, !history.isPending && !history.isFetching)
+  const live = useAgentRun(conversationId, active, historyMessages, !history.isPending && !history.isFetching)
   const submitRun = useMutation({ ...agentsSubmitMutation() })
   const submit = async (prompt: string) => {
     try {
       await submitRun.mutateAsync({
-        path: { conversation_id: conversation.id },
+        path: { conversation_id: conversationId },
         body: { request_id: crypto.randomUUID(), prompt, model, reasoning_effort: reasoningEffort },
       })
     } finally {
-      await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+      await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
       await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     }
   }
   const cancel = useMutation({
     ...agentsCancelRunMutation(),
     onSuccess: () => {
-      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
       query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     },
   })
@@ -535,4 +538,4 @@ export const AgentConversation = ({
       </div>
     </>
   )
-}
+})

@@ -12,7 +12,7 @@ import {
   SquareTerminal,
   Trash2,
 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useCallback, useState } from "react"
 import {
   agentsConversationsOptions,
   agentsConversationsQueryKey,
@@ -211,14 +211,14 @@ export const AgentWorkspace = () => {
       ? (model as string)
       : models.data[0]
     : (model ?? "")
-  const changeModel = (value: string) => {
+  const changeModel = useCallback((value: string) => {
     setModel(value)
     localStorage.setItem("gitedge:agents:model", value)
-  }
-  const changeReasoningEffort = (value: ReasoningEffort) => {
+  }, [])
+  const changeReasoningEffort = useCallback((value: ReasoningEffort) => {
     setReasoningEffort(value)
     localStorage.setItem("gitedge:agents:reasoning", value)
-  }
+  }, [])
   const select = (conversation?: string) => {
     navigate({ to: "/agents", search: conversation ? { conversation } : {} })
     setMobile(false)
@@ -274,7 +274,7 @@ export const AgentWorkspace = () => {
     />
   )
   return (
-    <div className="relative flex h-[calc(100dvh-3rem)] min-h-0 overflow-hidden bg-background">
+    <div className="relative flex h-[calc(100dvh-3rem-1px)] min-h-0 overflow-hidden bg-background">
       <div className="hidden md:block md:w-72 md:shrink-0">{sidebar}</div>
       <main className="flex min-w-0 flex-1 flex-col">
         <NotificationReturnBanner />
@@ -339,7 +339,7 @@ export const AgentWorkspace = () => {
         {selected ? (
           <AgentConversation
             key={selected.id}
-            conversation={selected}
+            conversationId={selected.id}
             model={currentModel}
             models={models.data ?? []}
             reasoningEffort={reasoningEffort}
