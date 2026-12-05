@@ -20,9 +20,8 @@ class ProviderSpec:
     """How a provider is configured and authenticated."""
 
     label: str
-    requires_base_url: bool = False
+    editable: bool = True
     secret_required: bool = True
-    default_base_url: str | None = None
 
 
 OPENCODE_SERVICES: dict[str, ServiceName] = {"opencode-zen": "opencode", "opencode-go": "opencode-go"}
@@ -31,16 +30,20 @@ OPENCODE_MODELS_CACHE_GROUP = "agent-models"
 _OPENCODE_MODELS_CACHE_VERSION = "v1"
 _MODEL_IDS = TypeAdapter(list[str])
 
+OLLAMA_PROVIDER = ProviderSpec(label="Ollama", editable=False, secret_required=False)
+
 AGENT_PROVIDERS: dict[str, ProviderSpec] = {
-    "ollama": ProviderSpec(
-        label="Ollama",
-        requires_base_url=True,
-        secret_required=False,
-        default_base_url="http://localhost:11434/v1",
-    ),
     "opencode-zen": ProviderSpec(label="OpenCode Zen"),
     "opencode-go": ProviderSpec(label="OpenCode Go"),
 }
+
+
+def agent_providers() -> dict[str, ProviderSpec]:
+    """Return editable providers plus deployment-managed Ollama when enabled."""
+    providers = dict(AGENT_PROVIDERS)
+    if settings.AGENTS_OLLAMA_BASE_URL:
+        providers = {"ollama": OLLAMA_PROVIDER, **providers}
+    return providers
 
 
 async def opencode_models(provider: str, cache: AbstractCacheClient) -> list[str]:

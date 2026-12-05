@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     )
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
+    AGENTS_OLLAMA_BASE_URL: str | None = None
     RESTATE_INGRESS_URL: str = "http://localhost:8080"
     RESTATE_ADMIN_URL: str = "http://localhost:9070"
     RESTATE_AUTH_TOKEN: str = ""

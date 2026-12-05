@@ -6,7 +6,6 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, override
 
 from cryptography.fernet import Fernet
-from pydantic import AnyHttpUrl, TypeAdapter
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -40,7 +39,6 @@ class AgentCredentialStore(ABC):
         provider: str,
         label: str,
         secret: str | None,
-        base_url: str | None,
     ) -> AgentCredential:
         """Create or replace a provider connection."""
 
@@ -91,18 +89,12 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
         provider: str,
         label: str,
         secret: str | None,
-        base_url: str | None,
     ) -> AgentCredential:
         """Encrypt before writing and preserve omitted values on update."""
         spec = AGENT_PROVIDERS.get(provider)
         if spec is None:
             raise InvalidInputError("Unknown agent provider")
         existing = await self.connection(user_id, provider)
-        normalized_url = _base_url(base_url) if base_url else (existing.base_url if existing else None)
-        if spec.requires_base_url and not normalized_url:
-            raise InvalidInputError("A base URL is required")
-        if not spec.requires_base_url:
-            normalized_url = None
         encrypted = existing.encrypted_secret if existing is not None and not secret else None
         if secret:
             encrypted = self.cipher(user_id, provider).encrypt(secret.encode()).decode()
@@ -112,7 +104,7 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
             user_id=user_id,
             provider=provider,
             label=label,
-            base_url=normalized_url,
+            base_url=None,
             encrypted_secret=encrypted,
         )
         await self.db.execute(
@@ -120,7 +112,7 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
                 index_elements=[AgentCredential.user_id, AgentCredential.provider],
                 set_={
                     "label": label,
-                    "base_url": normalized_url,
+                    "base_url": None,
                     "encrypted_secret": encrypted,
                 },
             )
@@ -147,11 +139,3 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
         return (
             self.cipher(connection.user_id, connection.provider).decrypt(connection.encrypted_secret.encode()).decode()
         )
-
-
-def _base_url(value: str) -> str:
-    """Validate a user-configured OpenAI-compatible endpoint."""
-    try:
-        return str(TypeAdapter(AnyHttpUrl).validate_python(value))
-    except ValueError as error:
-        raise InvalidInputError("Invalid base URL") from error

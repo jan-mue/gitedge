@@ -3,10 +3,11 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from app.agents.catalog import AGENT_PROVIDERS
+from app.agents.catalog import agent_providers
 from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
 from app.clients.cache import NoopCacheClient
+from app.config import settings
 from app.entities.agents import AgentConversation, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.schemas.agents import ConversationPublic, CredentialPublic
@@ -54,26 +55,44 @@ class AgentService:
         return await available_models(user.id, self.credentials, self.cache)
 
     async def provider_connections(self, user: User) -> list[CredentialPublic]:
-        """List connection metadata without secret material."""
-        return [
-            CredentialPublic.model_validate(connection) for connection in await self.credentials.list_for_user(user.id)
+        """List stored connections plus deployment-managed providers."""
+        specs = agent_providers()
+        stored = [
+            CredentialPublic.model_validate(connection)
+            for connection in await self.credentials.list_for_user(user.id)
+            if specs.get(connection.provider) is not None and specs[connection.provider].editable
         ]
+        managed = [
+            CredentialPublic(
+                provider=provider, label=spec.label, base_url=settings.AGENTS_OLLAMA_BASE_URL, editable=False
+            )
+            for provider, spec in specs.items()
+            if not spec.editable
+        ]
+        return [*managed, *stored]
 
     async def save_connection(self, provider: str, body: CredentialCreate, user: User) -> CredentialPublic:
         """Replace an account-owned provider connection."""
-        if provider not in AGENT_PROVIDERS:
+        spec = agent_providers().get(provider)
+        if spec is None:
             raise InvalidInputError("Unknown agent provider")
+        if not spec.editable:
+            raise InvalidInputError("This provider is managed by the deployment")
         connection = await self.credentials.save(
             user.id,
             provider,
             body.label,
             body.secret.get_secret_value() if body.secret else None,
-            body.base_url,
         )
         return CredentialPublic.model_validate(connection)
 
     async def remove_connection(self, provider: str, user: User) -> None:
         """Revoke one account-owned provider connection."""
+        spec = agent_providers().get(provider)
+        if spec is None:
+            raise InvalidInputError("Unknown agent provider")
+        if not spec.editable:
+            raise InvalidInputError("This provider is managed by the deployment")
         await self.credentials.remove(user.id, provider)
 
     async def create_conversation(self, body: ConversationCreate, user: User) -> AgentConversation:

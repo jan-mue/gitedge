@@ -14,7 +14,7 @@ from sqlalchemy import delete, select
 from app.clients.agent_streams import AgentStreamStore
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind
-from app.entities.agents import AgentConversation, AgentCredential, AgentRun
+from app.entities.agents import AgentConversation, AgentRun
 from app.entities.notifications import Notification
 from app.entities.users import User
 from tests.integration.agents.containers import OLLAMA_MODEL
@@ -48,6 +48,7 @@ async def test_restate_agent_only_notifies_background_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "REDIS_URL", infrastructure["REDIS_URL"])
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", f"{agent_ollama.get_endpoint()}/v1")
     conversation_id = uuid.uuid4()
     watched_run_id = uuid.uuid4()
     background_run_id = uuid.uuid4()
@@ -55,18 +56,6 @@ async def test_restate_agent_only_notifies_background_runs(
     async with session_factory() as db:
         user = await db.scalar(select(User).where(User.email == "admin@example.com"))
         assert user is not None
-        credential = await db.scalar(select(AgentCredential).where(AgentCredential.user_id == user.id))
-        if credential is None:
-            db.add(
-                AgentCredential(
-                    user_id=user.id,
-                    provider="ollama",
-                    label="Test Ollama",
-                    base_url=f"{agent_ollama.get_endpoint()}/v1",
-                )
-            )
-        else:
-            credential.base_url = f"{agent_ollama.get_endpoint()}/v1"
         db.add(AgentConversation(id=conversation_id, user_id=user.id, title="Presence"))
         db.add_all(
             [
@@ -119,5 +108,4 @@ async def test_restate_agent_only_notifies_background_runs(
         assert notifications[0].is_read is False
         await db.execute(delete(Activity).where(Activity.target_id == conversation_id))
         await db.execute(delete(AgentConversation).where(AgentConversation.id == conversation_id))
-        await db.execute(delete(AgentCredential).where(AgentCredential.label == "Test Ollama"))
         await db.commit()

@@ -1392,7 +1392,6 @@ class FakeAgentCredentialStore(AgentCredentialStore):
         provider: str,
         label: str,
         secret: str | None,
-        base_url: str | None,
     ) -> AgentCredential:
         existing = self.items.get((user_id, provider))
         connection = AgentCredential(
@@ -1400,7 +1399,7 @@ class FakeAgentCredentialStore(AgentCredentialStore):
             user_id=user_id,
             provider=provider,
             label=label,
-            base_url=base_url,
+            base_url=None,
             encrypted_secret=secret,
         )
         self.items[(user_id, provider)] = connection

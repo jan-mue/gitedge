@@ -9,7 +9,7 @@ from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 
-from app.agents.catalog import AGENT_PROVIDERS
+from app.agents.catalog import agent_providers
 from app.api.dependencies import AgentServiceDep, AgentStreamsStoreDep, CurrentUser
 from app.schemas.agents import (
     ConversationCreate,
@@ -42,11 +42,10 @@ async def providers(_user: CurrentUser) -> list[ProviderPublic]:
         ProviderPublic(
             provider=provider,
             label=spec.label,
-            requires_base_url=spec.requires_base_url,
+            editable=spec.editable,
             secret_required=spec.secret_required,
-            default_base_url=spec.default_base_url,
         )
-        for provider, spec in AGENT_PROVIDERS.items()
+        for provider, spec in agent_providers().items()
     ]
 
 

@@ -810,10 +810,6 @@ export type CredentialCreate = {
      * Secret
      */
     secret?: null;
-    /**
-     * Base Url
-     */
-    base_url?: string | null;
 };
 
 /**
@@ -834,6 +830,10 @@ export type CredentialPublic = {
      * Base Url
      */
     base_url?: string | null;
+    /**
+     * Editable
+     */
+    editable?: boolean;
 };
 
 /**
@@ -1874,7 +1874,7 @@ export type ProfilePublic = {
 /**
  * ProviderPublic
  *
- * A configurable provider without any secret material.
+ * A provider without any secret material.
  */
 export type ProviderPublic = {
     /**
@@ -1886,17 +1886,13 @@ export type ProviderPublic = {
      */
     label: string;
     /**
-     * Requires Base Url
+     * Editable
      */
-    requires_base_url: boolean;
+    editable: boolean;
     /**
      * Secret Required
      */
     secret_required: boolean;
-    /**
-     * Default Base Url
-     */
-    default_base_url?: string | null;
 };
 
 /**
@@ -3595,10 +3591,6 @@ export type CredentialCreateWritable = {
      * Secret
      */
     secret?: string | null;
-    /**
-     * Base Url
-     */
-    base_url?: string | null;
 };
 
 export type notificationsListNotificationsData = {

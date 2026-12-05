@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import uuid
 from typing import TYPE_CHECKING
 
 from app.config import settings
 
 if TYPE_CHECKING:
+    import pytest
     from fastapi.testclient import TestClient
     from pytest_mock import MockerFixture
 
@@ -121,28 +124,56 @@ def test_empty_conversation_messages(client: TestClient, superuser_token_headers
 
 
 def test_provider_and_credential_settings(
-    client: TestClient, superuser_token_headers: dict[str, str], fake_stores: FakeStores
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    fake_stores: FakeStores,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", "http://ollama.example.test/v1")
+
     providers = client.get(f"{settings.API_V1_STR}/agents/providers", headers=superuser_token_headers)
     assert providers.status_code == 200
-    assert {item["provider"] for item in providers.json()} == {"ollama", "opencode-zen", "opencode-go"}
+    assert {item["provider"]: item["editable"] for item in providers.json()} == {
+        "ollama": False,
+        "opencode-zen": True,
+        "opencode-go": True,
+    }
+
+    managed = client.put(
+        f"{settings.API_V1_STR}/agents/credentials/ollama",
+        json={"label": "Local Ollama"},
+        headers=superuser_token_headers,
+    )
+    assert managed.status_code == 400
 
     saved = client.put(
-        f"{settings.API_V1_STR}/agents/credentials/ollama",
-        json={"label": "Local Ollama", "base_url": "http://localhost:11434/v1"},
+        f"{settings.API_V1_STR}/agents/credentials/opencode-zen",
+        json={"label": "My Zen key", "secret": "test-key"},
         headers=superuser_token_headers,
     )
     assert saved.status_code == 200
     assert saved.json() == {
-        "provider": "ollama",
-        "label": "Local Ollama",
-        "base_url": "http://localhost:11434/v1",
+        "provider": "opencode-zen",
+        "label": "My Zen key",
+        "base_url": None,
+        "editable": True,
     }
 
     listed = client.get(f"{settings.API_V1_STR}/agents/credentials", headers=superuser_token_headers)
     assert listed.status_code == 200
-    assert listed.json() == [saved.json()]
+    assert listed.json() == [
+        {
+            "provider": "ollama",
+            "label": "Ollama",
+            "base_url": "http://ollama.example.test/v1",
+            "editable": False,
+        },
+        saved.json(),
+    ]
 
-    removed = client.delete(f"{settings.API_V1_STR}/agents/credentials/ollama", headers=superuser_token_headers)
+    managed = client.delete(f"{settings.API_V1_STR}/agents/credentials/ollama", headers=superuser_token_headers)
+    assert managed.status_code == 400
+
+    removed = client.delete(f"{settings.API_V1_STR}/agents/credentials/opencode-zen", headers=superuser_token_headers)
     assert removed.status_code == 204
     assert fake_stores.agent_credentials.items == {}

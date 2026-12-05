@@ -11,10 +11,16 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 
 from app._vendor.pydantic_ai_opencode import registry
 from app.agents.providers import available_models, resolve_model
+from app.config import settings
 from tests.unit.utils.fakes import FakeAgentCredentialStore, FakeCacheClient
 
 if TYPE_CHECKING:
     from respx import Router
+
+
+@pytest.fixture(autouse=True)
+def _disable_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", None)
 
 
 def catalog(*models: tuple[str, str]) -> dict[str, object]:
@@ -32,8 +38,10 @@ def catalog(*models: tuple[str, str]) -> dict[str, object]:
     }
 
 
-async def test_resolve_model_uses_the_account_ollama_transport() -> None:
-    model = await resolve_model("ollama:test-model", base_url="http://ollama.example.test/v1")
+async def test_resolve_model_uses_the_configured_ollama_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", "http://ollama.example.test/v1")
+
+    model = await resolve_model("ollama:test-model")
 
     assert isinstance(model, OllamaModel)
     assert model.model_name == "test-model"
@@ -51,11 +59,12 @@ async def test_resolve_model_uses_the_account_opencode_key(httpx2_mock: Router) 
 @pytest.mark.parametrize("identifier", ["openai:gpt-4.1", "ollama", "ollama:"])
 async def test_resolve_model_rejects_unsupported_identifiers(identifier: str) -> None:
     with pytest.raises(UserError):
-        await resolve_model(identifier, base_url="http://ollama.example.test/v1")
+        await resolve_model(identifier)
 
 
-async def test_available_models_discovers_account_ollama_models(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_available_models_discovers_configured_ollama_models(monkeypatch: pytest.MonkeyPatch) -> None:
     requests: list[float] = []
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", "http://ollama.example.test/v1")
 
     class FakeModels:
         async def list(self, **kwargs: object) -> SimpleNamespace:
@@ -77,7 +86,6 @@ async def test_available_models_discovers_account_ollama_models(monkeypatch: pyt
     monkeypatch.setattr("app.agents.providers.OllamaProvider", FakeProvider)
     user_id = uuid.uuid4()
     credentials = FakeAgentCredentialStore()
-    await credentials.save(user_id, "ollama", "Local", None, "http://ollama.example.test/v1")
 
     assert await available_models(user_id, credentials, FakeCacheClient()) == ["ollama:one", "ollama:two"]
     assert requests == [5.0]
@@ -89,7 +97,7 @@ async def test_available_models_includes_configured_opencode_catalogs(httpx2_moc
     )
     user_id = uuid.uuid4()
     credentials = FakeAgentCredentialStore()
-    await credentials.save(user_id, "opencode-zen", "Zen", "test-key", None)
+    await credentials.save(user_id, "opencode-zen", "Zen", "test-key")
 
     models = await available_models(user_id, credentials, FakeCacheClient())
 
@@ -105,8 +113,8 @@ async def test_available_models_shares_the_opencode_catalog_cache(httpx2_mock: R
     cache = FakeCacheClient()
     first_user = uuid.uuid4()
     second_user = uuid.uuid4()
-    await credentials.save(first_user, "opencode-zen", "Zen", "test-key", None)
-    await credentials.save(second_user, "opencode-zen", "Zen", "other-key", None)
+    await credentials.save(first_user, "opencode-zen", "Zen", "test-key")
+    await credentials.save(second_user, "opencode-zen", "Zen", "other-key")
 
     first = await available_models(first_user, credentials, cache)
     second = await available_models(second_user, credentials, cache)

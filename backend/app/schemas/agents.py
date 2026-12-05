@@ -64,7 +64,6 @@ class CredentialCreate(BaseModel):
 
     label: str = Field(min_length=1, max_length=200)
     secret: SecretStr | None = Field(default=None, max_length=100_000)
-    base_url: str | None = Field(default=None, max_length=2000)
 
 
 class CredentialPublic(BaseModel):
@@ -74,13 +73,13 @@ class CredentialPublic(BaseModel):
     provider: str
     label: str
     base_url: str | None = None
+    editable: bool = True
 
 
 class ProviderPublic(BaseModel):
-    """A configurable provider without any secret material."""
+    """A provider without any secret material."""
 
     provider: str
     label: str
-    requires_base_url: bool
+    editable: bool
     secret_required: bool
-    default_base_url: str | None = None

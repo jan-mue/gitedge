@@ -1,4 +1,4 @@
-"""Per-account model resolution for Ollama and OpenCode."""
+"""Per-account model resolution for deployment-managed Ollama and OpenCode."""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -11,6 +11,7 @@ from pydantic_ai.settings import ModelSettings
 
 from app._vendor.pydantic_ai_opencode import opencode_model
 from app.agents.catalog import OPENCODE_SERVICES, opencode_models
+from app.config import settings
 
 if TYPE_CHECKING:
     import uuid
@@ -28,7 +29,6 @@ async def resolve_model(
     identifier: str,
     *,
     secret: str | None = None,
-    base_url: str | None = None,
     session_id: str | None = None,
 ) -> Model:
     """Resolve a provider-qualified identifier without accepting browser-supplied models."""
@@ -36,9 +36,10 @@ async def resolve_model(
     if not separator or not model:
         raise UserError("A provider-qualified model is required")
     if provider == "ollama":
+        base_url = settings.AGENTS_OLLAMA_BASE_URL
         if not base_url:
-            raise UserError("Configure the Ollama base URL in AI credentials")
-        return OllamaModel(model, provider=OllamaProvider(base_url=base_url, api_key=secret))
+            raise UserError("Ollama is not enabled")
+        return OllamaModel(model, provider=OllamaProvider(base_url=base_url))
     if provider in OPENCODE_SERVICES:
         if not secret:
             raise UserError("An OpenCode API key is required")
@@ -58,12 +59,11 @@ async def available_models(
     credentials: AgentCredentialStore,
     cache: AbstractCacheClient,
 ) -> list[str]:
-    """List models available through the account's configured connections."""
+    """List models available through the account's connections and deployment settings."""
     connections = {connection.provider: connection for connection in await credentials.list_for_user(user_id)}
     models: list[str] = []
-    ollama = connections.get("ollama")
-    if ollama is not None and ollama.base_url:
-        async with OllamaProvider(base_url=ollama.base_url, api_key=credentials.decrypt(ollama)) as provider:
+    if settings.AGENTS_OLLAMA_BASE_URL:
+        async with OllamaProvider(base_url=settings.AGENTS_OLLAMA_BASE_URL) as provider:
             response = await provider.client.models.list(timeout=DISCOVERY_TIMEOUT)
         models.extend(f"ollama:{model.id}" for model in response.data if model.id)
     opencode_providers = [provider for provider in OPENCODE_SERVICES if provider in connections]
@@ -80,16 +80,18 @@ async def chat_model(
     *,
     session_id: str | None = None,
 ) -> AsyncGenerator[Model]:
-    """Load the account's provider settings for one model invocation."""
+    """Resolve a model from deployment settings or the account's stored connection."""
     provider = identifier.partition(":")[0]
-    connection = await credentials.connection(user_id, provider)
-    if connection is None:
-        raise UserError(f"Configure {provider} in AI credentials")
-    model = await resolve_model(
-        identifier,
-        secret=credentials.decrypt(connection),
-        base_url=connection.base_url,
-        session_id=session_id,
-    )
+    if provider == "ollama":
+        model = await resolve_model(identifier)
+    else:
+        connection = await credentials.connection(user_id, provider)
+        if connection is None:
+            raise UserError(f"Configure {provider} in AI credentials")
+        model = await resolve_model(
+            identifier,
+            secret=credentials.decrypt(connection),
+            session_id=session_id,
+        )
     async with model:
         yield model

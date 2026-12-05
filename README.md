@@ -53,9 +53,10 @@ If another local service already uses port `8080`, set
 in `.env` before starting the services.
 
 The agent chat connects to providers configured under **Agents → AI credentials**.
-Add a local [Ollama](https://ollama.com/) endpoint such as
-`http://localhost:11434/v1`, or connect OpenCode Zen/Go with an API key. Pull any
-Ollama model you want to chat with:
+A local [Ollama](https://ollama.com/) endpoint is configured with
+`AGENTS_OLLAMA_BASE_URL` (set to `http://localhost:11434/v1` in the development
+`.env`) and shown as a managed entry there. OpenCode Zen/Go are connected with an
+API key. Pull any Ollama model you want to chat with:
 
 ```shell
 ollama pull qwen2.5:0.5b
@@ -121,10 +122,12 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
 | `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
+| `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL. Leave it unset to disable Ollama. |
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
 
-Agent provider keys and endpoints are configured per account in the UI and
-encrypted with `AGENT_CREDENTIALS_KEY`; they are never returned to the browser.
+OpenCode API keys are configured per account in the UI and encrypted with
+`AGENT_CREDENTIALS_KEY`; they are never returned to the browser. Ollama uses the
+deployment-managed endpoint above and cannot be edited or removed per account.
 Generate a key with:
 
 ```shell

@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KeyRound, Trash2 } from "lucide-react"
+import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import {
@@ -28,15 +29,13 @@ import { extractErrorMessage } from "@/utils"
 const credentialSchema = z.object({
   provider: z.string().min(1, "Select a provider"),
   label: z.string().trim().min(1, "Enter a label").max(200),
-  base_url: z.string().trim().max(2000),
   secret: z.string().max(100000),
 })
 type Values = z.infer<typeof credentialSchema>
 
-const emptyValues = (provider = "ollama"): Values => ({
+const emptyValues = (provider = "opencode-zen"): Values => ({
   provider,
   label: "",
-  base_url: provider === "ollama" ? "http://localhost:11434/v1" : "",
   secret: "",
 })
 
@@ -47,6 +46,12 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
   const form = useForm<Values>({ resolver: zodResolver(credentialSchema), defaultValues: emptyValues() })
   const provider = form.watch("provider")
   const spec = providers.data?.find((value) => value.provider === provider)
+  const editableProviders = useMemo(() => (providers.data ?? []).filter((value) => value.editable), [providers.data])
+  useEffect(() => {
+    if (editableProviders.some((value) => value.provider === form.getValues("provider"))) return
+    const first = editableProviders[0]
+    form.reset(first ? { provider: first.provider, label: first.label, secret: "" } : emptyValues(""))
+  }, [editableProviders, form])
   const save = useMutation({
     ...agentsSaveCredentialsMutation(),
     onSuccess: async () => {
@@ -69,10 +74,10 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
     if (!value) form.reset(emptyValues())
     onOpenChange(value)
   }
-  const saveConnection = ({ provider, label, base_url, secret }: Values) =>
+  const saveConnection = ({ provider, label, secret }: Values) =>
     save.mutate({
       path: { provider },
-      body: { label, base_url: base_url || null, secret: secret || null },
+      body: { label, secret: secret || null },
     })
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -80,7 +85,8 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
         <DialogHeader>
           <DialogTitle>AI credentials</DialogTitle>
           <DialogDescription>
-            Configure provider endpoints and keys. Credentials are encrypted and never returned to the browser.
+            Configure provider keys. Ollama endpoints are managed by the deployment. Saved credentials are encrypted and
+            never returned to the browser.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
@@ -100,15 +106,19 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
                   </p>
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${connection.label}`}
-                disabled={remove.isPending}
-                onClick={() => remove.mutate({ path: { provider: connection.provider } })}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+              {connection.editable !== false ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${connection.label}`}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate({ path: { provider: connection.provider } })}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              ) : (
+                <span className="text-xs font-medium text-muted-foreground">Managed</span>
+              )}
             </div>
           ))}
           {!connections.data?.length && (
@@ -124,15 +134,14 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
               id="agent-provider"
               value={provider}
               onValueChange={(value) => {
-                const next = providers.data?.find((item) => item.provider === value)
+                const next = editableProviders.find((item) => item.provider === value)
                 form.reset({
                   provider: value,
                   label: next?.label ?? "",
-                  base_url: next?.default_base_url ?? "",
                   secret: "",
                 })
               }}
-              options={(providers.data ?? []).map((value) => ({ value: value.provider, label: value.label }))}
+              options={editableProviders.map((value) => ({ value: value.provider, label: value.label }))}
             />
           </div>
           <div className="space-y-2">
@@ -144,18 +153,6 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
               placeholder="My account"
             />
           </div>
-          {spec?.requires_base_url && (
-            <div className="space-y-2">
-              <Label htmlFor="agent-base-url">Base URL</Label>
-              <Input
-                id="agent-base-url"
-                type="url"
-                autoComplete="url"
-                placeholder="http://localhost:11434/v1"
-                {...form.register("base_url")}
-              />
-            </div>
-          )}
           <div className="space-y-2">
             <Label htmlFor="agent-provider-secret">{spec?.secret_required ? "API key" : "API key (optional)"}</Label>
             <Input

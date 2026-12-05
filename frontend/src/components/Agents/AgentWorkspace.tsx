@@ -358,7 +358,7 @@ export const AgentWorkspace = () => {
         )}
         {!models.isPending && !models.error && !models.data?.length && (
           <p className="p-4 text-sm text-muted-foreground">
-            No models are available. Add an Ollama or OpenCode connection in AI credentials.
+            No models are available. Configure a provider in AI credentials.
           </p>
         )}
       </main>
