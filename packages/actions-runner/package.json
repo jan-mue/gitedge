@@ -14,7 +14,7 @@
     "@actions/expressions": "0.3.62",
     "yaml": "2.9.1",
     "zod": "4.6.7",
-    "minimatch": "11.0.9"
+    "minimatch": "11.0.10"
   },
   "exports": {
     "./workflow": "./src/domain/compiled-workflow.ts"
