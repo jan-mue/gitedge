@@ -38,7 +38,7 @@ dependencies = [
     "tenacity==9.2.1",
     "uncalled-for==0.6.2",
     "upstash-redis==1.10.0",
-    "uvicorn==0.54.0",
+    "uvicorn==0.55.0",
     "vercel==0.11.6",
 ]
 
