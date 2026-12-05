@@ -90,6 +90,7 @@ class Settings(BaseSettings):
 
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = secrets.token_urlsafe(32)
+    AGENT_CREDENTIALS_KEY: str
     # 60 minutes * 24 hours * 8 days = 8 days
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     # Allow public self-service sign-ups via POST /users/signup.
@@ -177,11 +178,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _enforce_non_default_secrets(self) -> Self:
         self._check_default_secret("SECRET_KEY", self.SECRET_KEY)
+        self._check_default_secret("AGENT_CREDENTIALS_KEY", self.AGENT_CREDENTIALS_KEY)
         for host in self.DATABASE_URL.hosts():
             self._check_default_secret("DATABASE_URL password", host["password"])
         self._check_default_secret("FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD)
-        if "SECRET_KEY" not in self.model_fields_set:
-            raise ValueError("SECRET_KEY is required to encrypt agent credentials")
         return self
 
     @property

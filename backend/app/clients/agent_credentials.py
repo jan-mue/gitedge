@@ -62,8 +62,8 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
 
     @staticmethod
     def cipher(user_id: uuid.UUID, provider: str) -> Fernet:
-        """Bind ciphertext to its owner and provider using the deployment secret."""
-        key = hashlib.sha256(f"{settings.SECRET_KEY}:agent:{user_id}:{provider}".encode()).digest()
+        """Bind ciphertext to its owner and provider using the dedicated encryption key."""
+        key = hashlib.sha256(f"{settings.AGENT_CREDENTIALS_KEY}:agent:{user_id}:{provider}".encode()).digest()
         return Fernet(base64.urlsafe_b64encode(key))
 
     @override

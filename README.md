@@ -108,6 +108,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | --- | --- |
 | `PROJECT_NAME` | Display name of the project. |
 | `SECRET_KEY` | JWT signing key. Must not be `changethis` outside development. |
+| `AGENT_CREDENTIALS_KEY` | Key for encrypting stored agent provider credentials. Must not be `changethis` outside development. |
 | `DATABASE_URL` | PostgreSQL connection URL (the `psycopg` driver is applied automatically). |
 | `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` | Initial admin account created on startup. |
 | `REDIS_KIND` / `REDIS_URL` / `REDIS_PASSWORD` | Redis backend (`redis` or Upstash `rest`) used for Git refs. |
@@ -123,7 +124,15 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
 
 Agent provider keys and endpoints are configured per account in the UI and
-encrypted with `SECRET_KEY`; they are never returned to the browser.
+encrypted with `AGENT_CREDENTIALS_KEY`; they are never returned to the browser.
+Generate a key with:
+
+```shell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Changing this key makes existing stored provider credentials unreadable, so
+re-enter them after rotating the key.
 
 Email sending is disabled unless both `SMTP_HOST` and `EMAILS_FROM_EMAIL` are
 set. In development, default secrets only produce warnings; in preview and
