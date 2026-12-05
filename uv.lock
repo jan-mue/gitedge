@@ -879,6 +879,7 @@ dependencies = [
     { name = "emails" },
     { name = "fastapi" },
     { name = "fastapi-redis-sdk" },
+    { name = "httpx2" },
     { name = "jinja2" },
     { name = "markdown-it-py", extra = ["linkify"] },
     { name = "mdit-py-plugins" },
@@ -907,7 +908,6 @@ dependencies = [
 dev = [
     { name = "coverage" },
     { name = "deptry" },
-    { name = "httpx2" },
     { name = "inline-snapshot", extra = ["black"] },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -934,6 +934,7 @@ requires-dist = [
     { name = "emails", specifier = "==1.1.3" },
     { name = "fastapi", specifier = "==0.165.0" },
     { name = "fastapi-redis-sdk", specifier = "==0.9.1" },
+    { name = "httpx2", specifier = "==2.16.2" },
     { name = "jinja2", specifier = "==3.1.6" },
     { name = "markdown-it-py", extras = ["linkify"], specifier = "==4.3.0" },
     { name = "mdit-py-plugins", specifier = "==0.7.0" },
@@ -962,7 +963,6 @@ requires-dist = [
 dev = [
     { name = "coverage", specifier = "==7.17.5" },
     { name = "deptry", specifier = "==0.25.1" },
-    { name = "httpx2", specifier = "==2.16.2" },
     { name = "inline-snapshot", extras = ["black"], specifier = "==0.37.0" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "pytest-asyncio", specifier = "==1.5.0" },

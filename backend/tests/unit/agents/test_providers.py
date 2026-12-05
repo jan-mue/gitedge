@@ -4,6 +4,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 import pytest
+import restate
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -14,6 +15,7 @@ from app.config import settings
 from tests.unit.utils.fakes import FakeAgentCredentialStore, FakeCacheClient
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
     from respx import Router
 
 
@@ -53,6 +55,27 @@ async def test_resolve_model_uses_the_account_opencode_key(httpx2_mock: Router) 
 
     assert isinstance(model, OpenAIResponsesModel)
     assert model.model_name == "gpt-5.5"
+
+
+async def test_resolve_model_turns_catalog_http_errors_into_terminal_errors(httpx2_mock: Router) -> None:
+    httpx2_mock.get(registry.CATALOG_URLS["opencode"]).respond(status_code=503)
+
+    with pytest.raises(restate.TerminalError):
+        await resolve_model("opencode-zen:gpt-5.5", secret="test-key")
+
+
+async def test_resolve_model_turns_missing_catalog_models_into_terminal_errors(httpx2_mock: Router) -> None:
+    httpx2_mock.get(registry.CATALOG_URLS["opencode"]).respond(json=catalog(("gpt-5.5", "responses")))
+
+    with pytest.raises(restate.TerminalError):
+        await resolve_model("opencode-zen:removed-model", secret="test-key")
+
+
+async def test_resolve_model_does_not_hide_unrelated_value_errors(mocker: MockerFixture) -> None:
+    mocker.patch("app.agents.providers.opencode_model", new=mocker.AsyncMock(side_effect=ValueError("bug")))
+
+    with pytest.raises(ValueError, match="bug"):
+        await resolve_model("opencode-zen:gpt-5.5", secret="test-key")
 
 
 @pytest.mark.parametrize("identifier", ["openai:gpt-4.1", "ollama", "ollama:"])

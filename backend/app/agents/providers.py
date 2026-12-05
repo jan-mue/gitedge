@@ -4,6 +4,8 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+import httpx2
+import restate
 from pydantic import BaseModel, Field
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.models import create_async_httpx2_client
@@ -11,7 +13,7 @@ from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.settings import ModelSettings
 
-from app._vendor.pydantic_ai_opencode import opencode_model
+from app._vendor.pydantic_ai_opencode import CatalogError, opencode_model
 from app.agents.catalog import OPENCODE_SERVICES, opencode_models
 from app.config import settings
 
@@ -76,11 +78,14 @@ async def resolve_model(
         headers = {"User-Agent": "GitEdge/0.1.0"}
         if session_id is not None:
             headers["x-opencode-session"] = session_id
-        return await opencode_model(
-            f"{OPENCODE_SERVICES[provider]}/{model}",
-            api_key=secret,
-            settings=ModelSettings(extra_headers=headers),
-        )
+        try:
+            return await opencode_model(
+                f"{OPENCODE_SERVICES[provider]}/{model}",
+                api_key=secret,
+                settings=ModelSettings(extra_headers=headers),
+            )
+        except (httpx2.HTTPError, CatalogError) as error:
+            raise restate.TerminalError("Unable to load the OpenCode model catalog") from error
     raise UserError("Unsupported model provider")
 
 

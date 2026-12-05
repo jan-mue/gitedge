@@ -14,8 +14,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CATALOG_URLS",
+    "CatalogError",
     "ModelInfo",
     "ServiceName",
+    "UnknownModelError",
     "WireFormat",
     "list_model_info",
     "list_models",
@@ -33,6 +35,15 @@ CATALOG_URLS: Mapping[ServiceName, str] = {
 }
 
 CATALOG_TIMEOUT_SECONDS = 5.0
+
+
+class CatalogError(ValueError):
+    """The OpenCode model catalog is unavailable or malformed."""
+
+
+class UnknownModelError(CatalogError):
+    """The requested model is absent from the current catalog."""
+
 
 _WIRE_FORMATS: Mapping[str, WireFormat] = {
     "chat-completions": "chat",
@@ -74,10 +85,10 @@ def _wire_format(model: Mapping[str, Any]) -> WireFormat | None:
 
 def _parse_catalog(payload: object) -> dict[str, WireFormat]:
     if not isinstance(payload, dict):
-        raise ValueError("OpenCode model catalog must be a JSON object.")
+        raise CatalogError("OpenCode model catalog must be a JSON object.")
     data = payload.get("data")
     if not isinstance(data, list):
-        raise ValueError("OpenCode model catalog must contain a data list.")
+        raise CatalogError("OpenCode model catalog must contain a data list.")
 
     models: dict[str, WireFormat] = {}
     for entry in data:
@@ -126,7 +137,7 @@ async def model_info(model_id: str, *, http_client: AsyncClient | None = None) -
     wire = registry.get(name)
     if wire is None:
         known = ", ".join(f"{service}/{model}" for model in registry)
-        raise ValueError(f"Unknown model {name!r} for service {service!r}. Known models: {known}.")
+        raise UnknownModelError(f"Unknown model {name!r} for service {service!r}. Known models: {known}.")
     return ModelInfo(id=f"{service}/{name}", service=service, name=name, wire=wire)
 
 
