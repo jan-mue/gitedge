@@ -122,6 +122,8 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
 | `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | Langfuse credentials. Leave them unset to disable agent tracing. |
+| `LANGFUSE_BASE_URL` | Langfuse Cloud or self-hosted base URL. Defaults to `https://cloud.langfuse.com`. |
 | `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL. Leave it unset to disable Ollama. |
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
 

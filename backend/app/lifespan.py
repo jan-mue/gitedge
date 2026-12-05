@@ -9,6 +9,7 @@ from redis_fastapi import redis_lifespan
 
 from app.clients.cache import uses_redis_cache
 from app.clients.database import create_db_engine, create_session_factory
+from app.utils.tracing import init_tracing
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -33,6 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState]:
     Yields:
         The lifespan state made available to requests.
     """
+    init_tracing()
     async with AsyncExitStack() as stack:
         if uses_redis_cache():
             await stack.enter_async_context(redis_lifespan(app))

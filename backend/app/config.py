@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     RESTATE_ADMIN_URL: str = "http://localhost:9070"
     RESTATE_AUTH_TOKEN: str = ""
     RESTATE_IDENTITY_PUBLIC_KEY: str = ""
+    LANGFUSE_PUBLIC_KEY: str | None = None
+    LANGFUSE_SECRET_KEY: str | None = None
+    LANGFUSE_BASE_URL: str = "https://cloud.langfuse.com"
 
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = secrets.token_urlsafe(32)

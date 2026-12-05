@@ -8,6 +8,7 @@ from uncalled_for import FailedDependency, Provided
 
 from app.agents.dependencies import AgentDepsDep, AgentRunnerServiceDep, inject
 from app.config import settings
+from app.utils.tracing import flush_tracing
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
@@ -32,7 +33,10 @@ async def run(
         raise runner.error
     if isinstance(deps, FailedDependency):
         raise deps.error
-    return await runner.run(ctx, run_id, deps)
+    try:
+        return await runner.run(ctx, run_id, deps)
+    finally:
+        flush_tracing()
 
 
 @cache
