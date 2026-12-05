@@ -941,13 +941,13 @@ requires-dist = [
     { name = "pwdlib", extras = ["argon2", "bcrypt"], specifier = "==0.4.2" },
     { name = "pycasbin", specifier = "==2.8.0" },
     { name = "pydantic", extras = ["email"], specifier = "==2.14.4" },
-    { name = "pydantic-ai-slim", extras = ["ag-ui", "anthropic", "google", "openai"], specifier = "==2.68.0" },
+    { name = "pydantic-ai-slim", extras = ["ag-ui", "anthropic", "google", "openai"], specifier = "==2.77.0" },
     { name = "pydantic-settings", specifier = "==2.16.3" },
     { name = "pygments", specifier = "==2.21.0" },
     { name = "pyjwt", specifier = "==2.15.1" },
     { name = "python-multipart", specifier = "==0.0.34" },
     { name = "redis", extras = ["hiredis"], specifier = "==8.2.0" },
-    { name = "restate-sdk", extras = ["client", "pydantic-ai", "serde"], specifier = "==1.5.2" },
+    { name = "restate-sdk", extras = ["client", "pydantic-ai", "serde"], specifier = "==1.5.5" },
     { name = "sentry-sdk", specifier = "==2.77.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = "==2.1.9" },
     { name = "tenacity", specifier = "==9.1.4" },
@@ -970,7 +970,7 @@ dev = [
     { name = "pytest-rerunfailures", specifier = "==16.7" },
     { name = "pytest-socket", specifier = "==0.8.1" },
     { name = "pytest-xprocess", specifier = "==1.0.2" },
-    { name = "restate-sdk", extras = ["harness"], specifier = "==1.5.2" },
+    { name = "restate-sdk", extras = ["harness"], specifier = "==1.5.5" },
     { name = "testcontainers", extras = ["mailpit", "minio", "ollama", "postgres", "redis"], specifier = "==4.15.0" },
     { name = "types-pygments", specifier = "==2.21.0.20261122" },
 ]
@@ -1838,21 +1838,21 @@ email = [
 
 [[package]]
 name = "pydantic-ai-harness"
-version = "0.68.0"
+version = "0.77.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "genai-prices" },
     { name = "httpx2" },
     { name = "pydantic-ai-slim" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/37/8d/cdfd58aa4b235b8d68a9a464444bbecd2e0a266d07ea8c4dc2d16cd793bf/pydantic_ai_harness-0.68.0.tar.gz", hash = "sha256:be4a33b72694ce2f4975ce20801976c1c6e9ff58a9157facc93ae2fded654ee6", size = 1573822, upload-time = "2026-11-12T02:30:18.186Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/46/e2/915a2db15e8538e67ffc2ce1e35581fbf2c72208844d287fe36bc69694b5/pydantic_ai_harness-0.77.0.tar.gz", hash = "sha256:da7d0b85d3eee5f301e1e8fd1f6d5e10b7358ef98f11dccc75e9eb4c6ba350a3", size = 1974555, upload-time = "2026-11-28T00:01:39.577Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/5f/b6a4a45e7f5ea1e2a530a349b1f73444c813ac4b83321813f83c7f926aeb/pydantic_ai_harness-0.68.0-py3-none-any.whl", hash = "sha256:b74d420a21e9cd3183eec83da63e86b8d86d53ad120fbe6e6255897819c03157", size = 1915154, upload-time = "2026-11-12T02:30:05.454Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/d8/06f1b8990924aa0d6bfb96168a90db15804602cd04a258bafcca459ee79d/pydantic_ai_harness-0.77.0-py3-none-any.whl", hash = "sha256:3242b72e08ff454c4426ef0830e225246ab2c1141c36096516dc17f792239bc0", size = 2382378, upload-time = "2026-11-28T00:01:26.233Z" },
 ]
 
 [[package]]
 name = "pydantic-ai-slim"
-version = "2.68.0"
+version = "2.77.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -1862,11 +1862,12 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "pydantic" },
     { name = "pydantic-graph" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/7c/3638e15a545b080980bafaf5efaf28764f8637a7490d6fd12b772d09a518/pydantic_ai_slim-2.68.0.tar.gz", hash = "sha256:7e545ad147ee955d3ee83532ad793570a444a3e7c290328c4809b67a32c78a01", size = 2565567, upload-time = "2026-11-12T02:30:19.822Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/48/1d2e9e5581b6f84ca86ede7bd735cd870cdc7f03af7dca581c386449ac94/pydantic_ai_slim-2.77.0.tar.gz", hash = "sha256:28ae793fb801145d97f7c7ea8e060b26e313f59e6d0972caaa147fe27827a6c0", size = 2920936, upload-time = "2026-11-28T00:01:42.376Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/04/0e/fa173c5919b410923b849d6ab36da13b44e93c0ef45a6e3f9654b17104af/pydantic_ai_slim-2.68.0-py3-none-any.whl", hash = "sha256:bb2fe81f198b77da7686f7b78c78c8a8ce966807c77d9ae277950fc20b77b165", size = 2951595, upload-time = "2026-11-12T02:30:07.59Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/05/05f6406a6aad9ca19f7daf13ec2e313063e5fea0ac60bc29e5fb3651fa23/pydantic_ai_slim-2.77.0-py3-none-any.whl", hash = "sha256:83642b33f343a4ee170cb986336226d18ab0b0da37581d76f8169b2c10e32a9d", size = 3336285, upload-time = "2026-11-28T00:01:30.054Z" },
 ]
 
 [package.optional-dependencies]
@@ -1929,7 +1930,7 @@ wheels = [
 
 [[package]]
 name = "pydantic-graph"
-version = "2.68.0"
+version = "2.77.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -1937,9 +1938,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/f4/67f8d1f42806f90c46bb902b32f537fe7fa125575b5bb7707523508eeb4b/pydantic_graph-2.68.0.tar.gz", hash = "sha256:1314df1961b0decaa39176531a7a9b63b37c437e69a6463b042e0a1924fadea8", size = 46908, upload-time = "2026-11-12T02:30:24.187Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/93/1d/d8dd6e135ea68a1b947698fb22c53b4ee4ab1be3010f75d13c578a199076/pydantic_graph-2.77.0.tar.gz", hash = "sha256:429439970c0f39105e9745e0b587860f5197cafe29bc54a5209a0016c63e299e", size = 47818, upload-time = "2026-11-28T00:01:45.719Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8e/57/203b8563d18e715e4d8d22812459d2b87f955ffa9f6c5bf813a5f67fb3b0/pydantic_graph-2.68.0-py3-none-any.whl", hash = "sha256:3428c563bb6346aeeda28a79322cfcbe4e0087d7a23881ec2f1b06a95e983f00", size = 54117, upload-time = "2026-11-12T02:30:13.278Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/96/29ca660d7163d6b57608d554fbb99d21c039b28aa3b823fafa0a08d7aec7/pydantic_graph-2.77.0-py3-none-any.whl", hash = "sha256:af69635b0d2efdbe947a146b46a2b258a8ec9f9a877d27609ffdf7311c16cc11", size = 54953, upload-time = "2026-11-28T00:01:35.587Z" },
 ]
 
 [[package]]
@@ -2221,20 +2222,20 @@ wheels = [
 
 [[package]]
 name = "restate-sdk"
-version = "1.5.2"
+version = "1.5.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7c/0b/2db2ef32e715ba7c4163c39bf63a322dbe038f5b63182c726e2cbf4a47df/restate_sdk-1.5.2.tar.gz", hash = "sha256:e093453b4b5ba7518fc2cc2db6d7c61c3213cfb2b777c367464ddcff6ecaf420", size = 796160, upload-time = "2026-11-15T12:40:57.107Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/d7/019c24cb06af959f767d29b98045129b21f77101a2b11fb92eeb40272190/restate_sdk-1.5.5.tar.gz", hash = "sha256:1a7e5050c31b0164b545feb0da7d25b75b24b546158a145abf811cab11c2fff0", size = 877194, upload-time = "2026-11-24T17:58:56.359Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/02/db/f8b5de9a61c6fa29a3c97324fedf06c36030e715a373b8a6eaa2606b1c5e/restate_sdk-1.5.2-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:05f8addfbcf95df204707c8caadcdc110468383bf64cb47a6ba6ad0a18f280ef", size = 15693751, upload-time = "2026-11-15T12:40:10.544Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/2e/80f5d6387f3e30144201e61ced45b528788db1104637a8698263dc0ba196/restate_sdk-1.5.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:44e72c5869765e13b2f3aaa2d31658f401b51ac7c2a8da6f16629d3e182db6b0", size = 14402102, upload-time = "2026-11-15T12:39:57.471Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/47/6e3fe198ee66023db3d9c0ec5ca4473843c45bc3acdf93aa807b1e29483f/restate_sdk-1.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:975c61a68f0261a7e49d430e1f0aee1d774b60be7f3d6a58ec59d1e14fc92868", size = 16460893, upload-time = "2026-11-15T12:39:39.439Z" },
-    { url = "https://files.pythonhosted.org/packages/85/a9/7828052d57f62c92c8a827b69873b5c2ab7d1100734f89925c50be50983e/restate_sdk-1.5.2-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:7388ea507a58a45e4eb7998d70306b95457bcd56635c3f49a01b01a1dd96b49c", size = 16670062, upload-time = "2026-11-15T12:39:16.573Z" },
-    { url = "https://files.pythonhosted.org/packages/33/6f/77f94d7d1079dcd29bed49e38da44c82a59f75c10a2bf0eb3c998c52e2f9/restate_sdk-1.5.2-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:e070b4f5695020eedfdecedca550131901741c04d189b72b6ebdafccfd21c394", size = 16873600, upload-time = "2026-11-15T12:40:24.054Z" },
-    { url = "https://files.pythonhosted.org/packages/ad/21/60f72f5ead38c190b3a0088e076f35bbf30fb24b908603dc93bb19bb232b/restate_sdk-1.5.2-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:18e1b97b4d458a20603ac232c1e2986d6da6ab56092d6824e4787533c71ad246", size = 17323800, upload-time = "2026-11-15T12:40:44.359Z" },
-    { url = "https://files.pythonhosted.org/packages/b3/9d/f44d35138ba6d81a2c3232ef1be0bc9e6af52ff5720a7a84b0aae6685569/restate_sdk-1.5.2-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3473930b364ad2bc96ab8f72f7a74c89052f290c37bd26a854f29b3366cccb27", size = 16463184, upload-time = "2026-11-15T12:39:41.801Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/c9/82e8795a6a50e663c37cf1ed7a57f07efe60cfd2e144acf8cbb3da514c90/restate_sdk-1.5.2-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:2537c5a20e309f448c95036ada4b169076011be9a17a58e6b915d28cd1894af3", size = 16667407, upload-time = "2026-11-15T12:39:18.903Z" },
-    { url = "https://files.pythonhosted.org/packages/90/5e/db5954bd29586acc4a75811be3869a2a3a2b47a7a80cd4b385d1c4fae038/restate_sdk-1.5.2-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:f94b6f82ba9339d3617eb0655bcea3b52ff43247fa66e9256548fa2d1bb53dd7", size = 16869975, upload-time = "2026-11-15T12:40:26.668Z" },
-    { url = "https://files.pythonhosted.org/packages/db/b2/9bfb5996d2c624372cc29577ae4c1d1f3029e60bf82d99baa4a2d9eacb83/restate_sdk-1.5.2-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:1c58c97cac32718523a97da21dce6bcddf86099d1b40f490f90025a2c5006bb8", size = 17323992, upload-time = "2026-11-15T12:40:46.434Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/6d/231d34cb9508d50f749675668c1c46122a0236b8f3b5e1f6281127f23ded/restate_sdk-1.5.5-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:f6dbf23cd16e6724ab9148e48c37ae7d5973a4320a8f6dbdb88950183012c59d", size = 15975419, upload-time = "2026-11-24T17:58:01.847Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/d3/fefd312e337522c7285942bbd2a517fa874305c8920adca4279936574778/restate_sdk-1.5.5-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:213d22980f81ede6ec8c73e04b9ffcc536a67efade8c6927bf011fcab65e5bb1", size = 14659440, upload-time = "2026-11-24T17:57:43.522Z" },
+    { url = "https://files.pythonhosted.org/packages/db/09/ba88e407e16e6251c3e5558c611d7ddb6bd8088bdacf7c01f02c01871a1a/restate_sdk-1.5.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5ace8e31cb58f70cb4382c155d70471bacec62ff4df152ab8db260b1a60c47ba", size = 16751547, upload-time = "2026-11-24T17:57:23.448Z" },
+    { url = "https://files.pythonhosted.org/packages/50/96/7e010ef7d4679546ec30b8ec00c56f0309c7c6f93127858f1af88e13e213/restate_sdk-1.5.5-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:d8b48ca6d6f4ff1715125c18fa79c3c7fd76a6f107fe0e8b3b9eb52837eaed42", size = 16956147, upload-time = "2026-11-24T17:57:00.44Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/7d/f91191c240f89f96c076c5bd6d6b05ad2e18c0e40084b12925bc47a34dab/restate_sdk-1.5.5-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:c4eb5e0f853b9daffd6031279357444372685481ed43e54e6e283f92137b4ad1", size = 17159259, upload-time = "2026-11-24T17:58:17.386Z" },
+    { url = "https://files.pythonhosted.org/packages/07/f6/240c4d58ab5c49f4a0434f41a5f9bc8d872db77efb347593cbb084f11f2d/restate_sdk-1.5.5-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:916f1a7a27720fe0af78022c49bcfa0403e81e130c9f8826bfba4083ec971374", size = 17619241, upload-time = "2026-11-24T17:58:40.772Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/00/531706917be39727a6b7714ada1b758b1d5d0f46ece578cb5f69922d423c/restate_sdk-1.5.5-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c0c95aede27547a783fc39ad432a5d2b7c6f2a3fd2c692dc22fd8a92af2b7f7c", size = 16749309, upload-time = "2026-11-24T17:57:26.139Z" },
+    { url = "https://files.pythonhosted.org/packages/23/63/add9305f694c344c534d63493a1f09f990323e998c05748632f47e12be11/restate_sdk-1.5.5-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:7b4b38ff2327a281bf01ab7aa5d3be39db386f6cf15275d0c146e9427f932446", size = 16950123, upload-time = "2026-11-24T17:57:02.932Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/8f/bc7254370f76885b860f12b129702a18a4b115ca9e6fbeb9805cf90f2edf/restate_sdk-1.5.5-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:93935af6208c9918ce0e695b3c0e1cf8925b4f5ad4168bed984e9f7ce9a9a9ca", size = 17152853, upload-time = "2026-11-24T17:58:20.003Z" },
+    { url = "https://files.pythonhosted.org/packages/23/36/c15683ca11b82075507354c142187f25998d03d34916b48809b0085fc371/restate_sdk-1.5.5-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:02cdf5efb6459d457e627f00cc60db96e1ecc15542e4aa9d45234debf8f9cfe5", size = 17606676, upload-time = "2026-11-24T17:58:44.259Z" },
 ]
 
 [package.optional-dependencies]
