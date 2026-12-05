@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -62,33 +61,23 @@ async def test_resolve_model_rejects_unsupported_identifiers(identifier: str) ->
         await resolve_model(identifier)
 
 
-async def test_available_models_discovers_configured_ollama_models(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests: list[float] = []
+async def test_available_models_hides_ollama_embedding_models(
+    httpx2_mock: Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", "http://ollama.example.test/v1")
-
-    class FakeModels:
-        async def list(self, **kwargs: object) -> SimpleNamespace:
-            timeout = kwargs.get("timeout")
-            assert isinstance(timeout, float)
-            requests.append(timeout)
-            return SimpleNamespace(data=[SimpleNamespace(id="one"), SimpleNamespace(id="two")])
-
-    class FakeProvider:
-        def __init__(self, **_kwargs: object) -> None:
-            self.client = SimpleNamespace(models=FakeModels())
-
-        async def __aenter__(self) -> FakeProvider:
-            return self
-
-        async def __aexit__(self, *_args: object) -> None:
-            return None
-
-    monkeypatch.setattr("app.agents.providers.OllamaProvider", FakeProvider)
+    httpx2_mock.get("http://ollama.example.test/api/tags").respond(
+        json={
+            "models": [
+                {"name": "chat", "capabilities": ["completion", "tools"]},
+                {"name": "embed", "capabilities": ["embedding"]},
+                {"name": "legacy"},
+            ]
+        }
+    )
     user_id = uuid.uuid4()
     credentials = FakeAgentCredentialStore()
 
-    assert await available_models(user_id, credentials, FakeCacheClient()) == ["ollama:one", "ollama:two"]
-    assert requests == [5.0]
+    assert await available_models(user_id, credentials, FakeCacheClient()) == ["ollama:chat", "ollama:legacy"]
 
 
 async def test_available_models_includes_configured_opencode_catalogs(httpx2_mock: Router) -> None:

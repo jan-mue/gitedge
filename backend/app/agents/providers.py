@@ -4,7 +4,9 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+from pydantic import BaseModel, Field
 from pydantic_ai.exceptions import UserError
+from pydantic_ai.models import create_async_httpx2_client
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.settings import ModelSettings
@@ -23,6 +25,34 @@ if TYPE_CHECKING:
     from app.clients.cache import AbstractCacheClient
 
 DISCOVERY_TIMEOUT = 5.0
+
+
+class _OllamaModel(BaseModel):
+    """The subset of Ollama's native model metadata used for filtering."""
+
+    name: str
+    capabilities: list[str] = Field(default_factory=list)
+
+
+class _OllamaTags(BaseModel):
+    """Response from Ollama's native model listing endpoint."""
+
+    models: list[_OllamaModel] = Field(default_factory=list)
+
+
+async def _ollama_models() -> list[str]:
+    """List chat-capable models from Ollama, excluding embedding-only models."""
+    base_url = settings.AGENTS_OLLAMA_BASE_URL
+    if not base_url:
+        return []
+    api_base = base_url.rstrip("/").removesuffix("/v1")
+    async with create_async_httpx2_client(timeout=DISCOVERY_TIMEOUT) as client:
+        response = await client.get(f"{api_base}/api/tags")
+        response.raise_for_status()
+    tags = _OllamaTags.model_validate(response.json())
+    return [
+        f"ollama:{model.name}" for model in tags.models if not model.capabilities or "completion" in model.capabilities
+    ]
 
 
 async def resolve_model(
@@ -61,11 +91,7 @@ async def available_models(
 ) -> list[str]:
     """List models available through the account's connections and deployment settings."""
     connections = {connection.provider: connection for connection in await credentials.list_for_user(user_id)}
-    models: list[str] = []
-    if settings.AGENTS_OLLAMA_BASE_URL:
-        async with OllamaProvider(base_url=settings.AGENTS_OLLAMA_BASE_URL) as provider:
-            response = await provider.client.models.list(timeout=DISCOVERY_TIMEOUT)
-        models.extend(f"ollama:{model.id}" for model in response.data if model.id)
+    models = await _ollama_models()
     opencode_providers = [provider for provider in OPENCODE_SERVICES if provider in connections]
     for catalog in await asyncio.gather(*(opencode_models(provider, cache) for provider in opencode_providers)):
         models.extend(catalog)
