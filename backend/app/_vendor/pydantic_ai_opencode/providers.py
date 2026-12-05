@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from os import PathLike
 from typing import TYPE_CHECKING, overload, override
 
 from pydantic_ai.profiles import ModelProfile, merge_profile
@@ -12,25 +11,28 @@ from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from app._vendor.pydantic_ai_opencode.auth import get_opencode_api_key
-from app._vendor.pydantic_ai_opencode.registry import GO_MODELS, ZEN_MODELS
 
 if TYPE_CHECKING:
+    from os import PathLike
+
     from google.genai import Client
     from httpx2 import AsyncClient
     from openai import AsyncOpenAI
     from pydantic_ai.providers.anthropic import AsyncAnthropicClient
 
+    from app._vendor.pydantic_ai_opencode.registry import WireFormat
+
 
 __all__ = [
-    "GO_BASE_URL",
     "GO_ANTHROPIC_BASE_URL",
+    "GO_BASE_URL",
     "GO_GOOGLE_BASE_URL",
-    "ZEN_BASE_URL",
     "ZEN_ANTHROPIC_BASE_URL",
+    "ZEN_BASE_URL",
     "ZEN_GOOGLE_BASE_URL",
     "OpenCodeGoAnthropicProvider",
-    "OpenCodeGoProvider",
     "OpenCodeGoGoogleProvider",
+    "OpenCodeGoProvider",
     "OpenCodeZenAnthropicProvider",
     "OpenCodeZenGoogleProvider",
     "OpenCodeZenProvider",
@@ -49,9 +51,9 @@ _OPENAI_COMPATIBLE_PROFILE = OpenAIModelProfile(
 )
 
 
-def _opencode_openai_profile(model_name: str) -> ModelProfile | None:
+def _opencode_openai_profile(model_name: str, *, wire: WireFormat | None = None) -> ModelProfile | None:
     """Return a conservative profile for OpenAI-compatible OpenCode models."""
-    if ZEN_MODELS.get(model_name) == "responses" or GO_MODELS.get(model_name) == "responses":
+    if wire == "responses":
         return openai_model_profile(model_name)
     return merge_profile(openai_model_profile(model_name), _OPENAI_COMPATIBLE_PROFILE)
 
@@ -60,7 +62,7 @@ class OpenCodeZenProvider(OpenAIProvider):
     """OpenCode Zen provider for OpenAI Responses and Chat models."""
 
     @overload
-    def __init__(self, *, openai_client: AsyncOpenAI) -> None: ...
+    def __init__(self, *, openai_client: AsyncOpenAI, wire: WireFormat | None = None) -> None: ...
 
     @overload
     def __init__(
@@ -71,6 +73,7 @@ class OpenCodeZenProvider(OpenAIProvider):
         base_url: str = ZEN_BASE_URL,
         openai_client: None = None,
         http_client: AsyncClient | None = None,
+        wire: WireFormat | None = None,
     ) -> None: ...
 
     def __init__(
@@ -81,7 +84,9 @@ class OpenCodeZenProvider(OpenAIProvider):
         base_url: str = ZEN_BASE_URL,
         openai_client: AsyncOpenAI | None = None,
         http_client: AsyncClient | None = None,
+        wire: WireFormat | None = None,
     ) -> None:
+        self._wire = wire
         if openai_client is not None:
             if api_key is not None or auth_file is not None or http_client is not None or base_url != ZEN_BASE_URL:
                 raise ValueError("Do not pass api_key, auth_file, base_url, or http_client with openai_client.")
@@ -102,6 +107,10 @@ class OpenCodeZenProvider(OpenAIProvider):
     @override
     def name(self) -> str:
         return "opencode-zen"
+
+    @override
+    def _configured_model_profile(self, model_name: str) -> ModelProfile | None:
+        return _opencode_openai_profile(model_name, wire=self._wire)
 
     @staticmethod
     @override
@@ -219,7 +228,7 @@ class OpenCodeGoProvider(OpenAIProvider):
     """OpenCode Go provider for OpenAI-compatible Chat models."""
 
     @overload
-    def __init__(self, *, openai_client: AsyncOpenAI) -> None: ...
+    def __init__(self, *, openai_client: AsyncOpenAI, wire: WireFormat | None = None) -> None: ...
 
     @overload
     def __init__(
@@ -230,6 +239,7 @@ class OpenCodeGoProvider(OpenAIProvider):
         base_url: str = GO_BASE_URL,
         openai_client: None = None,
         http_client: AsyncClient | None = None,
+        wire: WireFormat | None = None,
     ) -> None: ...
 
     def __init__(
@@ -240,7 +250,9 @@ class OpenCodeGoProvider(OpenAIProvider):
         base_url: str = GO_BASE_URL,
         openai_client: AsyncOpenAI | None = None,
         http_client: AsyncClient | None = None,
+        wire: WireFormat | None = None,
     ) -> None:
+        self._wire = wire
         if openai_client is not None:
             if api_key is not None or auth_file is not None or http_client is not None or base_url != GO_BASE_URL:
                 raise ValueError("Do not pass api_key, auth_file, base_url, or http_client with openai_client.")
@@ -261,6 +273,10 @@ class OpenCodeGoProvider(OpenAIProvider):
     @override
     def name(self) -> str:
         return "opencode-go"
+
+    @override
+    def _configured_model_profile(self, model_name: str) -> ModelProfile | None:
+        return _opencode_openai_profile(model_name, wire=self._wire)
 
     @staticmethod
     @override

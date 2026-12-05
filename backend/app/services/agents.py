@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from app.agents.catalog import AGENT_PROVIDERS
 from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
+from app.clients.cache import NoopCacheClient
 from app.entities.agents import AgentConversation, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.schemas.agents import ConversationPublic, CredentialPublic
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 
     from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agents import AgentConversationStore, AgentRunStore
+    from app.clients.cache import AbstractCacheClient
     from app.entities.users import User
     from app.schemas.agents import ConversationCreate, ConversationUpdate, CredentialCreate, RunCreate
 
@@ -30,13 +32,15 @@ class AgentService:
         conversation_store: ConversationStore,
         credentials: AgentCredentialStore,
         invocations: AgentInvocationClient | None = None,
+        cache: AbstractCacheClient | None = None,
     ) -> None:
-        """Inject storage, credentials, and the durable submission boundary."""
+        """Inject storage, credentials, the durable submission boundary, and shared cache."""
         self.invocations = invocations or RestateInvocationClient()
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
         self.credentials = credentials
+        self.cache = cache or NoopCacheClient()
 
     async def conversation(self, conversation_id: uuid.UUID, user: User) -> AgentConversation:
         """Authorize history, submissions, and event replay identically."""
@@ -47,7 +51,7 @@ class AgentService:
 
     async def models(self, user: User) -> list[str]:
         """List models available through the account's configured connections."""
-        return await available_models(user.id, self.credentials)
+        return await available_models(user.id, self.credentials, self.cache)
 
     async def provider_connections(self, user: User) -> list[CredentialPublic]:
         """List connection metadata without secret material."""
@@ -83,7 +87,7 @@ class AgentService:
         conversation = await self.conversation(conversation_id, user)
         if conversation.archived:
             raise ConflictError("This conversation is archived")
-        if body.model not in await available_models(user.id, self.credentials):
+        if body.model not in await available_models(user.id, self.credentials, self.cache):
             raise InvalidInputError("Model is not configured")
         agent_run = await self.runs.request(conversation.id, str(body.request_id))
         if agent_run is None:

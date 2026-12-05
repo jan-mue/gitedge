@@ -1,5 +1,6 @@
 """Per-account model resolution for Ollama and OpenCode."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -18,11 +19,12 @@ if TYPE_CHECKING:
     from pydantic_ai.models import Model
 
     from app.clients.agent_credentials import AgentCredentialStore
+    from app.clients.cache import AbstractCacheClient
 
 DISCOVERY_TIMEOUT = 5.0
 
 
-def resolve_model(
+async def resolve_model(
     identifier: str,
     *,
     secret: str | None = None,
@@ -43,7 +45,7 @@ def resolve_model(
         headers = {"User-Agent": "GitEdge/0.1.0"}
         if session_id is not None:
             headers["x-opencode-session"] = session_id
-        return opencode_model(
+        return await opencode_model(
             f"{OPENCODE_SERVICES[provider]}/{model}",
             api_key=secret,
             settings=ModelSettings(extra_headers=headers),
@@ -51,7 +53,11 @@ def resolve_model(
     raise UserError("Unsupported model provider")
 
 
-async def available_models(user_id: uuid.UUID, credentials: AgentCredentialStore) -> list[str]:
+async def available_models(
+    user_id: uuid.UUID,
+    credentials: AgentCredentialStore,
+    cache: AbstractCacheClient,
+) -> list[str]:
     """List models available through the account's configured connections."""
     connections = {connection.provider: connection for connection in await credentials.list_for_user(user_id)}
     models: list[str] = []
@@ -60,9 +66,9 @@ async def available_models(user_id: uuid.UUID, credentials: AgentCredentialStore
         async with OllamaProvider(base_url=ollama.base_url, api_key=credentials.decrypt(ollama)) as provider:
             response = await provider.client.models.list(timeout=DISCOVERY_TIMEOUT)
         models.extend(f"ollama:{model.id}" for model in response.data if model.id)
-    for provider in OPENCODE_SERVICES:
-        if provider in connections:
-            models.extend(opencode_models(provider))
+    opencode_providers = [provider for provider in OPENCODE_SERVICES if provider in connections]
+    for catalog in await asyncio.gather(*(opencode_models(provider, cache) for provider in opencode_providers)):
+        models.extend(catalog)
     return list(dict.fromkeys(models))
 
 
@@ -79,10 +85,11 @@ async def chat_model(
     connection = await credentials.connection(user_id, provider)
     if connection is None:
         raise UserError(f"Configure {provider} in AI credentials")
-    async with resolve_model(
+    model = await resolve_model(
         identifier,
         secret=credentials.decrypt(connection),
         base_url=connection.base_url,
         session_id=session_id,
-    ) as model:
+    )
+    async with model:
         yield model

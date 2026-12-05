@@ -10,6 +10,7 @@ from app.entities.users import User
 from app.exceptions import ConflictError, InvalidInputError
 from app.schemas.agents import RunCreate
 from app.services.agents import AgentService
+from tests.unit.utils.fakes import FakeCacheClient
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -145,6 +146,27 @@ async def test_delete_conversation_removes_messages_and_conversation(fake_stores
 
     assert await messages.load(str(conversation.id), scope=str(user.id)) is None
     assert fake_stores.agent_conversations.deleted == [conversation]
+
+
+async def test_models_uses_the_injected_cache(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+    available = mocker.patch(
+        "app.services.agents.available_models",
+        new=mocker.AsyncMock(return_value=["opencode-zen:gpt-5.5"]),
+    )
+    cache = FakeCacheClient()
+    service = AgentService(
+        fake_stores.agent_conversations,
+        fake_stores.agent_runs,
+        InMemoryConversationStore(),
+        fake_stores.agent_credentials,
+        fake_stores.agent_invocations,
+        cache,
+    )
+    user = User(id=uuid.uuid4())
+
+    assert await service.models(user) == ["opencode-zen:gpt-5.5"]
+
+    available.assert_awaited_once_with(user.id, fake_stores.agent_credentials, cache)
 
 
 async def test_delete_conversation_waits_for_active_run(fake_stores: FakeStores) -> None:

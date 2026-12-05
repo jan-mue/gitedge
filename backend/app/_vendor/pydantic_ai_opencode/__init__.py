@@ -15,8 +15,6 @@ from app._vendor.pydantic_ai_opencode.providers import (
     OpenCodeZenProvider,
 )
 from app._vendor.pydantic_ai_opencode.registry import (
-    GO_MODELS,
-    ZEN_MODELS,
     ModelInfo,
     ServiceName,
     WireFormat,
@@ -27,9 +25,7 @@ from app._vendor.pydantic_ai_opencode.registry import (
 
 __all__ = [
     "GO_BASE_URL",
-    "GO_MODELS",
     "ZEN_BASE_URL",
-    "ZEN_MODELS",
     "ModelInfo",
     "OpenCodeAuthError",
     "OpenCodeGoAnthropicProvider",

@@ -124,6 +124,7 @@ class Settings(BaseSettings):
     CACHE_NAMESPACE: str = "gitedge"
     CACHE_TTL: int = 60
     CACHE_IMMUTABLE_TTL: int = 31536000
+    OPENCODE_MODELS_CACHE_TTL: int = 900
 
     # Blob storage settings
     BLOB_STORAGE_KIND: Literal["vercel", "s3"] = "s3"

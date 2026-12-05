@@ -155,9 +155,10 @@ def get_agent_service(
     conversation_store: ConversationStoreDep,
     credentials: AgentCredentialStoreDep,
     invocations: AgentInvocationClientDep,
+    cache: CacheClientDep,
 ) -> AgentService:
     """Wire agent stores using request-scoped dependencies."""
-    return AgentService(conversations, runs, conversation_store, credentials, invocations)
+    return AgentService(conversations, runs, conversation_store, credentials, invocations, cache)
 
 
 AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]
