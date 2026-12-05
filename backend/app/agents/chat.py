@@ -9,8 +9,6 @@ from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
 
-from app.agents.providers import resolve_model
-
 if TYPE_CHECKING:
     from pydantic_ai.models import Model
 
@@ -47,13 +45,9 @@ class ConversationTitle(BaseModel):
         return cleaned
 
 
-def create_chat_agent(model: str | Model, instructions: str = "") -> Agent[AgentDeps, str]:
+def create_chat_agent(model: Model, instructions: str = "") -> Agent[AgentDeps, str]:
     """Build the default chat agent without tools or compute capabilities."""
-    return Agent(
-        resolve_model(model) if isinstance(model, str) else model,
-        deps_type=AgentDeps,
-        instructions=instructions or DEFAULT_INSTRUCTIONS,
-    )
+    return Agent(model, deps_type=AgentDeps, instructions=instructions or DEFAULT_INSTRUCTIONS)
 
 
 async def generate_conversation_title(model: Model, prompt: str) -> str:

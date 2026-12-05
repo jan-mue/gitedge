@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 ReasoningEffort = Literal["none", "low", "medium", "high"]
 
@@ -57,3 +57,29 @@ class ConversationUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     pinned: bool | None = None
     archived: bool | None = None
+
+
+class CredentialCreate(BaseModel):
+    """Provider settings and a secret that cannot be read back."""
+
+    label: str = Field(min_length=1, max_length=200)
+    secret: SecretStr | None = Field(default=None, max_length=100_000)
+
+
+class CredentialPublic(BaseModel):
+    """Safe provider connection metadata."""
+
+    model_config = ConfigDict(from_attributes=True)
+    provider: str
+    label: str
+    base_url: str | None = None
+    editable: bool = True
+
+
+class ProviderPublic(BaseModel):
+    """A provider without any secret material."""
+
+    provider: str
+    label: str
+    editable: bool
+    secret_required: bool

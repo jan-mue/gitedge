@@ -2,7 +2,7 @@
 
 import { http, type HttpHandler, HttpResponse, type HttpResponseResolver, type RequestHandlerOptions as RequestHandlerOptions2 } from 'msw';
 
-import type { activityGetFeedResponses, activityGetRepositoryActivityResponses, activityGetRepositoryActivityStatisticsResponses, agentsCancelRunResponses, agentsConversationsResponses, agentsCreateConversationData, agentsCreateConversationResponses, agentsDeleteConversationResponses, agentsEventsResponses, agentsMessagesResponses, agentsModelsResponses, agentsRunsResponses, agentsStatusResponses, agentsSubmitData, agentsSubmitResponses, agentsUpdateConversationData, agentsUpdateConversationResponses, authorizationCreateTeamData, authorizationCreateTeamResponses, authorizationDeleteTeamResponses, authorizationGetOrganizationPermissionsResponses, authorizationGetPermissionsResponses, authorizationListCollaboratorsResponses, authorizationListCollaboratorTeamsResponses, authorizationListMembersResponses, authorizationListTeamMembersResponses, authorizationListTeamsResponses, authorizationRemoveCollaboratorResponses, authorizationRemoveMemberResponses, authorizationRemoveTeamMemberResponses, authorizationSearchCollaboratorCandidatesResponses, authorizationSearchMemberCandidatesResponses, authorizationSetCollaboratorData, authorizationSetCollaboratorResponses, authorizationSetMemberData, authorizationSetMemberResponses, authorizationSetTeamMemberResponses, ClientOptions, commentsAddReactionData, commentsAddReactionResponses, commentsCreateCommentData, commentsCreateCommentResponses, commentsDeleteCommentResponses, commentsListCommentsResponses, commentsListReactionsResponses, commentsRemoveReactionData, commentsRemoveReactionResponses, commentsUpdateCommentData, commentsUpdateCommentResponses, forksForkRepositoryData, forksForkRepositoryResponses, forksListForksResponses, gitGetHeadResponses, gitGetInfoPacksResponses, gitGetInfoRefsResponses, gitGetLooseObjectResponses, gitGetPackFileResponses, gitGitReceivePackResponses, gitGitUploadPackResponses, loginLoginAccessTokenData, loginLoginAccessTokenResponses, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordResponses, loginTestTokenResponses, notificationsArchiveRepositoryResponses, notificationsGetPreferencesResponses, notificationsGetRepositoryPreferencesResponses, notificationsListNotificationsResponses, notificationsMarkAllReadResponses, notificationsSetPreferencesData, notificationsSetPreferencesResponses, notificationsSetRepositoryPreferencesData, notificationsSetRepositoryPreferencesResponses, notificationsUpdateNotificationsData, notificationsUpdateNotificationsResponses, organizationsCreateOrganizationData, organizationsCreateOrganizationResponses, organizationsListOrganizationsResponses, personalAccessTokensCreateTokenData, personalAccessTokensCreateTokenResponses, personalAccessTokensListTokensResponses, personalAccessTokensRepositoryOptionsResponses, personalAccessTokensRevokeTokenData, personalAccessTokensRevokeTokenResponses, personalAccessTokensRotateTokenData, personalAccessTokensRotateTokenResponses, privateCreateUserData, privateCreateUserResponses, profilesListUserRepositoriesResponses, profilesListUserStarredRepositoriesResponses, profilesReadUserByUsernameResponses, releasesCreateReleaseData, releasesCreateReleaseResponses, releasesGetReleaseResponses, releasesListReleasesResponses, releasesListTagsResponses, releasesUpdateReleaseData, releasesUpdateReleaseResponses, repositoriesCompareRevisionsResponses, repositoriesCreateIssueData, repositoriesCreateIssueResponses, repositoriesCreatePullRequestData, repositoriesCreatePullRequestResponses, repositoriesCreateRepositoryData, repositoriesCreateRepositoryResponses, repositoriesDeleteRepositoryResponses, repositoriesGetBlameResponses, repositoriesGetBlobResponses, repositoriesGetCommitResponses, repositoriesGetDiffFileResponses, repositoriesGetFileIndexResponses, repositoriesGetIssueResponses, repositoriesGetPullRequestCommitsResponses, repositoriesGetPullRequestEventsResponses, repositoriesGetPullRequestFilesResponses, repositoriesGetPullRequestMergeabilityResponses, repositoriesGetPullRequestResponses, repositoriesGetRawResponses, repositoriesGetReadmeResponses, repositoriesGetRepositoryInfoResponses, repositoriesGetRepositoryResponses, repositoriesGetSourceResponses, repositoriesGetStatisticsResponses, repositoriesGetTreeResponses, repositoriesListBranchesResponses, repositoriesListCommitsResponses, repositoriesListIssuesResponses, repositoriesListPullRequestsResponses, repositoriesListRepositoriesResponses, repositoriesMergePullRequestData, repositoriesMergePullRequestResponses, repositoriesUpdateIssueData, repositoriesUpdateIssueResponses, repositoriesUpdatePullRequestData, repositoriesUpdatePullRequestResponses, repositoriesUpdateRepositoryData, repositoriesUpdateRepositoryResponses, reviewsGetCommentContextResponses, reviewsGetWorkspaceResponses, reviewsListReviewsResponses, reviewsMarkReviewedData, reviewsMarkReviewedResponses, reviewsReplyToReviewData, reviewsReplyToReviewResponses, reviewsSaveDraftData, reviewsSaveDraftResponses, reviewsSubmitReviewData, reviewsSubmitReviewResponses, starsGetStarStateResponses, starsListStargazersResponses, starsListStarredRepositoriesResponses, starsStarRepositoryResponses, starsUnstarRepositoryResponses, usersCreateUserData, usersCreateUserResponses, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserMeResponses, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserMeData, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckResponses, utilsPreviewMarkdownData, utilsPreviewMarkdownResponses, utilsTestEmailResponses, watchersGetWatchStateResponses, watchersListWatchersResponses, watchersUnwatchRepositoryResponses, watchersWatchRepositoryResponses } from './types.gen';
+import type { activityGetFeedResponses, activityGetRepositoryActivityResponses, activityGetRepositoryActivityStatisticsResponses, agentsCancelRunResponses, agentsConversationsResponses, agentsCreateConversationData, agentsCreateConversationResponses, agentsCredentialsResponses, agentsDeleteConversationResponses, agentsEventsResponses, agentsMessagesResponses, agentsModelsResponses, agentsProvidersResponses, agentsRemoveCredentialsResponses, agentsRunsResponses, agentsSaveCredentialsData, agentsSaveCredentialsResponses, agentsStatusResponses, agentsSubmitData, agentsSubmitResponses, agentsUpdateConversationData, agentsUpdateConversationResponses, authorizationCreateTeamData, authorizationCreateTeamResponses, authorizationDeleteTeamResponses, authorizationGetOrganizationPermissionsResponses, authorizationGetPermissionsResponses, authorizationListCollaboratorsResponses, authorizationListCollaboratorTeamsResponses, authorizationListMembersResponses, authorizationListTeamMembersResponses, authorizationListTeamsResponses, authorizationRemoveCollaboratorResponses, authorizationRemoveMemberResponses, authorizationRemoveTeamMemberResponses, authorizationSearchCollaboratorCandidatesResponses, authorizationSearchMemberCandidatesResponses, authorizationSetCollaboratorData, authorizationSetCollaboratorResponses, authorizationSetMemberData, authorizationSetMemberResponses, authorizationSetTeamMemberResponses, ClientOptions, commentsAddReactionData, commentsAddReactionResponses, commentsCreateCommentData, commentsCreateCommentResponses, commentsDeleteCommentResponses, commentsListCommentsResponses, commentsListReactionsResponses, commentsRemoveReactionData, commentsRemoveReactionResponses, commentsUpdateCommentData, commentsUpdateCommentResponses, forksForkRepositoryData, forksForkRepositoryResponses, forksListForksResponses, gitGetHeadResponses, gitGetInfoPacksResponses, gitGetInfoRefsResponses, gitGetLooseObjectResponses, gitGetPackFileResponses, gitGitReceivePackResponses, gitGitUploadPackResponses, loginLoginAccessTokenData, loginLoginAccessTokenResponses, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordResponses, loginTestTokenResponses, notificationsArchiveRepositoryResponses, notificationsGetPreferencesResponses, notificationsGetRepositoryPreferencesResponses, notificationsListNotificationsResponses, notificationsMarkAllReadResponses, notificationsSetPreferencesData, notificationsSetPreferencesResponses, notificationsSetRepositoryPreferencesData, notificationsSetRepositoryPreferencesResponses, notificationsUpdateNotificationsData, notificationsUpdateNotificationsResponses, organizationsCreateOrganizationData, organizationsCreateOrganizationResponses, organizationsListOrganizationsResponses, personalAccessTokensCreateTokenData, personalAccessTokensCreateTokenResponses, personalAccessTokensListTokensResponses, personalAccessTokensRepositoryOptionsResponses, personalAccessTokensRevokeTokenData, personalAccessTokensRevokeTokenResponses, personalAccessTokensRotateTokenData, personalAccessTokensRotateTokenResponses, privateCreateUserData, privateCreateUserResponses, profilesListUserRepositoriesResponses, profilesListUserStarredRepositoriesResponses, profilesReadUserByUsernameResponses, releasesCreateReleaseData, releasesCreateReleaseResponses, releasesGetReleaseResponses, releasesListReleasesResponses, releasesListTagsResponses, releasesUpdateReleaseData, releasesUpdateReleaseResponses, repositoriesCompareRevisionsResponses, repositoriesCreateIssueData, repositoriesCreateIssueResponses, repositoriesCreatePullRequestData, repositoriesCreatePullRequestResponses, repositoriesCreateRepositoryData, repositoriesCreateRepositoryResponses, repositoriesDeleteRepositoryResponses, repositoriesGetBlameResponses, repositoriesGetBlobResponses, repositoriesGetCommitResponses, repositoriesGetDiffFileResponses, repositoriesGetFileIndexResponses, repositoriesGetIssueResponses, repositoriesGetPullRequestCommitsResponses, repositoriesGetPullRequestEventsResponses, repositoriesGetPullRequestFilesResponses, repositoriesGetPullRequestMergeabilityResponses, repositoriesGetPullRequestResponses, repositoriesGetRawResponses, repositoriesGetReadmeResponses, repositoriesGetRepositoryInfoResponses, repositoriesGetRepositoryResponses, repositoriesGetSourceResponses, repositoriesGetStatisticsResponses, repositoriesGetTreeResponses, repositoriesListBranchesResponses, repositoriesListCommitsResponses, repositoriesListIssuesResponses, repositoriesListPullRequestsResponses, repositoriesListRepositoriesResponses, repositoriesMergePullRequestData, repositoriesMergePullRequestResponses, repositoriesUpdateIssueData, repositoriesUpdateIssueResponses, repositoriesUpdatePullRequestData, repositoriesUpdatePullRequestResponses, repositoriesUpdateRepositoryData, repositoriesUpdateRepositoryResponses, reviewsGetCommentContextResponses, reviewsGetWorkspaceResponses, reviewsListReviewsResponses, reviewsMarkReviewedData, reviewsMarkReviewedResponses, reviewsReplyToReviewData, reviewsReplyToReviewResponses, reviewsSaveDraftData, reviewsSaveDraftResponses, reviewsSubmitReviewData, reviewsSubmitReviewResponses, starsGetStarStateResponses, starsListStargazersResponses, starsListStarredRepositoriesResponses, starsStarRepositoryResponses, starsUnstarRepositoryResponses, usersCreateUserData, usersCreateUserResponses, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserMeResponses, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserMeData, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckResponses, utilsPreviewMarkdownData, utilsPreviewMarkdownResponses, utilsTestEmailResponses, watchersGetWatchStateResponses, watchersListWatchersResponses, watchersUnwatchRepositoryResponses, watchersWatchRepositoryResponses } from './types.gen';
 
 export type RequestHandlerOptions = RequestHandlerOptions2 & {
     baseUrl?: ClientOptions['baseUrl'];
@@ -4015,6 +4015,122 @@ export function handleAgentsModels(response?: HandleAgentsModelsResponse | HttpR
     }, options);
 }
 
+export type HandleAgentsProvidersResponse = {
+    body: agentsProvidersResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/providers` operation.
+ */
+export function handleAgentsProviders(response?: HandleAgentsProvidersResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/providers`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsCredentialsResponse = {
+    body: agentsCredentialsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/credentials` operation.
+ */
+export function handleAgentsCredentials(response?: HandleAgentsCredentialsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/credentials`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsRemoveCredentialsResponse = {
+    body: agentsRemoveCredentialsResponses[204];
+    status?: 204;
+};
+
+/**
+ * Handler for the `DELETE /api/v1/agents/credentials/{provider}` operation.
+ */
+export function handleAgentsRemoveCredentials(response?: HandleAgentsRemoveCredentialsResponse | HttpResponseResolver<{
+    provider: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.delete<{
+        provider: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/credentials/:provider`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return new HttpResponse(body, { status: response?.status ?? 204 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsSaveCredentialsResponse = {
+    body: agentsSaveCredentialsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/v1/agents/credentials/{provider}` operation.
+ */
+export function handleAgentsSaveCredentials(response?: HandleAgentsSaveCredentialsResponse | HttpResponseResolver<{
+    provider: string;
+}, agentsSaveCredentialsData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<{
+        provider: string;
+    }, agentsSaveCredentialsData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/credentials/:provider`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
 export type HandleAgentsConversationsResponse = {
     body: agentsConversationsResponses[200];
     status?: 200;
@@ -4823,6 +4939,22 @@ export type MswHandlerFactories = {
      */
     agentsModels: typeof handleAgentsModels;
     /**
+     * Handler for the `GET /api/v1/agents/providers` operation.
+     */
+    agentsProviders: typeof handleAgentsProviders;
+    /**
+     * Handler for the `GET /api/v1/agents/credentials` operation.
+     */
+    agentsCredentials: typeof handleAgentsCredentials;
+    /**
+     * Handler for the `DELETE /api/v1/agents/credentials/{provider}` operation.
+     */
+    agentsRemoveCredentials: typeof handleAgentsRemoveCredentials;
+    /**
+     * Handler for the `PUT /api/v1/agents/credentials/{provider}` operation.
+     */
+    agentsSaveCredentials: typeof handleAgentsSaveCredentials;
+    /**
      * Handler for the `GET /api/v1/agents/conversations` operation.
      */
     agentsConversations: typeof handleAgentsConversations;
@@ -5005,6 +5137,10 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         utilsHealthCheck: wrap(handleUtilsHealthCheck),
         privateCreateUser: wrap(handlePrivateCreateUser),
         agentsModels: wrap(handleAgentsModels),
+        agentsProviders: wrap(handleAgentsProviders),
+        agentsCredentials: wrap(handleAgentsCredentials),
+        agentsRemoveCredentials: wrap(handleAgentsRemoveCredentials),
+        agentsSaveCredentials: wrap(handleAgentsSaveCredentials),
         agentsConversations: wrap(handleAgentsConversations),
         agentsCreateConversation: wrap(handleAgentsCreateConversation),
         agentsRuns: wrap(handleAgentsRuns),
@@ -5111,6 +5247,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.usersUpdatePasswordMe, overrides.usersUpdatePasswordMe),
             invoke(pick.starsListStarredRepositories, overrides.starsListStarredRepositories),
             invoke(pick.activityGetFeed, overrides.activityGetFeed),
+            invoke(pick.agentsRemoveCredentials, overrides.agentsRemoveCredentials),
+            invoke(pick.agentsSaveCredentials, overrides.agentsSaveCredentials),
             invoke(pick.agentsStatus, overrides.agentsStatus),
             invoke(pick.agentsDeleteConversation, overrides.agentsDeleteConversation),
             invoke(pick.agentsUpdateConversation, overrides.agentsUpdateConversation),
@@ -5144,6 +5282,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.utilsHealthCheck, overrides.utilsHealthCheck),
             invoke(pick.privateCreateUser, overrides.privateCreateUser),
             invoke(pick.agentsModels, overrides.agentsModels),
+            invoke(pick.agentsProviders, overrides.agentsProviders),
+            invoke(pick.agentsCredentials, overrides.agentsCredentials),
             invoke(pick.agentsConversations, overrides.agentsConversations),
             invoke(pick.agentsCreateConversation, overrides.agentsCreateConversation),
             invoke(pick.loginRecoverPassword, overrides.loginRecoverPassword),

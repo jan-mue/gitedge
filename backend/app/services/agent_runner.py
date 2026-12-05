@@ -27,6 +27,7 @@ from pydantic_ai.conversation_store import ConversationConflict
 from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import StreamedResponse
+from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
 from pydantic_ai.usage import UsageLimits
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
 
     from app.clients.activity import ActivityStore
     from app.clients.agent_conversations import PostgresConversationStore
+    from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agent_streams import AgentEventStore
     from app.clients.agents import AgentConversationStore, AgentRunStore
     from app.clients.users import UserStore
@@ -77,6 +79,15 @@ def failure_code(error: Exception) -> str:
     return type(error).__name__
 
 
+def model_settings_for(model: Model, reasoning_effort: ReasoningEffort) -> ModelSettings:
+    """Request readable reasoning summaries where the provider supports them."""
+    if reasoning_effort == "none":
+        return ModelSettings(thinking=False)
+    if isinstance(model, OpenAIResponsesModel):
+        return OpenAIResponsesModelSettings(thinking=reasoning_effort, openai_reasoning_summary="detailed")
+    return ModelSettings(thinking=reasoning_effort, thinking_summary=True)
+
+
 async def persist_conversation(
     conversations: PostgresConversationStore,
     result: AgentRunResult,
@@ -100,14 +111,16 @@ class AgentRunnerService:
         conversations: AgentConversationStore,
         runs: AgentRunStore,
         conversation_store: PostgresConversationStore,
+        credentials: AgentCredentialStore,
         activities: ActivityStore,
         notifications: NotificationService,
         users: UserStore,
     ) -> None:
-        """Bind the authorization, persistence, and notification stores."""
+        """Bind the authorization, persistence, credential, and notification stores."""
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
+        self.credentials = credentials
         self.activities = activities
         self.notifications = notifications
         self.users = users
@@ -183,7 +196,12 @@ class AgentRunnerService:
                 model=data["model"],
                 reasoning_effort=data["reasoning_effort"],
             )
-            async with chat_model(request.model) as model:
+            async with chat_model(
+                request.model,
+                request.user_id,
+                self.credentials,
+                session_id=request.conversation_id,
+            ) as model:
                 if await deps.streams.cancelled(run_id):
                     raise RunCancelled("Run stopped")
                 started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
@@ -259,7 +277,7 @@ class AgentRunnerService:
         run_id: str,
         conversation_id: str,
         prompt: str,
-        model: str | Model,
+        model: Model,
         reasoning_effort: ReasoningEffort = "high",
         instructions: str = "",
         conversation: Conversation | None = None,
@@ -273,6 +291,7 @@ class AgentRunnerService:
             conversation_id=conversation_id,
             prompt=prompt,
             reasoning_effort=reasoning_effort,
+            model_settings=model_settings_for(model, reasoning_effort),
             conversation=conversation,
             finish_stream=finish_stream,
         )
@@ -286,6 +305,7 @@ class AgentRunnerService:
         conversation_id: str,
         prompt: str,
         reasoning_effort: ReasoningEffort = "high",
+        model_settings: ModelSettings | None = None,
         conversation: Conversation | None = None,
         finish_stream: bool = True,
     ) -> AgentRunResult:
@@ -376,7 +396,11 @@ class AgentRunnerService:
                 prompt,
                 run_id=run_id,
                 conversation=conversation,
-                model_settings=ModelSettings(thinking=False if reasoning_effort == "none" else reasoning_effort),
+                model_settings=model_settings
+                or ModelSettings(
+                    thinking=False if reasoning_effort == "none" else reasoning_effort,
+                    thinking_summary=reasoning_effort != "none",
+                ),
                 usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
                 # Redis already journals/deduplicates events; the SDK's auto-wrap callback
                 # returns an unawaited coroutine in restate-sdk 1.5.2.

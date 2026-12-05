@@ -81,9 +81,9 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
-    AGENTS_OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
+    AGENTS_OLLAMA_BASE_URL: str | None = None
     RESTATE_INGRESS_URL: str = "http://localhost:8080"
     RESTATE_ADMIN_URL: str = "http://localhost:9070"
     RESTATE_AUTH_TOKEN: str = ""
@@ -91,6 +91,7 @@ class Settings(BaseSettings):
 
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = secrets.token_urlsafe(32)
+    AGENT_CREDENTIALS_KEY: str
     # 60 minutes * 24 hours * 8 days = 8 days
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     # Allow public self-service sign-ups via POST /users/signup.
@@ -125,6 +126,7 @@ class Settings(BaseSettings):
     CACHE_NAMESPACE: str = "gitedge"
     CACHE_TTL: int = 60
     CACHE_IMMUTABLE_TTL: int = 31536000
+    OPENCODE_MODELS_CACHE_TTL: int = 900
 
     # Blob storage settings
     BLOB_STORAGE_KIND: Literal["vercel", "s3"] = "s3"
@@ -177,6 +179,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _enforce_non_default_secrets(self) -> Self:
         self._check_default_secret("SECRET_KEY", self.SECRET_KEY)
+        self._check_default_secret("AGENT_CREDENTIALS_KEY", self.AGENT_CREDENTIALS_KEY)
         for host in self.DATABASE_URL.hosts():
             self._check_default_secret("DATABASE_URL password", host["password"])
         self._check_default_secret("FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD)

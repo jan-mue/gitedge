@@ -20,6 +20,7 @@ from upstash_redis.asyncio import Redis as UpstashRedis
 
 from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
@@ -124,6 +125,14 @@ def get_conversation_store(conversations: SQLAgentConversationStoreDep) -> Conve
 ConversationStoreDep = Annotated[ConversationStore, Depends(get_conversation_store)]
 
 
+def get_agent_credential_store(session: SessionDep) -> AgentCredentialStore:
+    """Store encrypted agent provider connections per account."""
+    return SQLAgentCredentialStore(session)
+
+
+AgentCredentialStoreDep = Annotated[AgentCredentialStore, Depends(get_agent_credential_store)]
+
+
 def get_agent_run_store(session: SessionDep) -> AgentRunStore:
     """Store durable agent runs in the request database or an in-memory override."""
     return SQLAgentRunStore(session)
@@ -144,10 +153,12 @@ def get_agent_service(
     conversations: AgentConversationStoreDep,
     runs: AgentRunStoreDep,
     conversation_store: ConversationStoreDep,
+    credentials: AgentCredentialStoreDep,
     invocations: AgentInvocationClientDep,
+    cache: CacheClientDep,
 ) -> AgentService:
     """Wire agent stores using request-scoped dependencies."""
-    return AgentService(conversations, runs, conversation_store, invocations)
+    return AgentService(conversations, runs, conversation_store, credentials, invocations, cache)
 
 
 AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]

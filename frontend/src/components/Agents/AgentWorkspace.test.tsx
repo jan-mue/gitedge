@@ -17,19 +17,46 @@ const routerSearch = vi.hoisted(() => ({ conversation: undefined as string | und
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useSearch: () => routerSearch }))
 
 const conversationId = "11111111-1111-4111-8111-111111111111"
-const models = ["ollama:qwen2.5:0.5b", "ollama:qwen3.6:35b-a3b"]
+const models = ["ollama:qwen2.5:0.5b", "ollama:qwen3.6:35b-a3b", "opencode-go:kimi-k2", "opencode-zen:gpt-5"]
 
 describe("agent workspace", () => {
-  test("lists only configured Ollama models", async () => {
+  test("lists the account's configured models", async () => {
     routerSearch.conversation = undefined
     server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
     const { user } = render(<AgentWorkspace />)
     const trigger = screen.getByRole("button", { name: "Model and reasoning" })
     await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
     await user.click(trigger)
-    expect(await screen.findByRole("menuitemradio", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitemradio", { name: "None" })).toBeInTheDocument()
-    expect(screen.getByRole("menuitemradio", { name: "High" })).toBeChecked()
+    expect(await screen.findByRole("option", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "None" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "High" })).toBeChecked()
+  })
+
+  test("groups models by provider and filters them", async () => {
+    routerSearch.conversation = undefined
+    server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
+    const { user } = render(<AgentWorkspace />)
+    await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
+    expect(await screen.findByRole("group", { name: "OpenCode Go" })).toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "OpenCode Zen" })).toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "Ollama" })).toBeInTheDocument()
+
+    await user.type(screen.getByRole("textbox", { name: "Search models" }), "kimi")
+    expect(screen.getByRole("group", { name: "OpenCode Go" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Kimi K2" })).toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "OpenCode Zen" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "Ollama" })).not.toBeInTheDocument()
+
+    await user.clear(screen.getByRole("textbox", { name: "Search models" }))
+    await user.type(screen.getByRole("textbox", { name: "Search models" }), "ollama")
+    expect(screen.getByRole("group", { name: "Ollama" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Qwen2.5 0.5b" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "OpenCode Go" })).not.toBeInTheDocument()
+
+    await user.clear(screen.getByRole("textbox", { name: "Search models" }))
+    await user.type(screen.getByRole("textbox", { name: "Search models" }), "not-a-model")
+    expect(screen.getByRole("status")).toHaveTextContent("No models found")
   })
 
   test("creates a chat and submits its first run", async () => {
@@ -73,7 +100,7 @@ describe("agent workspace", () => {
     )
     const { user } = render(<AgentWorkspace />)
     await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
-    await user.click(await screen.findByRole("menuitemradio", { name: "Low" }))
+    await user.click(await screen.findByRole("radio", { name: "Low" }))
     await user.type(screen.getByLabelText("Message agent"), "Hello")
     await user.click(screen.getByRole("button", { name: "Send message" }))
     await waitFor(() => expect(submitted).toHaveLength(1))

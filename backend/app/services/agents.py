@@ -3,19 +3,24 @@
 import uuid
 from typing import TYPE_CHECKING
 
+from app.agents.catalog import agent_providers
 from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
+from app.clients.cache import NoopCacheClient
+from app.config import settings
 from app.entities.agents import AgentConversation, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.schemas.agents import ConversationPublic
+from app.schemas.agents import ConversationPublic, CredentialPublic
 
 if TYPE_CHECKING:
     from pydantic_ai.conversation_store import ConversationStore
     from pydantic_ai.messages import ModelMessage
 
+    from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agents import AgentConversationStore, AgentRunStore
+    from app.clients.cache import AbstractCacheClient
     from app.entities.users import User
-    from app.schemas.agents import ConversationCreate, ConversationUpdate, RunCreate
+    from app.schemas.agents import ConversationCreate, ConversationUpdate, CredentialCreate, RunCreate
 
 
 class AgentService:
@@ -26,13 +31,17 @@ class AgentService:
         conversations: AgentConversationStore,
         runs: AgentRunStore,
         conversation_store: ConversationStore,
+        credentials: AgentCredentialStore,
         invocations: AgentInvocationClient | None = None,
+        cache: AbstractCacheClient | None = None,
     ) -> None:
-        """Inject storage and the durable submission boundary."""
+        """Inject storage, credentials, the durable submission boundary, and shared cache."""
         self.invocations = invocations or RestateInvocationClient()
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
+        self.credentials = credentials
+        self.cache = cache or NoopCacheClient()
 
     async def conversation(self, conversation_id: uuid.UUID, user: User) -> AgentConversation:
         """Authorize history, submissions, and event replay identically."""
@@ -40,6 +49,51 @@ class AgentService:
         if conversation is None or conversation.user_id != user.id:
             raise NotFoundError("Conversation not found")
         return conversation
+
+    async def models(self, user: User) -> list[str]:
+        """List models available through the account's configured connections."""
+        return await available_models(user.id, self.credentials, self.cache)
+
+    async def provider_connections(self, user: User) -> list[CredentialPublic]:
+        """List stored connections plus deployment-managed providers."""
+        specs = agent_providers()
+        stored = [
+            CredentialPublic.model_validate(connection)
+            for connection in await self.credentials.list_for_user(user.id)
+            if specs.get(connection.provider) is not None and specs[connection.provider].editable
+        ]
+        managed = [
+            CredentialPublic(
+                provider=provider, label=spec.label, base_url=settings.AGENTS_OLLAMA_BASE_URL, editable=False
+            )
+            for provider, spec in specs.items()
+            if not spec.editable
+        ]
+        return [*managed, *stored]
+
+    async def save_connection(self, provider: str, body: CredentialCreate, user: User) -> CredentialPublic:
+        """Replace an account-owned provider connection."""
+        spec = agent_providers().get(provider)
+        if spec is None:
+            raise InvalidInputError("Unknown agent provider")
+        if not spec.editable:
+            raise InvalidInputError("This provider is managed by the deployment")
+        connection = await self.credentials.save(
+            user.id,
+            provider,
+            body.label,
+            body.secret.get_secret_value() if body.secret else None,
+        )
+        return CredentialPublic.model_validate(connection)
+
+    async def remove_connection(self, provider: str, user: User) -> None:
+        """Revoke one account-owned provider connection."""
+        spec = agent_providers().get(provider)
+        if spec is None:
+            raise InvalidInputError("Unknown agent provider")
+        if not spec.editable:
+            raise InvalidInputError("This provider is managed by the deployment")
+        await self.credentials.remove(user.id, provider)
 
     async def create_conversation(self, body: ConversationCreate, user: User) -> AgentConversation:
         """Create an empty private conversation owned by the authenticated user."""
@@ -52,7 +106,7 @@ class AgentService:
         conversation = await self.conversation(conversation_id, user)
         if conversation.archived:
             raise ConflictError("This conversation is archived")
-        if body.model not in await available_models():
+        if body.model not in await available_models(user.id, self.credentials, self.cache):
             raise InvalidInputError("Model is not configured")
         agent_run = await self.runs.request(conversation.id, str(body.request_id))
         if agent_run is None:

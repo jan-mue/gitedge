@@ -52,8 +52,11 @@ If another local service already uses port `8080`, set
 `RESTATE_INGRESS_PORT=8081` and `RESTATE_INGRESS_URL=http://localhost:8081`
 in `.env` before starting the services.
 
-The agent chat uses a local [Ollama](https://ollama.com/) server by default.
-Pull any model you want to chat with:
+The agent chat connects to providers configured under **Agents → AI credentials**.
+A local [Ollama](https://ollama.com/) endpoint is configured with
+`AGENTS_OLLAMA_BASE_URL` (set to `http://localhost:11434/v1` in the development
+`.env`) and shown as a managed entry there. OpenCode Zen/Go are connected with an
+API key. Pull any Ollama model you want to chat with:
 
 ```shell
 ollama pull qwen2.5:0.5b
@@ -106,6 +109,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | --- | --- |
 | `PROJECT_NAME` | Display name of the project. |
 | `SECRET_KEY` | JWT signing key. Must not be `changethis` outside development. |
+| `AGENT_CREDENTIALS_KEY` | Key for encrypting stored agent provider credentials. Must not be `changethis` outside development. |
 | `DATABASE_URL` | PostgreSQL connection URL (the `psycopg` driver is applied automatically). |
 | `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` | Initial admin account created on startup. |
 | `REDIS_KIND` / `REDIS_URL` / `REDIS_PASSWORD` | Redis backend (`redis` or Upstash `rest`) used for Git refs. |
@@ -118,8 +122,20 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
 | `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
-| `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL; available models are discovered from `/v1/models`. |
+| `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL. Leave it unset to disable Ollama. |
 | `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
+
+OpenCode API keys are configured per account in the UI and encrypted with
+`AGENT_CREDENTIALS_KEY`; they are never returned to the browser. Ollama uses the
+deployment-managed endpoint above and cannot be edited or removed per account.
+Generate a key with:
+
+```shell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Changing this key makes existing stored provider credentials unreadable, so
+re-enter them after rotating the key.
 
 Email sending is disabled unless both `SMTP_HOST` and `EMAILS_FROM_EMAIL` are
 set. In development, default secrets only produce warnings; in preview and

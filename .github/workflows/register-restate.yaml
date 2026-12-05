@@ -4,6 +4,7 @@ on:
   repository_dispatch:
     types:
       - vercel.deployment.promoted
+      - vercel.deployment.success
 
 permissions:
   contents: read
@@ -12,6 +13,9 @@ jobs:
   deploy-to-restate:
     runs-on: ubuntu-latest
     environment: restate
+    if: >
+      github.event.client_payload.project.id == 'prj_Mo9JYgDx7MXkiPmHscPQgLpH3JN6' && (github.event.action == 'vercel.deployment.promoted' ||
+       github.event.client_payload.environment == 'preview')
     steps:
       - name: Register Restate deployment
         env:

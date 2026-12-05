@@ -2,8 +2,8 @@ import type { Message } from "@ag-ui/client"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { code } from "@streamdown/code"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowUp, Check, ChevronDown, CircleCheck, Copy, Loader2, Square } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { ArrowUp, Check, ChevronDown, CircleCheck, Copy, Loader2, Search, Square } from "lucide-react"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { Streamdown } from "streamdown"
 import "streamdown/styles.css"
@@ -18,18 +18,16 @@ import {
   agentsSubmitMutation,
 } from "@/client/@tanstack/react-query.gen"
 import {
+  BranchPicker,
+  BranchPickerContent,
+  BranchPickerTrigger,
   Bubble,
   BubbleContent,
   Button,
   ChatItem,
   Message as ChatMessage,
   ChatScroller,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Input,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -44,17 +42,47 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/design-system"
+import { focusListOption } from "@/lib/list-navigation"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
-import type { ConversationPublic, ReasoningEffort, RunPublic } from "./api"
+import type { ReasoningEffort, RunPublic } from "./api"
 import { type ReasoningTiming, useAgentRun } from "./use-agent-run"
 
 const promptSchema = z.object({ prompt: z.string().trim().min(1).max(100000) })
+const STREAMDOWN_PLUGINS = { code }
 
 const titleCase = (value: string) =>
   value.replace(/[-_:]/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())
 const modelName = (model: string) => (model.includes(":") ? model.slice(model.indexOf(":") + 1) : model)
 const modelLabel = (model: string) => titleCase(modelName(model))
+
+const MODEL_PROVIDER_ORDER = ["opencode-go", "opencode-zen", "ollama"]
+const MODEL_PROVIDER_LABELS: Record<string, string> = {
+  "opencode-go": "OpenCode Go",
+  "opencode-zen": "OpenCode Zen",
+  ollama: "Ollama",
+}
+const modelProviderId = (model: string) => (model.includes(":") ? model.slice(0, model.indexOf(":")) : "other")
+const modelProviderLabel = (provider: string) => MODEL_PROVIDER_LABELS[provider] ?? titleCase(provider)
+const groupModels = (models: string[], query: string) => {
+  const groups = new Map<string, string[]>()
+  for (const value of models) {
+    const provider = modelProviderId(value)
+    const label = modelProviderLabel(provider)
+    if (query && !modelLabel(value).toLowerCase().includes(query) && !label.toLowerCase().includes(query)) continue
+    groups.set(provider, [...(groups.get(provider) ?? []), value])
+  }
+  return [...groups.entries()]
+    .sort(([left], [right]) => {
+      const leftIndex = MODEL_PROVIDER_ORDER.indexOf(left)
+      const rightIndex = MODEL_PROVIDER_ORDER.indexOf(right)
+      return (
+        (leftIndex === -1 ? MODEL_PROVIDER_ORDER.length : leftIndex) -
+          (rightIndex === -1 ? MODEL_PROVIDER_ORDER.length : rightIndex) || left.localeCompare(right)
+      )
+    })
+    .map(([provider, items]) => ({ provider, label: modelProviderLabel(provider), models: items }))
+}
 
 const formatDuration = (seconds: number) =>
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
@@ -120,52 +148,128 @@ const ModelSettingsSelector = ({
   reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
   onReasoningEffortChange: (value: ReasoningEffort) => void
-}) => (
-  <DropdownMenu>
-    <DropdownMenuTrigger asChild>
-      <InputGroupButton size="sm" variant="ghost" aria-label="Model and reasoning">
-        <span className="text-foreground">{model ? modelLabel(model) : "Select model"}</span>
-        <span className="text-muted-foreground">{reasoningLabel(reasoningEffort)}</span>
-        <ChevronDown className="size-3 text-muted-foreground" />
-      </InputGroupButton>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" appearance="filter">
-      <DropdownMenuLabel>
-        <span className="text-xs font-normal text-muted-foreground">Model</span>
-      </DropdownMenuLabel>
-      {models.length ? (
-        models.map((value) => (
-          <DropdownMenuItem
-            key={value}
-            role="menuitemradio"
-            aria-checked={model === value}
-            onSelect={() => onModelChange(value)}
-          >
-            <span className="flex-1">{modelLabel(value)}</span>
-            {model === value && <Check className="size-4 text-foreground" />}
-          </DropdownMenuItem>
-        ))
-      ) : (
-        <DropdownMenuItem disabled>No models available</DropdownMenuItem>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        <span className="text-xs font-normal text-muted-foreground">Reasoning</span>
-      </DropdownMenuLabel>
-      {REASONING_EFFORTS.map((effort) => (
-        <DropdownMenuItem
-          key={effort.value}
-          role="menuitemradio"
-          aria-checked={reasoningEffort === effort.value}
-          onSelect={() => onReasoningEffortChange(effort.value)}
+}) => {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState("")
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const changeOpen = (next: boolean) => {
+    setOpen(next)
+    if (next) setSearch("")
+  }
+  const query = search.trim().toLowerCase()
+  const groups = useMemo(() => groupModels(models, query), [models, query])
+
+  return (
+    <BranchPicker open={open} onOpenChange={changeOpen}>
+      <BranchPickerTrigger asChild>
+        <InputGroupButton size="sm" variant="ghost" aria-label="Model and reasoning">
+          <span className="text-foreground">{model ? modelLabel(model) : "Select model"}</span>
+          <span className="text-muted-foreground">{reasoningLabel(reasoningEffort)}</span>
+          <ChevronDown className="size-3 text-muted-foreground" />
+        </InputGroupButton>
+      </BranchPickerTrigger>
+      <BranchPickerContent
+        aria-label="Model and reasoning"
+        align="end"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          input.current?.focus()
+          requestAnimationFrame(() => {
+            list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
+          })
+        }}
+      >
+        {models.length > 0 && (
+          <div className="border-b border-border p-2">
+            <div className="relative">
+              <Input
+                ref={input}
+                type="text"
+                aria-label="Search models"
+                placeholder="Search models..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => focusListOption(event, list.current, true)}
+                appearance="branchSearch"
+              />
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
+          </div>
+        )}
+        <div
+          ref={list}
+          role="listbox"
+          aria-label="Models"
+          className="max-h-72 overflow-y-auto py-1"
+          onKeyDown={(event) => focusListOption(event, list.current)}
         >
-          <span className="flex-1">{effort.label}</span>
-          {reasoningEffort === effort.value && <Check className="size-4 text-foreground" />}
-        </DropdownMenuItem>
-      ))}
-    </DropdownMenuContent>
-  </DropdownMenu>
-)
+          {groups.map((group) => (
+            <fieldset key={group.provider} className="m-0 min-w-0 border-0 p-0">
+              <legend className="w-full px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{group.label}</legend>
+              {group.models.map((value) => (
+                <Button
+                  key={value}
+                  type="button"
+                  role="option"
+                  aria-label={modelLabel(value)}
+                  aria-selected={model === value}
+                  variant="branchItem"
+                  size="branchItem"
+                  onClick={() => {
+                    onModelChange(value)
+                    changeOpen(false)
+                  }}
+                >
+                  {model === value ? (
+                    <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                  ) : (
+                    <span aria-hidden="true" className="w-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">{modelLabel(value)}</span>
+                </Button>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+        {!models.length && (
+          <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">
+            No models available
+          </p>
+        )}
+        {models.length > 0 && !groups.length && (
+          <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">
+            No models found
+          </p>
+        )}
+        <div className="border-t border-border py-1" role="radiogroup" aria-label="Reasoning">
+          <p className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">Reasoning</p>
+          {REASONING_EFFORTS.map((effort) => (
+            <Button
+              key={effort.value}
+              type="button"
+              role="radio"
+              aria-checked={reasoningEffort === effort.value}
+              variant="branchItem"
+              size="branchItem"
+              onClick={() => onReasoningEffortChange(effort.value)}
+            >
+              {reasoningEffort === effort.value ? (
+                <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+              ) : (
+                <span aria-hidden="true" className="w-3.5 shrink-0" />
+              )}
+              <span className="truncate">{effort.label}</span>
+            </Button>
+          ))}
+        </div>
+      </BranchPickerContent>
+    </BranchPicker>
+  )
+}
 
 export const AgentComposer = ({
   model,
@@ -334,26 +438,27 @@ const UserMessage = ({ text }: { text: string }) => {
   )
 }
 
-const MessageView = ({
-  message,
+const MessageView = memo(function MessageView({
+  role,
+  text,
   streaming,
-  reasoningTimes,
+  timing,
 }: {
-  message: Message
+  role: Message["role"]
+  text: string
   streaming: boolean
-  reasoningTimes: Record<string, ReasoningTiming>
-}) => {
-  const text = messageText(message)
-  if (message.role === "reasoning")
+  timing?: ReasoningTiming
+}) {
+  if (role === "reasoning")
     return (
       <ChatMessage align="start">
         <MessageContent>
-          <ReasoningLine text={text} streaming={streaming} timing={reasoningTimes[message.id]} />
+          <ReasoningLine text={text} streaming={streaming} timing={timing} />
         </MessageContent>
       </ChatMessage>
     )
-  if (message.role === "user") return <UserMessage text={text} />
-  if (message.role !== "assistant") return null
+  if (role === "user") return <UserMessage text={text} />
+  if (role !== "assistant") return null
   return (
     <ChatMessage align="start">
       <MessageContent>
@@ -361,9 +466,9 @@ const MessageView = ({
           <Streamdown
             className="break-words text-sm leading-relaxed"
             isAnimating={streaming}
-            animated={streaming}
-            caret={streaming ? "block" : undefined}
-            plugins={{ code }}
+            animated
+            caret="block"
+            plugins={STREAMDOWN_PLUGINS}
           >
             {text}
           </Streamdown>
@@ -371,7 +476,7 @@ const MessageView = ({
       </MessageContent>
     </ChatMessage>
   )
-}
+})
 
 const MessageList = ({
   messages,
@@ -392,13 +497,19 @@ const MessageList = ({
     <>
       {loading && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
       {messages.map((message, index) => {
-        if (message.role === "reasoning" && index < lastUserIndex) return null
+        const text = messageText(message)
+        if (message.role === "reasoning" && (!text || index < lastUserIndex)) return null
         return (
-          <ChatItem key={message.id} messageId={message.id} scrollAnchor={message.role === "user"}>
+          <ChatItem
+            key={message.id}
+            messageId={message.id}
+            scrollAnchor={message.role === "user" && index < lastUserIndex}
+          >
             <MessageView
-              message={message}
+              role={message.role}
+              text={text}
               streaming={busy && index === messages.length - 1}
-              reasoningTimes={reasoningTimes}
+              timing={reasoningTimes[message.id]}
             />
           </ChatItem>
         )
@@ -451,55 +562,56 @@ const ConversationError = ({
   )
 }
 
-export const AgentConversation = ({
-  conversation,
+export const AgentConversation = memo(function AgentConversation({
+  conversationId,
   model,
   models,
   reasoningEffort,
   onModelChange,
   onReasoningEffortChange,
 }: {
-  conversation: ConversationPublic
+  conversationId: string
   model: string
   models: string[]
   reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
   onReasoningEffortChange: (value: ReasoningEffort) => void
-}) => {
+}) {
   const query = useQueryClient()
   const history = useQuery({
-    ...agentsMessagesOptions({ path: { conversation_id: conversation.id } }),
+    ...agentsMessagesOptions({ path: { conversation_id: conversationId } }),
     staleTime: Infinity,
   })
-  const runs = useQuery(agentsRunsOptions({ path: { conversation_id: conversation.id } }))
+  const runs = useQuery(agentsRunsOptions({ path: { conversation_id: conversationId } }))
   const lastFinished = runs.data?.filter((run) => run.status !== "pending" && run.status !== "running").slice(-1)[0]?.id
   useEffect(() => {
     if (lastFinished)
-      query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversation.id } }) })
-  }, [lastFinished, query, conversation.id])
+      query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) })
+  }, [lastFinished, query, conversationId])
   const active = runs.data?.find((run) => run.status === "pending" || run.status === "running")
   const historyMessages = (history.data ?? []) as unknown as Message[]
-  const live = useAgentRun(conversation.id, active, historyMessages, !history.isPending && !history.isFetching)
+  const live = useAgentRun(conversationId, active, historyMessages, !history.isPending && !history.isFetching)
   const submitRun = useMutation({ ...agentsSubmitMutation() })
   const submit = async (prompt: string) => {
     try {
       await submitRun.mutateAsync({
-        path: { conversation_id: conversation.id },
+        path: { conversation_id: conversationId },
         body: { request_id: crypto.randomUUID(), prompt, model, reasoning_effort: reasoningEffort },
       })
     } finally {
-      await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+      await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
       await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     }
   }
   const cancel = useMutation({
     ...agentsCancelRunMutation(),
     onSuccess: () => {
-      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversation.id } }) })
+      query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
       query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     },
   })
   const messages = active && live.messages.length > 0 ? live.messages : historyMessages
+  const lastUserMessageId = messages.filter((message) => message.role === "user").slice(-1)[0]?.id
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
     (history.error ? extractErrorMessage(history.error) : "") ||
@@ -508,7 +620,7 @@ export const AgentConversation = ({
     (cancel.error ? extractErrorMessage(cancel.error) : "")
   return (
     <>
-      <ChatScroller>
+      <ChatScroller scrollOn={lastUserMessageId}>
         <MessageList
           messages={messages}
           loading={history.isPending}
@@ -535,4 +647,4 @@ export const AgentConversation = ({
       </div>
     </>
   )
-}
+})

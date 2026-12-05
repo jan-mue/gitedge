@@ -47,8 +47,8 @@ async def test_restate_agent_only_notifies_background_runs(
     session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", f"{agent_ollama.get_endpoint()}/v1")
     monkeypatch.setattr(settings, "REDIS_URL", infrastructure["REDIS_URL"])
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", f"{agent_ollama.get_endpoint()}/v1")
     conversation_id = uuid.uuid4()
     watched_run_id = uuid.uuid4()
     background_run_id = uuid.uuid4()

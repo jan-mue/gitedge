@@ -54,11 +54,11 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
               return
             const messageId = "messageId" in event && typeof event.messageId === "string" ? event.messageId : undefined
             if (!messageId) return
-            const now = Date.now()
+            const timestamp = "timestamp" in event && typeof event.timestamp === "number" ? event.timestamp : Date.now()
             if (event.type === EventType.REASONING_MESSAGE_START) {
-              timings[messageId] = { start: now }
+              timings[messageId] = { start: timestamp }
             } else {
-              timings[messageId] = { start: timings[messageId]?.start ?? now, end: now }
+              timings[messageId] = { start: timings[messageId]?.start ?? timestamp, end: timestamp }
             }
             publishTimings()
           },
