@@ -483,12 +483,12 @@ const MessageView = memo(function MessageView({
 const MessageList = ({
   messages,
   loading,
-  busy,
+  streaming,
   reasoningTimes,
 }: {
   messages: Message[]
   loading: boolean
-  busy: boolean
+  streaming: boolean
   reasoningTimes: Record<string, ReasoningTiming>
 }) => {
   let lastUserIndex = -1
@@ -510,7 +510,7 @@ const MessageList = ({
             <MessageView
               role={message.role}
               text={text}
-              streaming={busy && index === messages.length - 1}
+              streaming={streaming && index === messages.length - 1}
               timing={reasoningTimes[message.id]}
             />
           </ChatItem>
@@ -612,7 +612,7 @@ export const AgentConversation = memo(function AgentConversation({
       query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     },
   })
-  const messages = active && live.messages.length > 0 ? live.messages : historyMessages
+  const messages = live.messages.length >= historyMessages.length ? live.messages : historyMessages
   const lastUserMessageId = messages.filter((message) => message.role === "user").slice(-1)[0]?.id
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
@@ -626,7 +626,7 @@ export const AgentConversation = memo(function AgentConversation({
         <MessageList
           messages={messages}
           loading={history.isPending}
-          busy={live.busy}
+          streaming={live.streaming}
           reasoningTimes={live.reasoningTimes}
         />
         <RunStatus active={active} processing={live.processing} started={live.started} />
