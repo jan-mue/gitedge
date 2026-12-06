@@ -13,6 +13,15 @@ import { durableAgentStream } from "./durable-stream"
 
 export type ReasoningTiming = { start: number; end?: number }
 
+const messageHasText = (message: Message) => {
+  const content = "content" in message ? message.content : undefined
+  if (typeof content === "string") return content.length > 0
+  return Array.isArray(content) && content.some((part) => "text" in part && part.text.length > 0)
+}
+
+const isModelOutput = (message: Message) =>
+  message.role === "reasoning" || (message.role === "assistant" && messageHasText(message))
+
 export const useAgentRun = (conversationId: string, run: RunPublic | undefined, history: Message[], ready: boolean) => {
   const query = useQueryClient()
   const initial = useRef(history)
@@ -21,6 +30,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
   const [reasoningTimes, setReasoningTimes] = useState<Record<string, ReasoningTiming>>({})
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [processing, setProcessing] = useState(false)
   const [started, setStarted] = useState(false)
   const [retry, setRetry] = useState(0)
   const runId = run?.id
@@ -32,6 +42,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     let stopped = false
     const initialMessageCount = initial.current.length + 1
     setBusy(true)
+    setProcessing(false)
     setStarted(false)
     setError("")
     const timings: Record<string, ReasoningTiming> = {}
@@ -50,6 +61,10 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
         {
           onEvent: ({ event }) => {
             if (!mounted) return
+            if (event.type === EventType.RUN_STARTED) {
+              setProcessing(true)
+              return
+            }
             if (event.type !== EventType.REASONING_MESSAGE_START && event.type !== EventType.REASONING_MESSAGE_END)
               return
             const messageId = "messageId" in event && typeof event.messageId === "string" ? event.messageId : undefined
@@ -65,7 +80,10 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
           onMessagesChanged: ({ messages }) => {
             if (!mounted) return
             setMessages([...messages])
-            if (messages.length > initialMessageCount) setStarted(true)
+            if (messages.slice(initialMessageCount).some(isModelOutput)) {
+              setProcessing(false)
+              setStarted(true)
+            }
           },
           onRunErrorEvent: ({ event }) => {
             stopped = event.code === "RunCancelled"
@@ -111,6 +129,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     messages,
     reasoningTimes,
     busy: !!runId && busy,
+    processing: !!runId && processing,
     started: !!runId && started,
     error,
     reconnect: () => setRetry((value) => value + 1),

@@ -449,7 +449,8 @@ const MessageView = memo(function MessageView({
   streaming: boolean
   timing?: ReasoningTiming
 }) {
-  if (role === "reasoning")
+  if (role === "reasoning") {
+    if (!text && !streaming) return null
     return (
       <ChatMessage align="start">
         <MessageContent>
@@ -457,6 +458,7 @@ const MessageView = memo(function MessageView({
         </MessageContent>
       </ChatMessage>
     )
+  }
   if (role === "user") return <UserMessage text={text} />
   if (role !== "assistant") return null
   return (
@@ -498,7 +500,7 @@ const MessageList = ({
       {loading && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
       {messages.map((message, index) => {
         const text = messageText(message)
-        if (message.role === "reasoning" && (!text || index < lastUserIndex)) return null
+        if (message.role === "reasoning" && index < lastUserIndex) return null
         return (
           <ChatItem
             key={message.id}
@@ -518,12 +520,12 @@ const MessageList = ({
   )
 }
 
-const RunStatus = ({ active, started }: { active?: RunPublic; started: boolean }) => {
+const RunStatus = ({ active, processing, started }: { active?: RunPublic; processing: boolean; started: boolean }) => {
   if (!active || started) return null
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="size-4 animate-spin text-primary" />
-      Queueing run…
+      {processing ? "Processing input…" : "Queueing run…"}
     </p>
   )
 }
@@ -627,7 +629,7 @@ export const AgentConversation = memo(function AgentConversation({
           busy={live.busy}
           reasoningTimes={live.reasoningTimes}
         />
-        <RunStatus active={active} started={live.started} />
+        <RunStatus active={active} processing={live.processing} started={live.started} />
         <RunFailures runs={runs.data} />
         <ConversationError message={error} active={!!active} onReconnect={live.reconnect} />
       </ChatScroller>
