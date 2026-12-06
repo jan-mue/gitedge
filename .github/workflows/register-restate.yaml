@@ -20,20 +20,12 @@ jobs:
       - name: Register Restate deployment
         env:
           DEPLOYMENT_URL: ${{ github.event.client_payload.url }}/restate
-          DEPLOYMENT_ENVIRONMENT: ${{ github.event.client_payload.environment }}
-          DEPLOYMENT_BRANCH: ${{ github.event.client_payload.git.ref }}
           RESTATE_ADMIN_URL: ${{ secrets.RESTATE_ADMIN_URL }}
           RESTATE_AUTH_TOKEN: ${{ secrets.RESTATE_AUTH_TOKEN }}
           VERCEL_PROTECTION_BYPASS_TOKEN: ${{ secrets.VERCEL_PROTECTION_BYPASS_TOKEN }}
         run: |
           set -euo pipefail
           args=(--use-http1.1)
-          # Preview deployments advertise a branch-scoped service name (see
-          # backend/app/agents/main.py), so tagging them helps the cleanup workflow.
-          args+=(--metadata "environment=${DEPLOYMENT_ENVIRONMENT}")
-          if [[ -n "$DEPLOYMENT_BRANCH" ]]; then
-            args+=(--metadata "branch=${DEPLOYMENT_BRANCH}")
-          fi
           if [[ -n "$VERCEL_PROTECTION_BYPASS_TOKEN" ]]; then
             args+=(--extra-header "x-vercel-protection-bypass=$VERCEL_PROTECTION_BYPASS_TOKEN")
           fi
