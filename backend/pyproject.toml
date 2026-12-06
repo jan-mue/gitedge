@@ -41,7 +41,7 @@ dependencies = [
     "uncalled-for==0.6.3",
     "upstash-redis==1.10.0",
     "uvicorn==0.55.0",
-    "vercel==0.11.6",
+    "vercel==0.13.3",
 ]
 
 [dependency-groups]
