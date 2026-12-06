@@ -592,7 +592,7 @@ export const AgentConversation = memo(function AgentConversation({
   }, [lastFinished, query, conversationId])
   const active = runs.data?.find((run) => run.status === "pending" || run.status === "running")
   const historyMessages = (history.data ?? []) as unknown as Message[]
-  const live = useAgentRun(conversationId, active, historyMessages, !history.isPending && !history.isFetching)
+  const live = useAgentRun(conversationId, active, historyMessages, !history.isPending)
   const submitRun = useMutation({ ...agentsSubmitMutation() })
   const submit = async (prompt: string) => {
     try {

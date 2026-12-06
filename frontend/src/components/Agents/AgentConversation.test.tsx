@@ -1,5 +1,5 @@
 import type { Message } from "@ag-ui/client"
-import { HttpResponse } from "msw"
+import { delay, HttpResponse } from "msw"
 import { describe, expect, test, vi } from "vitest"
 import { handleAgentsMessages, handleAgentsRuns } from "@/client/msw.gen"
 import { server } from "@/test/server"
@@ -107,19 +107,23 @@ describe("agent conversation run status", () => {
         }),
     )
     let runCalls = 0
+    let runsResolved = false
     let messageCalls = 0
     server.use(
-      handleAgentsRuns(() => HttpResponse.json(runCalls++ === 0 ? [activeRun] : [])),
-      handleAgentsMessages(() =>
-        HttpResponse.json(
-          messageCalls++ === 0
-            ? []
-            : [
-                { id: "history-user", role: "user", content: "Hello" },
-                { id: "history-assistant", role: "assistant", content: "Hello!" },
-              ],
-        ),
-      ),
+      handleAgentsRuns(async () => {
+        if (runCalls++ === 0) return HttpResponse.json([activeRun])
+        await delay(200)
+        runsResolved = true
+        return HttpResponse.json([])
+      }),
+      handleAgentsMessages(async () => {
+        if (messageCalls++ === 0) return HttpResponse.json([])
+        await delay(50)
+        return HttpResponse.json([
+          { id: "history-user", role: "user", content: "Hello" },
+          { id: "history-assistant", role: "assistant", content: "Hello!" },
+        ])
+      }),
     )
     render(
       <AgentConversation
@@ -147,6 +151,8 @@ describe("agent conversation run status", () => {
     act(() => resolveRun())
 
     await waitFor(() => expect(messageCalls).toBe(2))
+    await waitFor(() => expect(runsResolved).toBe(true))
+    expect(client.runAgent).toHaveBeenCalledOnce()
     expect(document.querySelector('[data-message-id="assistant-run-1"]')).toBeInTheDocument()
     expect(document.querySelector('[data-message-id="history-assistant"]')).not.toBeInTheDocument()
   })
