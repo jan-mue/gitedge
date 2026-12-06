@@ -46,7 +46,6 @@ import { focusListOption } from "@/lib/list-navigation"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
 import type { ReasoningEffort, RunPublic } from "./api"
-import { logAgentEvent, messageStats } from "./logging"
 import { type ReasoningTiming, useAgentRun } from "./use-agent-run"
 
 const promptSchema = z.object({ prompt: z.string().trim().min(1).max(100000) })
@@ -613,54 +612,7 @@ export const AgentConversation = memo(function AgentConversation({
       query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     },
   })
-  const messageSource = live.messages.length >= historyMessages.length ? "live" : "history"
-  const messages = messageSource === "live" ? live.messages : historyMessages
-  const latestMessageState = useRef({
-    conversationId,
-    messageSource,
-    active,
-    history,
-    liveMessages: live.messages,
-    historyMessages,
-    messages,
-  })
-  latestMessageState.current = {
-    conversationId,
-    messageSource,
-    active,
-    history,
-    liveMessages: live.messages,
-    historyMessages,
-    messages,
-  }
-  const messageLogSignature = [
-    conversationId,
-    messageSource,
-    active?.id ?? "",
-    active?.status ?? "",
-    history.isPending,
-    history.isFetching,
-    history.dataUpdatedAt,
-    live.messages.length,
-    historyMessages.length,
-    messageStats(messages).duplicate_message_count,
-  ].join("|")
-  useEffect(() => {
-    const state = latestMessageState.current
-    logAgentEvent("agent conversation messages resolved", {
-      conversation_id: state.conversationId,
-      message_source: state.messageSource,
-      message_signature: messageLogSignature,
-      active_run_id: state.active?.id,
-      active_run_status: state.active?.status,
-      history_pending: state.history.isPending,
-      history_fetching: state.history.isFetching,
-      history_data_updated_at: state.history.dataUpdatedAt,
-      history_message_count: state.historyMessages.length,
-      live_message_count: state.liveMessages.length,
-      ...messageStats(state.messages),
-    })
-  }, [messageLogSignature])
+  const messages = live.messages.length >= historyMessages.length ? live.messages : historyMessages
   const lastUserMessageId = messages.filter((message) => message.role === "user").slice(-1)[0]?.id
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
