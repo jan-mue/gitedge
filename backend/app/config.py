@@ -101,6 +101,8 @@ class Settings(BaseSettings):
     SIGNUPS_ENABLED: bool = True
     FRONTEND_HOST: str = "http://localhost:5173"
     VERCEL_ENV: Literal["development", "preview", "production"] = "development"
+    # Set by Vercel to the Git branch the deployment was created from.
+    VERCEL_GIT_COMMIT_REF: str | None = None
     # Set by Vercel when `relatedProjects` is declared in vercel.json.
     VERCEL_RELATED_PROJECTS: str | None = None
 

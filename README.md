@@ -86,7 +86,13 @@ restate deployments register http://host.docker.internal:8000/restate --force --
 ```
 
 Vercel deployments are registered by
-`.github/workflows/register-restate.yaml` when Vercel promotes a deployment.
+`.github/workflows/register-restate.yaml` when Vercel promotes a deployment or
+successfully builds a preview. Production uses the shared `GitEdgeAgentRuns`
+service; previews advertise a branch-scoped service such as
+`GitEdgeAgentRunsPreview-feat-agents` (derived from
+`VERCEL_GIT_COMMIT_REF` in `backend/app/agents/main.py`), so a preview can
+never take over production runs. Closing a pull request removes the preview's
+Restate deployments via `.github/workflows/neon-branch-cleanup.yaml`.
 Configure `RESTATE_ADMIN_URL`, `RESTATE_AUTH_TOKEN`, and optionally
 `VERCEL_PROTECTION_BYPASS_TOKEN` as repository secrets.
 
@@ -118,7 +124,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `VERCEL_BLOB_TOKEN` / `VERCEL_BLOB_ACCESS` | Token and access mode for the Vercel Blob store. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD` | Outgoing email server. |
 | `EMAILS_FROM_EMAIL` / `EMAILS_FROM_NAME` | From address and name for outgoing email. |
-| `VERCEL_ENV` / `FRONTEND_HOST` | Deployment environment and production frontend origin (see below). |
+| `VERCEL_ENV` / `VERCEL_GIT_COMMIT_REF` / `FRONTEND_HOST` | Deployment environment, Git branch (used to scope preview Restate services), and production frontend origin (see below). |
 | `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
 | `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
 | `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
