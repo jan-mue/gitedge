@@ -1,5 +1,6 @@
 """Restate endpoint for one durable chat run."""
 
+import re
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -12,9 +13,27 @@ from app.config import settings
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
 
+PRODUCTION_SERVICE_NAME = "GitEdgeAgentRuns"
+PREVIEW_SERVICE_PREFIX = f"{PRODUCTION_SERVICE_NAME}Preview"
+_INVALID_SERVICE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+def preview_service_name(git_commit_ref: str | None) -> str:
+    """Return the branch-scoped service name for a preview deployment."""
+    ref = (git_commit_ref or "").strip()
+    slug = _INVALID_SERVICE_NAME_CHARACTERS.sub("-", ref).strip("-._")
+    if not slug:
+        raise RuntimeError("VERCEL_GIT_COMMIT_REF is required for preview deployments")
+    return f"{PREVIEW_SERVICE_PREFIX}-{slug}"
+
+
+def restate_service_name(vercel_env: str | None, git_commit_ref: str | None) -> str:
+    """Return the shared name in production and a branch-scoped name in preview."""
+    return preview_service_name(git_commit_ref) if vercel_env == "preview" else PRODUCTION_SERVICE_NAME
+
 
 agent_runs = restate.Service(
-    "GitEdgeAgentRuns",
+    restate_service_name(settings.VERCEL_ENV, settings.VERCEL_GIT_COMMIT_REF),
     invocation_retry_policy=restate.InvocationRetryPolicy(max_attempts=3, on_max_attempts="pause"),
 )
 
