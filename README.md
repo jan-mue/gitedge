@@ -42,6 +42,12 @@ uv sync --locked
 bun install --frozen-lockfile
 ```
 
+Create your local environment file:
+
+```shell
+cp .env.template .env
+```
+
 Start the local services (Postgres, Redis, MinIO, Restate):
 
 ```shell
@@ -109,7 +115,8 @@ Then open <http://localhost:5173/> and log in with the `FIRST_SUPERUSER` and
 ## Configuration
 
 Settings are loaded from the top-level `.env` file into `Settings`
-(`backend/app/config.py`). The most important variables:
+(`backend/app/config.py`). Copy `.env.template` to `.env` and adjust the values;
+`.env` is ignored by Git. The most important variables:
 
 | Variable | Purpose |
 | --- | --- |
@@ -197,8 +204,9 @@ and `*` is never used, so `allow_credentials=True` stays valid.
 
 #### Local development
 
-Nothing extra to configure: the repo `.env` sets `VERCEL_ENV=development`, so the
-backend allows the Vite dev server origins automatically.
+Nothing extra to configure: the local `.env` copied from `.env.template` sets
+`VERCEL_ENV=development`, so the backend allows the Vite dev server origins
+automatically.
 
 ## Development
 
