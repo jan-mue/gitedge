@@ -1,16 +1,16 @@
-"""Agent workspace orchestration and repository authorization."""
+"""Agent conversation orchestration with durable run submission."""
 
-import os
 import uuid
 from typing import TYPE_CHECKING
 
-from app._vendor.pydantic_ai_opencode.registry import MODEL_REGISTRIES
-from app.agents.catalog import OPENCODE_SERVICES
+from app.agents.catalog import agent_providers
+from app.agents.providers import available_models
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
-from app.config import AGENT_NATIVE_PROVIDERS, settings
-from app.entities.agents import AgentEnvironment, AgentRun, AgentSession
+from app.clients.cache import NoopCacheClient
+from app.config import settings
+from app.entities.agents import AgentConversation, AgentEnvironment, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.schemas.agents import CredentialPublic, EnvironmentPublic, SessionPublic
+from app.schemas.agents import ConversationPublic, CredentialPublic, EnvironmentPublic
 
 if TYPE_CHECKING:
     from pydantic_ai.conversation_store import ConversationStore
@@ -18,61 +18,72 @@ if TYPE_CHECKING:
 
     from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agent_repositories import AgentRepositoryClient
-    from app.clients.agents import AgentStore
+    from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
+    from app.clients.cache import AbstractCacheClient
     from app.clients.repositories import RepositoryStore
     from app.entities.users import User
     from app.schemas.agents import (
+        ConversationCreate,
+        ConversationUpdate,
         CredentialCreate,
         EnvironmentCreate,
         EnvironmentUpdate,
         RunCreate,
-        SessionCreate,
-        SessionUpdate,
     )
     from app.services.authorization import AuthorizationService
 
 
 class AgentService:
-    """Authorize all collection members and keep provider credentials server-side."""
+    """Authorize private conversations and keep every model call behind Restate."""
 
     def __init__(
         self,
-        sources: AgentRepositoryClient,
+        conversations: AgentConversationStore,
+        runs: AgentRunStore,
+        conversation_store: ConversationStore,
         credentials: AgentCredentialStore,
-        store: AgentStore,
-        repositories: RepositoryStore,
-        authorization: AuthorizationService,
-        conversations: ConversationStore,
         invocations: AgentInvocationClient | None = None,
+        cache: AbstractCacheClient | None = None,
+        *,
+        workspaces: AgentEnvironmentStore | None = None,
+        repositories: RepositoryStore | None = None,
+        authorization: AuthorizationService | None = None,
+        sources: AgentRepositoryClient | None = None,
     ) -> None:
-        """Inject storage and the existing repository permission engine."""
+        """Inject storage, credentials, durable submissions, and workspace collaborators."""
         self.invocations = invocations or RestateInvocationClient()
+        self.conversations = conversations
+        self.runs = runs
+        self.conversation_store = conversation_store
         self.credentials = credentials
-        self.sources = sources
-        self.store = store
+        self.cache = cache or NoopCacheClient()
+        self.workspaces = workspaces
         self.repositories = repositories
         self.authorization = authorization
-        self.conversations = conversations
+        self.sources = sources
+
+    async def conversation(self, conversation_id: uuid.UUID, user: User) -> AgentConversation:
+        """Authorize history, submissions, and event replay identically."""
+        conversation = await self.conversations.find(conversation_id)
+        if conversation is None or conversation.user_id != user.id:
+            raise NotFoundError("Conversation not found")
+        return conversation
 
     async def environment(self, environment_id: uuid.UUID, user: User) -> AgentEnvironment:
-        """Hide another user's environment and recheck all repository permissions."""
-        environment = await self.store.environment(environment_id)
+        """Hide another user's environment and recheck every repository permission."""
+        if self.workspaces is None or self.repositories is None or self.authorization is None:
+            raise RuntimeError("Workspace storage is not configured")
+        environment = await self.workspaces.find(environment_id)
         if environment is None or environment.user_id != user.id:
             raise NotFoundError("Environment not found")
-        for repo in await self.store.repositories(environment_id):
-            await self.authorization.require(await self.repositories.get(repo), user, "repository:read")
+        for repository_id in await self.workspaces.repositories(environment.id):
+            await self.authorization.require(await self.repositories.get(repository_id), user)
         return environment
-
-    async def session(self, session_id: uuid.UUID, user: User) -> AgentSession:
-        """Authorize chat history, submissions, and event replay identically."""
-        session = await self.store.get(session_id)
-        if session.user_id != user.id:
-            raise NotFoundError("Session not found")
-        await self.environment(session.environment_id, user)
-        return session
 
     async def create_environment(self, body: EnvironmentCreate, user: User) -> AgentEnvironment:
         """Create a private repository collection after checking every member."""
+        if self.workspaces is None or self.repositories is None or self.authorization is None or self.sources is None:
+            raise RuntimeError("Workspace storage is not configured")
         repository_ids: list[uuid.UUID] = []
         for name in body.repositories:
             owner, separator, repository_name = name.partition("/")
@@ -89,76 +100,17 @@ class AgentService:
             instructions=body.instructions,
         )
         await self.sources.export(environment.id, repository_ids)
-        await self.store.create_environment(environment, list(dict.fromkeys(repository_ids)))
+        await self.workspaces.create_environment(environment, list(dict.fromkeys(repository_ids)))
         return environment
-
-    async def create_session(self, body: SessionCreate, user: User) -> AgentSession:
-        """Fork the prepared setup snapshot for an independent coding chat."""
-        environment = await self.environment(body.environment_id, user)
-        if body.kind == "coding" and not environment.snapshot_id:
-            raise ConflictError("Complete an environment setup chat first")
-        session = AgentSession(
-            id=uuid.uuid4(),
-            user_id=user.id,
-            environment_id=environment.id,
-            title=body.title,
-            kind=body.kind,
-            snapshot_id=environment.snapshot_id,
-        )
-        await self.store.add(session)
-        return session
-
-    async def submit(self, session_id: uuid.UUID, body: RunCreate, user: User) -> AgentRun:
-        """Durably enqueue a turn; request IDs are scoped to the authorized chat."""
-        session = await self.session(session_id, user)
-        if session.archived:
-            raise ConflictError("This chat is archived")
-        provider, _, name = body.model.partition(":")
-        if provider in OPENCODE_SERVICES:
-            if name not in MODEL_REGISTRIES[OPENCODE_SERVICES[provider]]:
-                raise InvalidInputError("Unknown OpenCode chat model")
-            connected = await self.credentials.connection(user.id, provider)
-            key = os.environ.get(f"GITEDGE_{provider.upper().replace('-', '_')}_API_KEY")
-            if connected is None and not key:
-                label = "OpenCode Zen" if provider == "opencode-zen" else "OpenCode Go"
-                raise InvalidInputError(f"Connect {label} in AI credentials before using this model")
-        elif body.model not in settings.AGENTS_MODELS and await self.credentials.connection(user.id, provider) is None:
-            raise InvalidInputError("Model is not configured")
-        turn = await self.store.request(session.id, str(body.request_id))
-        if turn is None:
-            turn = AgentRun(
-                id=uuid.uuid5(session.id, str(body.request_id)),
-                session_id=session.id,
-                request_id=str(body.request_id),
-                model=body.model,
-                prompt=body.prompt,
-                status="pending",
-            )
-            turn = await self.store.create_run(turn)
-        if turn.prompt != body.prompt or turn.model != body.model:
-            raise ConflictError("Request ID already used for a different turn")
-        if turn.invocation_id:
-            return turn
-        turn.invocation_id = await self.invocations.submit(turn.id)
-        await self.store.save_run(turn)
-        return turn
 
     async def list_environments(self, user: User) -> list[EnvironmentPublic]:
         """Return collections with their repository names, never internal storage keys."""
+        if self.workspaces is None:
+            raise RuntimeError("Workspace storage is not configured")
         result = []
-        for item in await self.store.environments(user.id):
+        for item in await self.workspaces.environments(user.id):
             view = EnvironmentPublic.model_validate(item)
-            view.repositories = await self.store.repository_names(item.id)
-            result.append(view)
-        return result
-
-    async def list_sessions(self, user: User) -> list[SessionPublic]:
-        """Include the active durable turn so a page refresh can reconnect."""
-        result = []
-        for item in await self.store.sessions(user.id):
-            view = SessionPublic.model_validate(item)
-            active = await self.store.active_run(item.id)
-            view.active_run = active.id if active else None
+            view.repositories = await self.workspaces.repository_names(item.id)
             result.append(view)
         return result
 
@@ -166,48 +118,159 @@ class AgentService:
         self, environment_id: uuid.UUID, body: EnvironmentUpdate, user: User
     ) -> EnvironmentPublic:
         """Save setup configuration for future images without altering running forks."""
+        if self.workspaces is None:
+            raise RuntimeError("Workspace storage is not configured")
         environment = await self.environment(environment_id, user)
-        await self.store.save_environment(environment, body.model_dump())
+        await self.workspaces.update(environment, body.model_dump())
         return EnvironmentPublic.model_validate(environment)
 
-    async def update_session(self, session_id: uuid.UUID, body: SessionUpdate, user: User) -> SessionPublic:
+    async def models(self, user: User) -> list[str]:
+        """List models available through the account's configured connections."""
+        return await available_models(user.id, self.credentials, self.cache)
+
+    async def provider_connections(self, user: User) -> list[CredentialPublic]:
+        """List stored connections plus deployment-managed providers."""
+        specs = agent_providers()
+        stored = [
+            CredentialPublic.model_validate(connection)
+            for connection in await self.credentials.list_for_user(user.id)
+            if specs.get(connection.provider) is not None and specs[connection.provider].editable
+        ]
+        managed = [
+            CredentialPublic(
+                provider=provider, label=spec.label, base_url=settings.AGENTS_OLLAMA_BASE_URL, editable=False
+            )
+            for provider, spec in specs.items()
+            if not spec.editable
+        ]
+        return [*managed, *stored]
+
+    async def save_connection(self, provider: str, body: CredentialCreate, user: User) -> CredentialPublic:
+        """Replace an account-owned provider connection."""
+        spec = agent_providers().get(provider)
+        if spec is None:
+            raise InvalidInputError("Unknown agent provider")
+        if not spec.editable:
+            raise InvalidInputError("This provider is managed by the deployment")
+        connection = await self.credentials.save(
+            user.id,
+            provider,
+            body.label,
+            body.secret.get_secret_value() if body.secret else None,
+        )
+        return CredentialPublic.model_validate(connection)
+
+    async def remove_connection(self, provider: str, user: User) -> None:
+        """Revoke one account-owned provider connection."""
+        spec = agent_providers().get(provider)
+        if spec is None:
+            raise InvalidInputError("Unknown agent provider")
+        if not spec.editable:
+            raise InvalidInputError("This provider is managed by the deployment")
+        await self.credentials.remove(user.id, provider)
+
+    async def create_conversation(self, body: ConversationCreate, user: User) -> AgentConversation:
+        """Create a setup or coding conversation owned by the authenticated user."""
+        environment = await self.environment(body.environment_id, user)
+        if body.kind == "coding" and not environment.snapshot_id:
+            raise ConflictError("Complete an environment setup run first")
+        conversation = AgentConversation(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            title=body.title,
+            kind=body.kind,
+            environment_id=environment.id,
+            snapshot_id=environment.snapshot_id,
+        )
+        await self.conversations.add(conversation)
+        return conversation
+
+    async def submit(self, conversation_id: uuid.UUID, body: RunCreate, user: User) -> AgentRun:
+        """Durably enqueue a run; request IDs are scoped to the authorized conversation."""
+        conversation = await self.conversation(conversation_id, user)
+        if conversation.archived:
+            raise ConflictError("This conversation is archived")
+        provider = body.model.partition(":")[0]
+        if (
+            body.model not in await available_models(user.id, self.credentials, self.cache)
+            and body.model not in settings.AGENTS_MODELS
+            and await self.credentials.connection(user.id, provider) is None
+        ):
+            raise InvalidInputError("Model is not configured")
+        agent_run = await self.runs.request(conversation.id, str(body.request_id))
+        if agent_run is None:
+            agent_run = AgentRun(
+                id=uuid.uuid5(conversation.id, str(body.request_id)),
+                conversation_id=conversation.id,
+                request_id=str(body.request_id),
+                model=body.model,
+                reasoning_effort=body.reasoning_effort,
+                prompt=body.prompt,
+                status="pending",
+            )
+            agent_run = await self.runs.create_run(agent_run)
+        if (
+            agent_run.prompt != body.prompt
+            or agent_run.model != body.model
+            or agent_run.reasoning_effort != body.reasoning_effort
+        ):
+            raise ConflictError("Request ID already used for a different run")
+        if agent_run.invocation_id:
+            return agent_run
+        try:
+            agent_run.invocation_id = await self.invocations.submit(agent_run.id)
+        except Exception as error:
+            await self.runs.fail(agent_run, type(error).__name__)
+            raise
+        await self.runs.update(agent_run)
+        return agent_run
+
+    async def cancel_pending_run(self, agent_run: AgentRun) -> AgentRun:
+        """Terminate a run that has no active handler yet so it cannot stay queued forever."""
+        if agent_run.status == "pending":
+            await self.runs.fail(agent_run, "RunCancelled")
+        return agent_run
+
+    async def list_conversations(self, user: User) -> list[ConversationPublic]:
+        """Include the active durable run so a page refresh can reconnect."""
+        result = []
+        for item in await self.conversations.conversations(user.id):
+            if item.kind not in {"setup", "coding"}:
+                continue
+            view = ConversationPublic.model_validate(item)
+            active = await self.runs.active_run(item.id)
+            view.active_run = active.id if active else None
+            result.append(view)
+        return result
+
+    async def update_conversation(
+        self, conversation_id: uuid.UUID, body: ConversationUpdate, user: User
+    ) -> ConversationPublic:
         """Rename, pin, or archive an owned conversation."""
-        session = await self.session(session_id, user)
-        if body.archived and await self.store.active_run(session_id):
-            raise ConflictError("Wait for the active run before archiving this chat")
-        await self.store.update(session, body.model_dump(exclude_none=True))
-        return SessionPublic.model_validate(session)
+        conversation = await self.conversation(conversation_id, user)
+        if body.archived and await self.runs.active_run(conversation_id):
+            raise ConflictError("Wait for the active run before archiving this conversation")
+        await self.conversations.update(conversation, body.model_dump(exclude_none=True))
+        return ConversationPublic.model_validate(conversation)
 
     async def get_run(self, run_id: uuid.UUID, user: User) -> AgentRun:
         """Authorize status, terminal output, and notification mutations uniformly."""
-        turn = await self.store.run(run_id)
-        if turn is None:
+        agent_run = await self.runs.find(run_id)
+        if agent_run is None:
             raise NotFoundError("Run not found")
-        await self.session(turn.session_id, user)
-        return turn
+        await self.conversation(agent_run.conversation_id, user)
+        return agent_run
 
-    async def messages(self, session_id: uuid.UUID, user: User) -> list[ModelMessage]:
+    async def messages(self, conversation_id: uuid.UUID, user: User) -> list[ModelMessage]:
         """Read the authorized conversation's persisted PydanticAI messages."""
-        session = await self.session(session_id, user)
-        conversation = await self.conversations.load(str(session.id), scope=str(user.id))
-        return conversation.messages if conversation is not None else []
+        conversation = await self.conversation(conversation_id, user)
+        stored = await self.conversation_store.load(str(conversation.id), scope=str(user.id))
+        return stored.messages if stored is not None else []
 
-    async def delete_session(self, session_id: uuid.UUID, user: User) -> None:
+    async def delete_conversation(self, conversation_id: uuid.UUID, user: User) -> None:
         """Delete an idle owned conversation and its persisted messages."""
-        session = await self.session(session_id, user)
-        if await self.store.active_run(session.id):
-            raise ConflictError("Wait for the active run before deleting this chat")
-        await self.conversations.delete(str(session.id), scope=str(user.id))
-        await self.store.delete(session)
-
-    async def provider_connections(self, user: User) -> list[CredentialPublic]:
-        """List metadata only; encrypted keys have no read endpoint."""
-        return [CredentialPublic.model_validate(item) for item in await self.credentials.list_for_user(user.id)]
-
-    async def save_connection(self, provider: str, body: CredentialCreate, user: User) -> CredentialPublic:
-        """Validate a provider and encrypt its account-owned connection."""
-        allowed = {*AGENT_NATIVE_PROVIDERS, *settings.AGENTS_OPENAI_ENDPOINTS}
-        if provider not in allowed:
-            raise InvalidInputError("Provider is not configured")
-        value = await self.credentials.save_secret(user.id, provider, body.label, body.secret.get_secret_value())
-        return CredentialPublic.model_validate(value)
+        conversation = await self.conversation(conversation_id, user)
+        if await self.runs.active_run(conversation.id):
+            raise ConflictError("Wait for the active run before deleting this conversation")
+        await self.conversation_store.delete(str(conversation.id), scope=str(user.id))
+        await self.conversations.delete(conversation)

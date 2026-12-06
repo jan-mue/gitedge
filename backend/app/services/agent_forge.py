@@ -16,7 +16,7 @@ from app.schemas.repositories import (
 if TYPE_CHECKING:
     from pydantic_ai.workspaces import Workspace
 
-    from app.agents.dependencies import AgentForgeScope
+    from app.agents.coding import AgentForgeScope
     from app.clients.agent_repositories import AgentRepositoryClient
     from app.clients.repositories import RepositoryStore
     from app.clients.users import UserStore
@@ -73,13 +73,13 @@ class AgentForgeService:
         repo, user = await self.authorize(scope, repository, "pull_requests:write")
         await self.authorization.require(repo, user, "git:write")
         base_branch = base or repo.default_branch
-        branch = await self.sources.publish_branch(workspace, repo.id, scope.session_id, base_branch, head)
+        branch = await self.sources.publish_branch(workspace, repo.id, scope.conversation_id, base_branch, head)
         return await self.pulls.create_pull_request(
             repo.owner.name,
             repo.name,
             PullRequestCreate(title=title, body=body, head_branch=branch, base_branch=base_branch),
             user,
-            pull_id=uuid.uuid5(scope.session_id, f"pull:{repo.id}:{branch}:{base_branch}"),
+            pull_id=uuid.uuid5(scope.conversation_id, f"pull:{repo.id}:{branch}:{base_branch}"),
         )
 
     async def update_pull_request(
@@ -93,13 +93,13 @@ class AgentForgeService:
         """Update a PR and publish already-committed changes from its conversation branch."""
         repo, user = await self.authorize(scope, repository, "pull_requests:write")
         pull = await self.pulls.get_pull_request(repo.owner.name, repo.name, number)
-        publication_id = uuid.uuid5(scope.session_id, f"pull:{repo.id}:{pull.head_branch}:{pull.base_branch}")
+        publication_id = uuid.uuid5(scope.conversation_id, f"pull:{repo.id}:{pull.head_branch}:{pull.base_branch}")
         if pull.id == publication_id:
             await self.authorization.require(repo, user, "git:write")
             await self.sources.publish_branch(
                 workspace,
                 repo.id,
-                scope.session_id,
+                scope.conversation_id,
                 pull.base_branch,
                 pull.head_branch,
             )
@@ -111,7 +111,7 @@ class AgentForgeService:
         """Create an issue with a stable identity for retries of the same tool call."""
         repo, user = await self.authorize(scope, repository, "issues:write")
         return await self.issues.create_issue(
-            repo.owner.name, repo.name, body, user, issue_id=uuid.uuid5(scope.session_id, f"issue:{call_id}")
+            repo.owner.name, repo.name, body, user, issue_id=uuid.uuid5(scope.conversation_id, f"issue:{call_id}")
         )
 
     async def update_issue(

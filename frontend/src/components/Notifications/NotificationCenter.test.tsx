@@ -26,8 +26,8 @@ const notification: NotificationPublic = {
   unsubscribed: false,
 }
 
-const setup = (initial = "/notifications", reason = notification.reason) => {
-  let entry = { ...notification, reason }
+const setup = (initial = "/notifications", reason = notification.reason, initialEntry = notification) => {
+  let entry = { ...initialEntry, reason }
   server.use(
     handleNotificationsListNotifications(({ request }) => {
       const params = new URL(request.url).searchParams
@@ -71,8 +71,13 @@ const setup = (initial = "/notifications", reason = notification.reason) => {
     path: "$owner/$repo/issues/$number",
     component: NotificationReturnBanner,
   })
+  const agents = createRoute({
+    getParentRoute: () => layout,
+    path: "agents",
+    component: () => null,
+  })
   const router = createRouter({
-    routeTree: root.addChildren([layout.addChildren([center, issue])]),
+    routeTree: root.addChildren([layout.addChildren([center, issue, agents])]),
     history: createMemoryHistory({ initialEntries: [initial] }),
   })
   return { ...render(<RouterProvider router={router} />), router }
@@ -108,6 +113,30 @@ describe("notification center", () => {
     expect(screen.getByRole("textbox", { name: "Filter notifications" })).toHaveValue("real")
     expect(await screen.findByRole("button", { name: "Mark as unread" })).toBeInTheDocument()
     expect(router.state.location.search).toMatchObject({ read: "unread", query: "real", focus: notification.id })
+  })
+
+  test("shows agent runs in the shared inbox", async () => {
+    const conversation = "7d4f6d5e-3b15-4a08-a989-9e6f3f2a2b41"
+    const agent: NotificationPublic = {
+      ...notification,
+      repo_id: null,
+      repo: "Agents",
+      number: null,
+      title: "Find the failing test",
+      kind: "agent_run_completed",
+      category: "agent",
+      reason: "agent",
+      url: `/agents?conversation=${conversation}`,
+    }
+    const { user } = setup("/notifications", "agent", agent)
+    expect((await screen.findAllByText("Agent runs")).length).toBeGreaterThan(0)
+    const link = await screen.findByRole("link", { name: /Find the failing test/ })
+    const target = new URL(link.getAttribute("href") ?? "", "http://localhost")
+    expect(target.pathname).toBe("/agents")
+    expect(target.searchParams.get("conversation")).toBe(conversation)
+    expect(screen.queryByRole("button", { name: "Unsubscribe" })).not.toBeInTheDocument()
+    await user.click(link)
+    expect(screen.queryByText("Opened from your notifications")).not.toBeInTheDocument()
   })
 
   test("archives and restores saved notifications", async () => {

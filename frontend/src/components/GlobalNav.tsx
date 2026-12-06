@@ -10,7 +10,6 @@ import {
   repositoriesCreateRepositoryMutation,
   repositoriesListRepositoriesQueryKey,
 } from "@/client/@tanstack/react-query.gen"
-import { AgentNotifications } from "@/components/Agents/AgentNotifications"
 import {
   Button,
   ChoiceInput,
@@ -54,6 +53,7 @@ const GlobalNav = () => {
   const { data: notifications } = useQuery({
     ...notificationsListNotificationsOptions({ query: { limit: 1 } }),
     enabled: !!user,
+    refetchInterval: 30_000,
   })
   const unread = notifications?.unread_count ?? 0
 
@@ -95,7 +95,6 @@ const GlobalNav = () => {
           </RouterLink>
 
           <div className="flex items-center gap-3">
-            <AgentNotifications />
             <RouterLink
               to="/agents"
               appearance="navIcon"
@@ -114,7 +113,7 @@ const GlobalNav = () => {
                   variant="create"
                   size="create"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
                   <ChevronDown className="h-3 w-3 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>

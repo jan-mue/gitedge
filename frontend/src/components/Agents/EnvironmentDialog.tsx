@@ -1,8 +1,7 @@
-import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect } from "react"
-import { useForm } from "react-hook-form"
-import { z } from "zod"
+import { GitBranch, Loader2, Search, Server } from "lucide-react"
+import { useEffect, useState } from "react"
+import type { EnvironmentCreate, EnvironmentPublic } from "@/client"
 import {
   agentsCreateEnvironmentMutation,
   agentsEnvironmentsQueryKey,
@@ -11,178 +10,209 @@ import {
 } from "@/client/@tanstack/react-query.gen"
 import {
   Button,
-  ChoiceInput,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
-  DialogHeader,
   DialogTitle,
   Input,
-  Label,
   Textarea,
 } from "@/components/design-system"
 import { extractErrorMessage } from "@/utils"
-import type { EnvironmentPublic } from "./api"
 
-const environmentSchema = z.object({
-  name: z.string().trim().min(1, "Enter a name").max(200),
-  repositories: z.array(z.string()).min(1, "Select at least one repository"),
-  setup_script: z.string().max(100000),
-  instructions: z.string().max(100000),
-})
-type Values = z.infer<typeof environmentSchema>
-
-export const EnvironmentDialog = ({
-  open,
-  onOpenChange,
-  environment,
-  onSaved,
-}: {
+type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   environment?: EnvironmentPublic
-  onSaved: (environment: EnvironmentPublic) => void
-}) => {
+  onCreated?: (environment: EnvironmentPublic) => void
+}
+
+const emptyForm: EnvironmentCreate = {
+  name: "",
+  repositories: [],
+  setup_script: "",
+  instructions: "",
+}
+
+export const EnvironmentDialog = ({ open, onOpenChange, environment, onCreated }: Props) => {
   const query = useQueryClient()
-  const repositories = useQuery({ ...repositoriesListRepositoriesOptions(), enabled: open })
-  const form = useForm<Values>({
-    resolver: zodResolver(environmentSchema),
-    defaultValues: { name: "", repositories: [], setup_script: "", instructions: "" },
+  const repositories = useQuery(repositoriesListRepositoriesOptions())
+  const [form, setForm] = useState<EnvironmentCreate>(emptyForm)
+  const [search, setSearch] = useState("")
+  const create = useMutation({
+    ...agentsCreateEnvironmentMutation(),
+    onSuccess: async (created) => {
+      await query.invalidateQueries({ queryKey: agentsEnvironmentsQueryKey() })
+      onCreated?.(created)
+      onOpenChange(false)
+    },
   })
+  const update = useMutation({
+    ...agentsUpdateEnvironmentMutation(),
+    onSuccess: async () => {
+      await query.invalidateQueries({ queryKey: agentsEnvironmentsQueryKey() })
+      onOpenChange(false)
+    },
+  })
+  const editing = !!environment
+  const pending = create.isPending || update.isPending
+  const error = create.error ?? update.error
+
   useEffect(() => {
-    if (open)
-      form.reset(
-        environment
-          ? {
-              name: environment.name,
-              repositories: environment.repositories ?? [],
-              setup_script: environment.setup_script,
-              instructions: environment.instructions,
-            }
-          : { name: "", repositories: [], setup_script: "", instructions: "" },
-      )
-  }, [open, environment, form])
-  const selected = form.watch("repositories")
-  const saved = async (value: EnvironmentPublic) => {
-    await query.invalidateQueries({ queryKey: agentsEnvironmentsQueryKey() })
-    onSaved(value)
-    onOpenChange(false)
-  }
-  const create = useMutation({ ...agentsCreateEnvironmentMutation(), onSuccess: saved })
-  const update = useMutation({ ...agentsUpdateEnvironmentMutation(), onSuccess: saved })
-  const save = (values: Values) => {
+    if (!open) return
+    setSearch("")
+    setForm(
+      environment
+        ? {
+            name: environment.name,
+            repositories: environment.repositories ?? [],
+            setup_script: environment.setup_script,
+            instructions: environment.instructions,
+          }
+        : emptyForm,
+    )
+  }, [open, environment])
+
+  const set = <K extends keyof EnvironmentCreate>(key: K, value: EnvironmentCreate[K]) =>
+    setForm((current) => ({ ...current, [key]: value }))
+  const toggle = (repository: string) =>
+    set(
+      "repositories",
+      form.repositories.includes(repository)
+        ? form.repositories.filter((item) => item !== repository)
+        : [...form.repositories, repository],
+    )
+  const filtered = (repositories.data?.data ?? []).filter((repository) =>
+    `${repository.owner}/${repository.name}`.toLowerCase().includes(search.toLowerCase()),
+  )
+  const canSave = !!form.name.trim() && form.repositories.length > 0 && !pending
+
+  const submit = () => {
+    if (!canSave) return
     if (environment) {
       update.mutate({
         path: { environment_id: environment.id },
         body: {
-          name: values.name,
-          setup_script: values.setup_script,
-          instructions: values.instructions,
+          name: form.name,
+          setup_script: form.setup_script,
+          instructions: form.instructions,
         },
       })
       return
     }
-    create.mutate({ body: values })
+    create.mutate({ body: form })
   }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent appearance="access">
-        <DialogHeader>
-          <DialogTitle>{environment ? "Edit environment" : "New environment"}</DialogTitle>
+      <DialogContent appearance="compact">
+        <div className="space-y-2 text-center">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border border-primary/30 bg-primary/15">
+            <Server className="size-8 text-primary" />
+          </div>
+          <DialogTitle>{editing ? form.name || "Environment" : "Create an environment"}</DialogTitle>
           <DialogDescription>
-            Prepare repositories once in a setup chat, then reuse the environment for independent coding chats.
+            Select repositories so the agent can work out what to install and how to configure your environment.
           </DialogDescription>
-        </DialogHeader>
-        <form className="space-y-5" onSubmit={form.handleSubmit(save)}>
-          <div className="space-y-2">
-            <Label htmlFor="agent-environment-name">Name</Label>
-            <Input id="agent-environment-name" {...form.register("name")} aria-invalid={!!form.formState.errors.name} />
-            {form.formState.errors.name && (
-              <p role="alert" className="text-sm text-destructive">
-                {form.formState.errors.name.message}
-              </p>
-            )}
-          </div>
-          <fieldset className="max-h-48 space-y-2 overflow-auto">
-            <legend className="mb-2 text-sm font-medium">Repositories</legend>
-            {(
-              environment?.repositories?.map((name) => ({ owner: name.split("/")[0], name: name.split("/")[1] })) ??
-              repositories.data?.data ??
-              []
-            ).map((repository) => {
-              const name = `${repository.owner}/${repository.name}`
-              return (
-                <label
-                  key={name}
-                  htmlFor={`environment-repository-${name}`}
-                  className="flex items-center gap-2 text-sm"
-                >
-                  <ChoiceInput
-                    id={`environment-repository-${name}`}
-                    type="checkbox"
-                    disabled={!!environment}
-                    checked={selected.includes(name)}
-                    onChange={(event) =>
-                      form.setValue(
-                        "repositories",
-                        event.target.checked ? [...selected, name] : selected.filter((value) => value !== name),
-                        { shouldValidate: true },
-                      )
-                    }
-                  />
-                  {name}
-                </label>
-              )
-            })}
-            {repositories.isPending && <p className="text-sm text-muted-foreground">Loading repositories…</p>}
-            {repositories.error && (
-              <p role="alert" className="text-sm text-destructive">
-                Unable to load repositories.
-              </p>
-            )}
-            {form.formState.errors.repositories && (
-              <p role="alert" className="text-sm text-destructive">
-                {form.formState.errors.repositories.message}
-              </p>
-            )}
-          </fieldset>
-          <div className="space-y-2">
-            <Label htmlFor="agent-setup-script">Setup script</Label>
-            <p className="text-xs text-muted-foreground">
-              Leave empty to use the repository’s .gitedge/agents/setup.sh. Changes apply when you start a new setup
-              chat.
-            </p>
-            <Textarea
-              id="agent-setup-script"
-              rows={6}
-              {...form.register("setup_script")}
-              placeholder="#!/usr/bin/env bash&#10;set -euo pipefail"
+          <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+            <GitBranch className="size-4" />
+            Connected to GitEdge
+          </p>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <p className="text-sm font-medium text-foreground">Environment name</p>
+          <Input
+            aria-label="Environment name"
+            value={form.name}
+            onChange={(event) => set("name", event.target.value)}
+            placeholder="My coding environment"
+          />
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <p className="text-sm font-medium text-foreground">Select repositories</p>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search repositories"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search"
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="agent-environment-instructions">Instructions</Label>
-            <Textarea
-              id="agent-environment-instructions"
-              rows={4}
-              {...form.register("instructions")}
-              placeholder="Project conventions and how to run checks…"
-            />
+          <div className="max-h-56 overflow-y-auto border-b border-border">
+            {repositories.isPending ? (
+              <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Loading repositories…
+              </div>
+            ) : filtered.length ? (
+              filtered.map((repository) => {
+                const name = `${repository.owner}/${repository.name}`
+                return (
+                  <div key={name} className="flex items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-accent">
+                    <Checkbox
+                      id={`repository-${name}`}
+                      checked={form.repositories.includes(name)}
+                      onCheckedChange={() => toggle(name)}
+                    />
+                    <label htmlFor={`repository-${name}`} className="cursor-pointer">
+                      <span className="text-muted-foreground">{repository.owner}/</span>
+                      <span className="text-foreground">{repository.name}</span>
+                    </label>
+                  </div>
+                )
+              })
+            ) : (
+              <p className="px-2 py-3 text-sm text-muted-foreground">No repositories found</p>
+            )}
           </div>
-          {(create.error ?? update.error) && (
-            <p role="alert" className="text-sm text-destructive">
-              {extractErrorMessage(create.error ?? update.error)}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={create.isPending || update.isPending}>
-              {environment ? "Save changes" : "Create environment"}
-            </Button>
-          </DialogFooter>
-        </form>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <p className="text-sm font-medium text-foreground">Setup script</p>
+          <Textarea
+            aria-label="Setup script"
+            rows={4}
+            value={form.setup_script}
+            onChange={(event) => set("setup_script", event.target.value)}
+            placeholder="bun install --frozen-lockfile"
+          />
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <p className="text-sm font-medium text-foreground">Instructions</p>
+          <Textarea
+            aria-label="Environment instructions"
+            rows={3}
+            value={form.instructions}
+            onChange={(event) => set("instructions", event.target.value)}
+            placeholder="Tell the coding agent how this repository should be used."
+          />
+        </div>
+
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {extractErrorMessage(error)}
+          </p>
+        )}
+
+        <DialogFooter>
+          <div className="flex w-full items-center justify-between">
+            <span className="text-sm text-muted-foreground">
+              {form.repositories.length ? `${form.repositories.length} selected` : "None selected"}
+            </span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="compact" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button variant="default" size="compact" disabled={!canSave} loading={pending} onClick={submit}>
+                {editing ? "Save" : "Get started"}
+              </Button>
+            </div>
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

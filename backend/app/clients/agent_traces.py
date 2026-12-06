@@ -1,11 +1,20 @@
-"""Capture line attribution independently of chat message storage."""
+"""Capture and persist line attribution independently of conversation storage."""
 
 import re
 import shlex
-import uuid  # noqa: TC003 - Restate evaluates run_typed callback annotations
-from typing import TypedDict
+import uuid
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, TypedDict, override
 
 from pydantic_ai.workspaces import Workspace, WorkspaceBackend
+from sqlalchemy import delete
+
+from app.entities.agents import AgentTrace, AgentTraceRange
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.entities.agents import AgentConversation, AgentRun
 
 
 class TraceFile(TypedDict):
@@ -71,3 +80,45 @@ async def capture_traces(
                     files.append(TraceFile(path=path, start_line=start, end_line=start + count - 1))
         traces.append(RepositoryTrace(repository_id=str(repository_id), revision=revision, files=files))
     return traces
+
+
+class AgentTraceStore(ABC):
+    """Persist per-run file attribution independently of conversation metadata."""
+
+    @abstractmethod
+    async def save(self, run: AgentRun, conversation: AgentConversation, traces: list[RepositoryTrace]) -> None:
+        """Replace a run's attribution records with the captured files and ranges."""
+
+
+class SQLAgentTraceStore(AgentTraceStore):
+    """Store Agent Trace headers and ranges in the request or run database session."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        """Use the request or durable invocation's database session."""
+        self.db = db
+
+    @override
+    async def save(self, run: AgentRun, conversation: AgentConversation, traces: list[RepositoryTrace]) -> None:
+        """Replace existing attribution so durable retries remain idempotent."""
+        await self.db.execute(delete(AgentTrace).where(AgentTrace.run_id == run.id))
+        for item in traces:
+            trace = AgentTrace(
+                id=uuid.uuid4(),
+                run_id=run.id,
+                repository_id=uuid.UUID(item["repository_id"]),
+                revision=item["revision"],
+            )
+            self.db.add(trace)
+            self.db.add_all(
+                [
+                    AgentTraceRange(
+                        trace_id=trace.id,
+                        conversation_id=conversation.id,
+                        model_id=run.model.replace(":", "/", 1),
+                        conversation_url=f"/agents?conversation={conversation.id}",
+                        **file,
+                    )
+                    for file in item["files"]
+                ]
+            )
+        await self.db.commit()

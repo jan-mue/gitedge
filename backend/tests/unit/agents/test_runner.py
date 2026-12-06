@@ -1,55 +1,42 @@
-from typing import TYPE_CHECKING
+import asyncio
+from typing import cast
 
-from ag_ui.core import CustomEvent
-from pydantic_ai_harness.shell import CommandOutputEvent, CommandStartedEvent
+from pydantic_ai import CancellationToken
 
-from app.agents.runner import StableAGUIEventStream
-
-if TYPE_CHECKING:
-    from pydantic_ai.messages import CapabilityEvent
+from app.clients.agent_streams import AgentEventStore
+from app.services.agent_runner import AgentRunnerService
 
 
-async def command_events(stream: StableAGUIEventStream, event: CapabilityEvent) -> list[CustomEvent]:
-    result = []
-    async for output in stream.handle_event(event):
-        assert isinstance(output, CustomEvent)
-        result.append(output)
-    return result
+class Streams:
+    """Redis cancellation stream as seen by the Restate watcher."""
+
+    def __init__(self, released: asyncio.Event | None = None) -> None:
+        self.released = released
+        self.run_id: str | None = None
+
+    async def wait_cancelled(self, run_id: str, /) -> bool:
+        self.run_id = run_id
+        if self.released is not None:
+            await self.released.wait()
+        return True
 
 
-async def test_shell_output_is_forwarded_as_command_logs() -> None:
-    stream = StableAGUIEventStream(run_id="run", thread_id="session")
-    chunks = ["hello ", "world\n"]
-    output = []
-    for chunk in chunks:
-        output.extend(await command_events(stream, CommandOutputEvent(tool_call_id="shell-call", text=chunk)))
-    assert all(isinstance(event, CustomEvent) for event in output)
-    assert [event.name for event in output] == ["bash_output", "bash_output"]
-    assert [event.value for event in output] == [
-        {"command_id": "shell-call", "stream": "combined", "chunk": chunk, "sequence": sequence}
-        for sequence, chunk in enumerate(chunks)
-    ]
+async def test_cancellation_request_cancels_the_token() -> None:
+    token = CancellationToken()
+    streams = Streams()
+    await AgentRunnerService.watch_cancellation(cast(AgentEventStore, streams), "run-1", token)
+    assert token.cancelled
+    assert streams.run_id == "run-1"
 
 
-async def test_command_logs_are_sequenced_per_tool_call() -> None:
-    stream = StableAGUIEventStream(run_id="run", thread_id="session")
-    output = []
-    for call in ["first", "second", "first"]:
-        output.extend(await command_events(stream, CommandOutputEvent(tool_call_id=call, text="chunk")))
-    assert [event.value["sequence"] for event in output] == [0, 0, 1]
-    assert [event.value["command_id"] for event in output] == ["first", "second", "first"]
-
-
-async def test_reconstructed_stream_reproduces_command_logs() -> None:
-    events = [CommandOutputEvent(tool_call_id="shell-call", text=chunk) for chunk in ["hello", " world"]]
-    original = StableAGUIEventStream(run_id="run", thread_id="session")
-    restored = StableAGUIEventStream(run_id="run", thread_id="session")
-    first = [output.value for event in events for output in await command_events(original, event)]
-    replay = [output.value for event in events for output in await command_events(restored, event)]
-    assert replay == first
-
-
-async def test_nonoutput_shell_events_are_not_exposed_as_command_logs() -> None:
-    stream = StableAGUIEventStream(run_id="run", thread_id="session")
-    event = CommandStartedEvent(tool_call_id="shell-call", command="echo hello", pid=123)
-    assert [output async for output in stream.handle_event(event)] == []
+async def test_watcher_blocks_until_cancellation_arrives() -> None:
+    released = asyncio.Event()
+    token = CancellationToken()
+    watcher = asyncio.create_task(
+        AgentRunnerService.watch_cancellation(cast(AgentEventStore, Streams(released)), "run-1", token)
+    )
+    await asyncio.sleep(0)
+    assert not token.cancelled
+    released.set()
+    await watcher
+    assert token.cancelled

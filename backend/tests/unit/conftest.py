@@ -10,6 +10,11 @@ from pytest_socket import disable_socket
 from app.api.dependencies import (
     check_database_connection,
     get_activity_store,
+    get_agent_conversation_store,
+    get_agent_credential_store,
+    get_agent_environment_store,
+    get_agent_invocations,
+    get_agent_run_store,
     get_authorization_store,
     get_blob_client,
     get_cache_client,
@@ -65,6 +70,11 @@ def fake_stores() -> Generator[FakeStores]:
     app.dependency_overrides[get_activity_store] = lambda: fakes.activity
     app.dependency_overrides[get_notification_store] = lambda: fakes.notifications
     app.dependency_overrides[get_conversation_store] = lambda: fakes.conversations
+    app.dependency_overrides[get_agent_conversation_store] = lambda: fakes.agent_conversations
+    app.dependency_overrides[get_agent_credential_store] = lambda: fakes.agent_credentials
+    app.dependency_overrides[get_agent_environment_store] = lambda: fakes.agent_environments
+    app.dependency_overrides[get_agent_run_store] = lambda: fakes.agent_runs
+    app.dependency_overrides[get_agent_invocations] = lambda: fakes.agent_invocations
     app.dependency_overrides[get_cache_client] = lambda: fakes.cache
     app.dependency_overrides[get_blob_client] = lambda: fakes.blob
     app.dependency_overrides[get_redis_client] = lambda: fakes.redis
@@ -86,6 +96,11 @@ def fake_stores() -> Generator[FakeStores]:
     app.dependency_overrides.pop(get_activity_store, None)
     app.dependency_overrides.pop(get_notification_store, None)
     app.dependency_overrides.pop(get_conversation_store, None)
+    app.dependency_overrides.pop(get_agent_conversation_store, None)
+    app.dependency_overrides.pop(get_agent_credential_store, None)
+    app.dependency_overrides.pop(get_agent_environment_store, None)
+    app.dependency_overrides.pop(get_agent_run_store, None)
+    app.dependency_overrides.pop(get_agent_invocations, None)
     app.dependency_overrides.pop(get_cache_client, None)
     app.dependency_overrides.pop(get_blob_client, None)
     app.dependency_overrides.pop(get_redis_client, None)

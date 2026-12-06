@@ -20,7 +20,18 @@ from upstash_redis.asyncio import Redis as UpstashRedis
 
 from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
+from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
+from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
+from app.clients.agent_repositories import AgentRepositoryClient
 from app.clients.agent_streams import AgentStreamStore
+from app.clients.agents import (
+    AgentConversationStore,
+    AgentEnvironmentStore,
+    AgentRunStore,
+    SQLAgentConversationStore,
+    SQLAgentEnvironmentStore,
+    SQLAgentRunStore,
+)
 from app.clients.authorization import AuthorizationStore, SQLAuthorizationStore
 from app.clients.blob_storage import BlobStorageClient, S3Client, VercelBlobClient
 from app.clients.cache import (
@@ -54,6 +65,7 @@ from app.exceptions import AuthenticationError, InvalidPersonalAccessTokenError,
 from app.permissions import account_can
 from app.schemas.token import TokenPayload
 from app.services.activity import ActivityService
+from app.services.agents import AgentService
 from app.services.authorization import AuthorizationService
 from app.services.comments import CommentService
 from app.services.crud import CrudService
@@ -99,12 +111,83 @@ SessionDep = Annotated[AsyncSession, Depends(get_db)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
 
 
-def get_conversation_store(session: SessionDep) -> ConversationStore:
+def get_agent_conversation_store(session: SessionDep) -> SQLAgentConversationStore:
     """Store agent conversations in the request database or an in-memory override."""
-    return PostgresConversationStore(session)
+    return SQLAgentConversationStore(session)
+
+
+AgentConversationStoreDep = Annotated[AgentConversationStore, Depends(get_agent_conversation_store)]
+SQLAgentConversationStoreDep = Annotated[SQLAgentConversationStore, Depends(get_agent_conversation_store)]
+
+
+def get_conversation_store(conversations: SQLAgentConversationStoreDep) -> ConversationStore:
+    """Store agent conversations in the request database or an in-memory override."""
+    return PostgresConversationStore(conversations)
 
 
 ConversationStoreDep = Annotated[ConversationStore, Depends(get_conversation_store)]
+
+
+def get_agent_credential_store(session: SessionDep) -> AgentCredentialStore:
+    """Store encrypted agent provider connections per account."""
+    return SQLAgentCredentialStore(session)
+
+
+AgentCredentialStoreDep = Annotated[AgentCredentialStore, Depends(get_agent_credential_store)]
+
+
+def get_agent_run_store(session: SessionDep) -> AgentRunStore:
+    """Store durable agent runs in the request database or an in-memory override."""
+    return SQLAgentRunStore(session)
+
+
+AgentRunStoreDep = Annotated[AgentRunStore, Depends(get_agent_run_store)]
+
+
+def get_agent_invocations() -> AgentInvocationClient:
+    """Submit agent runs to Restate or an in-memory override."""
+    return RestateInvocationClient()
+
+
+AgentInvocationClientDep = Annotated[AgentInvocationClient, Depends(get_agent_invocations)]
+
+
+def get_agent_environment_store(session: SessionDep) -> AgentEnvironmentStore:
+    """Build the environment store from the request database session."""
+    return SQLAgentEnvironmentStore(session)
+
+
+AgentEnvironmentStoreDep = Annotated[AgentEnvironmentStore, Depends(get_agent_environment_store)]
+
+
+def get_agent_service(
+    conversations: AgentConversationStoreDep,
+    runs: AgentRunStoreDep,
+    conversation_store: ConversationStoreDep,
+    credentials: AgentCredentialStoreDep,
+    invocations: AgentInvocationClientDep,
+    cache: CacheClientDep,
+    workspaces: AgentEnvironmentStoreDep,
+    repositories: RepositoryStoreDep,
+    authorization: AuthorizationServiceDep,
+    sources: AgentSourcesDep,
+) -> AgentService:
+    """Wire agent stores using request-scoped dependencies."""
+    return AgentService(
+        conversations,
+        runs,
+        conversation_store,
+        credentials,
+        invocations,
+        cache,
+        workspaces=workspaces,
+        repositories=repositories,
+        authorization=authorization,
+        sources=sources,
+    )
+
+
+AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]
 
 
 def get_user_store(session: SessionDep) -> UserStore:
@@ -398,6 +481,16 @@ def get_git_client(
 
 
 GitClientDep = Annotated[GitClient, Depends(get_git_client)]
+
+
+def get_agent_sources(
+    git: GitClientDep, repositories: RepositoryStoreDep, blobs: BlobStorageClientDep
+) -> AgentRepositoryClient:
+    """Publish credential-free repository bundles for workspace runs."""
+    return AgentRepositoryClient(git, repositories, blobs)
+
+
+AgentSourcesDep = Annotated[AgentRepositoryClient, Depends(get_agent_sources)]
 
 
 def get_repository_service(

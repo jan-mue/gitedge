@@ -1,5 +1,7 @@
 """Real resources and scoped agent overrides layered on the shared E2E fixtures."""
 
+from __future__ import annotations
+
 import json
 import os
 import uuid
@@ -18,18 +20,22 @@ from pydantic_ai.workspaces import Workspace
 from pydantic_ai_harness.shell import Shell
 from uncalled_for import FailedDependency, resolved_dependencies
 
-from app.agents import coding, setup
-from app.agents.dependencies import CodingAgentDeps, SetupAgentDeps, get_workspace_session_deps
-from app.agents.main import stop_workspace, workspace_backend
+from app.agents.coding import CodingAgentDeps
+from app.agents.dependencies import get_workspace_conversation_deps
+from app.agents.setup import SetupAgentDeps
+from app.services.agent_runner import AgentRunnerService
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from pydantic_ai import Agent
     from pydantic_ai.conversation import Conversation
+    from pydantic_ai.settings import ModelSettings
     from pydantic_ai.toolsets import AbstractToolset
     from pydantic_ai.workspaces import WorkspaceBackend
     from testcontainers.community.ollama import OllamaContainer
+
+    from app.schemas.agents import ReasoningEffort
 
 
 @dataclass
@@ -44,16 +50,16 @@ type GitState = Callable[[uuid.UUID, str], tuple[str, str]]
 def git_state() -> Generator[GitState]:
     """Inspect a real checkpoint fork on a separate loop without changing the saved workspace."""
 
-    async def inspect(session_id: uuid.UUID, repository_id: str) -> tuple[str, str]:
-        async with resolved_dependencies(get_workspace_session_deps) as arguments:
+    async def inspect(conversation_id: uuid.UUID, repository_id: str) -> tuple[str, str]:
+        async with resolved_dependencies(get_workspace_conversation_deps) as arguments:
             for value in arguments.values():
                 if isinstance(value, FailedDependency):
                     raise value.error
-            resources = get_workspace_session_deps(**arguments)
-            session = await resources.store.get(session_id)
-            assert session.snapshot_id is not None
-            machine = await workspace_backend(
-                resources.agent, f"verify-{uuid.uuid4()}", snapshot_id=session.snapshot_id
+            resources = get_workspace_conversation_deps(**arguments)
+            conversation = await resources.conversations.get(conversation_id)
+            assert conversation.snapshot_id is not None
+            machine = await AgentRunnerService.workspace_backend(
+                resources.agent.sandbox, f"verify-{uuid.uuid4()}", snapshot_id=conversation.snapshot_id
             )
             try:
                 workspace = Workspace(machine)
@@ -64,29 +70,32 @@ def git_state() -> Generator[GitState]:
                     values.append(result.stdout.strip())
                 return values[0], values[1]
             finally:
-                await stop_workspace(machine)
+                await AgentRunnerService.stop_workspace(machine)
 
     with start_blocking_portal() as portal:
-        yield lambda session_id, repository_id: portal.call(inspect, session_id, repository_id)
+        yield lambda conversation_id, repository_id: portal.call(inspect, conversation_id, repository_id)
 
 
 @pytest.fixture
 def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
     """Narrow the tiny model's tools per turn, without replacing execution or forge implementations."""
     access = PublicationTools()
-    execute = coding.run_agent
+    execute = AgentRunnerService.run_agent
     sandbox_module = pytest.importorskip("pydantic_ai_harness.smol_sandbox")
 
     async def run_with_tools[DepsT: SetupAgentDeps | CodingAgentDeps](
+        self: AgentRunnerService,
         agent: Agent[DepsT, str],
         deps: DepsT,
         *,
         workspace: WorkspaceBackend | None = None,
         run_id: str,
-        session_id: str,
+        conversation_id: str,
         prompt: str,
         conversation: Conversation | None = None,
         finish_stream: bool = True,
+        reasoning_effort: ReasoningEffort = "high",
+        model_settings: ModelSettings | None = None,
     ) -> AgentRunResult:
         if isinstance(deps, SetupAgentDeps):
             allowed = set()
@@ -141,18 +150,20 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
             f"The current turn's task is: {prompt}",
         ):
             return await execute(
+                self,
                 agent,
                 deps,
                 workspace=workspace,
                 run_id=run_id,
-                session_id=session_id,
+                conversation_id=conversation_id,
                 prompt=prompt,
                 conversation=conversation,
                 finish_stream=finish_stream,
+                reasoning_effort=reasoning_effort,
+                model_settings=model_settings,
             )
 
-    monkeypatch.setattr(coding, "run_agent", run_with_tools)
-    monkeypatch.setattr(setup, "run_agent", run_with_tools)
+    monkeypatch.setattr(AgentRunnerService, "run_agent", run_with_tools)
     return access
 
 

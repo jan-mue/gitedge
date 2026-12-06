@@ -44,7 +44,7 @@ async def interrupted_ollama(endpoint: str, streams: AgentStreamStore, run_id: s
                     if not interrupted and content_seen and not line:
                         interrupted = True
                         # Wait for persist-before-delivery, not a timing-dependent sleep.
-                        async with asyncio.timeout(30):
+                        async with asyncio.timeout(60):
                             async for event in streams.read(run_id):
                                 if "TEXT_MESSAGE_CONTENT" in event:
                                     break

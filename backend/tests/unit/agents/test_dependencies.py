@@ -8,25 +8,23 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
-from pydantic_ai_harness.docker_sandbox import DockerSandbox
+from pydantic_ai_harness.docker_container import DockerContainer
 from uncalled_for import Depends, FailedDependency, resolved_dependencies, without_dependencies
 from vercel.sandbox import SandboxClient
 
+from app.agents.coding import AgentForgeScope, CodingAgentDeps
 from app.agents.dependencies import (
-    AgentDeps,
-    AgentDepsDep,
-    AgentForgeScope,
-    CodingAgentDeps,
+    SetupDepsDep,
     get_account_model,
-    get_agent_deps,
     get_forge_scope,
     get_sandbox,
     inject,
 )
 from app.agents.main import run
+from app.agents.setup import SetupAgentDeps
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
-from app.schemas.agent_turns import AgentTurnRequest
+from app.schemas.agent_runs import AgentRunRequest
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -48,17 +46,17 @@ def test_docker_capability_uses_configured_resources(mocker: MockerFixture) -> N
     mocker.patch.object(settings, "AGENTS_DOCKER_MEMORY_MB", 1024)
     mocker.patch.object(settings, "AGENTS_DOCKER_ALLOW_INTERNET_ACCESS", True)
     capability = get_sandbox(None)
-    assert isinstance(capability, DockerSandbox)
+    assert isinstance(capability, DockerContainer)
     assert capability.image == "example/image"
     assert capability.allow_internet_access is True
     assert capability.docker_args == ("--cpus", "3", "--memory", "1024m")
 
 
-async def test_explicit_deps_bypass_production_graph(mocker: MockerFixture, fake_stores: FakeStores) -> None:
-    deps = AgentDeps(streams=mocker.Mock(), blobs=fake_stores.blob)
+async def test_explicit_deps_bypass_production_graph(mocker: MockerFixture) -> None:
+    deps = SetupAgentDeps(blobs=mocker.Mock(), sandbox=mocker.Mock())
 
     @without_dependencies
-    async def execute(injected: AgentDepsDep) -> AgentDeps:
+    async def execute(injected: SetupDepsDep) -> SetupAgentDeps:
         return injected
 
     assert await execute(injected=deps) is deps
@@ -94,35 +92,32 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
 
 
 def test_forge_composes_with_workspace_resources(mocker: MockerFixture, fake_stores: FakeStores) -> None:
-    streams = mocker.Mock()
     sandbox = mocker.Mock()
-    common = get_agent_deps(streams, fake_stores.blob)
     forge = mocker.Mock()
-    scope = AgentForgeScope(user_id=uuid.uuid4(), session_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(streams=common.streams, blobs=common.blobs, sandbox=sandbox, forge=forge, forge_scope=scope)
-    assert deps.streams is streams
+    scope = AgentForgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
+    deps = CodingAgentDeps(blobs=fake_stores.blob, sandbox=sandbox, forge=forge, forge_scope=scope)
     assert deps.blobs is fake_stores.blob
     assert deps.sandbox is sandbox
     assert deps.forge is forge
     assert deps.forge_scope is scope
-    assert isinstance(deps, AgentDeps)
 
 
 async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixture) -> None:
     error = ConnectionError("dependency unavailable")
-    failed = FailedDependency("resources", error)
+    failed = FailedDependency("run_agent", error)
     with pytest.raises(ConnectionError, match="dependency unavailable"):
         await run(
             mocker.Mock(),
             "run",
-            resources=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
+            run_agent=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
+            runner=mocker.Mock(),
         )
 
 
 def test_forge_scope_uses_server_selected_request_identity() -> None:
-    request = AgentTurnRequest(
+    request = AgentRunRequest(
         run_id=str(uuid.uuid4()),
-        session_id=str(uuid.uuid4()),
+        conversation_id=str(uuid.uuid4()),
         user_id=uuid.uuid4(),
         prompt="Inspect the repository",
         model="ollama:real-model",
@@ -132,34 +127,23 @@ def test_forge_scope_uses_server_selected_request_identity() -> None:
     )
     scope = get_forge_scope(request)
     assert scope.user_id == request.user_id
-    assert scope.session_id == uuid.UUID(request.session_id)
+    assert scope.conversation_id == uuid.UUID(request.conversation_id)
     assert scope.repository_ids == tuple(request.repository_ids)
 
 
-@pytest.mark.parametrize("failure", [False, True])
-async def test_model_dependency_closes_model_before_credential_scope(mocker: MockerFixture, *, failure: bool) -> None:
-    request = mocker.Mock(model="ollama:real-model", user_id=uuid.uuid4(), session_id=str(uuid.uuid4()))
+async def test_model_dependency_uses_account_credentials_with_session_scope(mocker: MockerFixture) -> None:
+    request = mocker.Mock(model="ollama:real-model", user_id=uuid.uuid4(), conversation_id=str(uuid.uuid4()))
     model = mocker.MagicMock()
     credentials = mocker.MagicMock()
     credentials.__aenter__.return_value = model
     account = mocker.patch("app.agents.dependencies.account_model", return_value=credentials)
 
-    async def execute() -> None:
-        async with get_account_model(request, mocker.Mock()) as resolved:
-            assert resolved is model
-            model.__aexit__.assert_not_awaited()
-            credentials.__aexit__.assert_not_awaited()
-            if failure:
-                raise ValueError("execution interrupted")
+    async with get_account_model(request, mocker.Mock()) as resolved:
+        assert resolved is model
 
-    if failure:
-        with pytest.raises(ValueError, match="execution interrupted"):
-            await execute()
-    else:
-        await execute()
-    model.__aexit__.assert_awaited_once()
     credentials.__aexit__.assert_awaited_once()
-    assert account.call_args.kwargs["session_id"] == request.session_id
+    assert account.call_args.args[:2] == (request.model, request.user_id)
+    assert account.call_args.kwargs["conversation_id"] == request.conversation_id
 
 
 async def test_inject_preserves_typed_public_signature_and_positional_calls() -> None:

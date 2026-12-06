@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from os import PathLike
 from typing import TYPE_CHECKING
 
-from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
-from pydantic_ai.profiles import ModelProfileSpec
-from pydantic_ai.settings import ModelSettings
 
 from app._vendor.pydantic_ai_opencode.auth import get_opencode_api_key
 from app._vendor.pydantic_ai_opencode.providers import (
@@ -30,7 +26,12 @@ from app._vendor.pydantic_ai_opencode.providers import (
 from app._vendor.pydantic_ai_opencode.registry import ModelInfo, model_info
 
 if TYPE_CHECKING:
+    from os import PathLike
+
     from httpx2 import AsyncClient
+    from pydantic_ai.models import Model
+    from pydantic_ai.profiles import ModelProfileSpec
+    from pydantic_ai.settings import ModelSettings
 
 
 __all__ = ["opencode_model"]
@@ -45,27 +46,28 @@ def _build_model(
     profile: ModelProfileSpec | None = None,
     settings: ModelSettings | None = None,
 ) -> Model:
+    model: Model | None = None
     if info.service == "opencode":
         if info.wire == "responses":
-            return OpenAIResponsesModel(
+            model = OpenAIResponsesModel(
                 info.name,
                 provider=OpenCodeZenProvider(
-                    api_key=api_key, base_url=base_url or ZEN_BASE_URL, http_client=http_client
+                    api_key=api_key, base_url=base_url or ZEN_BASE_URL, http_client=http_client, wire=info.wire
                 ),
                 profile=profile,
                 settings=settings,
             )
-        if info.wire == "chat":
-            return OpenAIChatModel(
+        elif info.wire == "chat":
+            model = OpenAIChatModel(
                 info.name,
                 provider=OpenCodeZenProvider(
-                    api_key=api_key, base_url=base_url or ZEN_BASE_URL, http_client=http_client
+                    api_key=api_key, base_url=base_url or ZEN_BASE_URL, http_client=http_client, wire=info.wire
                 ),
                 profile=profile,
                 settings=settings,
             )
-        if info.wire == "messages":
-            return AnthropicModel(
+        elif info.wire == "messages":
+            model = AnthropicModel(
                 info.name,
                 provider=OpenCodeZenAnthropicProvider(
                     api_key=api_key,
@@ -75,8 +77,8 @@ def _build_model(
                 profile=profile,
                 settings=settings,
             )
-        if info.wire == "google":
-            return GoogleModel(
+        elif info.wire == "google":
+            model = GoogleModel(
                 info.name,
                 provider=OpenCodeZenGoogleProvider(
                     api_key=api_key,
@@ -86,17 +88,18 @@ def _build_model(
                 profile=profile,
                 settings=settings,
             )
-
-    if info.service == "opencode-go":
+    elif info.service == "opencode-go":
         if info.wire == "responses":
-            return OpenAIResponsesModel(
+            model = OpenAIResponsesModel(
                 info.name,
-                provider=OpenCodeGoProvider(api_key=api_key, base_url=base_url or GO_BASE_URL, http_client=http_client),
+                provider=OpenCodeGoProvider(
+                    api_key=api_key, base_url=base_url or GO_BASE_URL, http_client=http_client, wire=info.wire
+                ),
                 profile=profile,
                 settings=settings,
             )
-        if info.wire == "google":
-            return GoogleModel(
+        elif info.wire == "google":
+            model = GoogleModel(
                 info.name,
                 provider=OpenCodeGoGoogleProvider(
                     api_key=api_key, base_url=base_url or GO_GOOGLE_BASE_URL, http_client=http_client
@@ -104,15 +107,17 @@ def _build_model(
                 profile=profile,
                 settings=settings,
             )
-        if info.wire == "chat":
-            return OpenAIChatModel(
+        elif info.wire == "chat":
+            model = OpenAIChatModel(
                 info.name,
-                provider=OpenCodeGoProvider(api_key=api_key, base_url=base_url or GO_BASE_URL, http_client=http_client),
+                provider=OpenCodeGoProvider(
+                    api_key=api_key, base_url=base_url or GO_BASE_URL, http_client=http_client, wire=info.wire
+                ),
                 profile=profile,
                 settings=settings,
             )
-        if info.wire == "messages":
-            return AnthropicModel(
+        elif info.wire == "messages":
+            model = AnthropicModel(
                 info.name,
                 provider=OpenCodeGoAnthropicProvider(
                     api_key=api_key,
@@ -123,10 +128,12 @@ def _build_model(
                 settings=settings,
             )
 
-    raise ValueError(f"Unsupported OpenCode model route: {info!r}")
+    if model is None:
+        raise ValueError(f"Unsupported OpenCode model route: {info!r}")
+    return model
 
 
-def opencode_model(
+async def opencode_model(
     model_id: str,
     *,
     api_key: str | None = None,
@@ -136,7 +143,7 @@ def opencode_model(
     profile: ModelProfileSpec | None = None,
     settings: ModelSettings | None = None,
 ) -> Model:
-    """Build a Pydantic AI model from an OpenCode model id.
+    """Build a Pydantic AI model from an available OpenCode model id.
 
     Args:
         model_id: OpenCode model id, for example `opencode/gpt-5.5` or
@@ -149,7 +156,7 @@ def opencode_model(
         profile: Optional Pydantic AI model profile override.
         settings: Optional default Pydantic AI model settings.
     """
-    info = model_info(model_id)
+    info = await model_info(model_id, http_client=http_client)
     resolved_api_key = get_opencode_api_key(
         api_key,
         service=info.service,

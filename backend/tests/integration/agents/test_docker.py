@@ -1,16 +1,16 @@
 from typing import TYPE_CHECKING
 
 from pydantic_ai.workspaces import Workspace
-from pydantic_ai_harness.docker_sandbox import DockerSandbox, DockerSandboxBackend
+from pydantic_ai_harness.docker_container import DockerContainer, DockerContainerBackend
 
-from app.agents.main import snapshot_workspace, stop_workspace, workspace_backend
+from app.services.agent_runner import AgentRunnerService
 
 if TYPE_CHECKING:
-    from app.agents.dependencies import SetupAgentDeps
+    from app.agents.setup import SetupAgentDeps
 
 
-async def test_docker_commands_and_files(docker_sandbox_capability: DockerSandbox) -> None:
-    sandbox = DockerSandboxBackend(image=docker_sandbox_capability.image, allow_internet_access=False)
+async def test_docker_commands_and_files(docker_sandbox_capability: DockerContainer) -> None:
+    sandbox = DockerContainerBackend(image=docker_sandbox_capability.image, allow_internet_access=False)
     try:
         workspace = Workspace(sandbox)
         assert await workspace.working_dir() == "/workspace"
@@ -35,20 +35,22 @@ async def test_docker_commands_and_files(docker_sandbox_capability: DockerSandbo
 
 
 async def test_docker_snapshot_keeps_container_across_turns(docker_setup_agent_deps: SetupAgentDeps) -> None:
-    first = await workspace_backend(docker_setup_agent_deps, "docker-first")
+    first = await AgentRunnerService.workspace_backend(docker_setup_agent_deps.sandbox, "docker-first")
     resumed = None
     try:
         await Workspace(first).write_text("state/value", "kept\n")
-        snapshot = await snapshot_workspace(first)
+        snapshot = await AgentRunnerService.snapshot_workspace(first)
         assert first.ref is not None
         assert snapshot == first.ref.id
-        await stop_workspace(first)
+        await AgentRunnerService.stop_workspace(first)
 
-        resumed = await workspace_backend(docker_setup_agent_deps, "docker-second", snapshot_id=snapshot)
+        resumed = await AgentRunnerService.workspace_backend(
+            docker_setup_agent_deps.sandbox, "docker-second", snapshot_id=snapshot
+        )
         assert resumed.ref == first.ref
         assert await Workspace(resumed).read_text("state/value") == "kept\n"
-        await stop_workspace(resumed)
+        await AgentRunnerService.stop_workspace(resumed)
     finally:
         for backend in (first, resumed):
             if backend is not None and backend.ref is not None:
-                await DockerSandbox().destroy(backend.ref)
+                await DockerContainer().destroy(backend.ref)

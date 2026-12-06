@@ -1,0 +1,32 @@
+name: Register Restate deployment
+
+on:
+  repository_dispatch:
+    types:
+      - vercel.deployment.promoted
+      - vercel.deployment.success
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-to-restate:
+    runs-on: ubuntu-latest
+    environment: restate
+    if: >
+      github.event.client_payload.project.id == 'prj_Mo9JYgDx7MXkiPmHscPQgLpH3JN6' && (github.event.action == 'vercel.deployment.promoted' ||
+       github.event.client_payload.environment == 'preview')
+    steps:
+      - name: Register Restate deployment
+        env:
+          DEPLOYMENT_URL: ${{ github.event.client_payload.url }}/restate
+          RESTATE_ADMIN_URL: ${{ secrets.RESTATE_ADMIN_URL }}
+          RESTATE_AUTH_TOKEN: ${{ secrets.RESTATE_AUTH_TOKEN }}
+          VERCEL_PROTECTION_BYPASS_TOKEN: ${{ secrets.VERCEL_PROTECTION_BYPASS_TOKEN }}
+        run: |
+          set -euo pipefail
+          args=(--use-http1.1)
+          if [[ -n "$VERCEL_PROTECTION_BYPASS_TOKEN" ]]; then
+            args+=(--extra-header "x-vercel-protection-bypass=$VERCEL_PROTECTION_BYPASS_TOKEN")
+          fi
+          npx -y @restatedev/restate deployment register -y "${args[@]}" "$DEPLOYMENT_URL"

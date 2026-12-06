@@ -1,19 +1,22 @@
 import type { Message } from "@ag-ui/client"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { Button } from "@/components/design-system"
-import { render, screen, waitFor } from "@/test/test-utils"
+import { act, render, screen, waitFor } from "@/test/test-utils"
 import type { RunPublic } from "./api"
 import { useAgentRun } from "./use-agent-run"
 
+type EventSubscribers = { onEvent?: (params: { event: { type: string } }) => void }
+
 const client = vi.hoisted(() => ({
   runAgent: vi.fn(
-    () =>
+    (_input: unknown, _subscribers: EventSubscribers) =>
       new Promise<void>(() => {
         // Keep the stream pending to exercise effect teardown.
       }),
   ),
   abortRun: vi.fn(),
 }))
+const runtime = vi.hoisted(() => ({ subscribers: undefined as EventSubscribers | undefined }))
 
 vi.mock("@ag-ui/client", () => ({
   HttpAgent: class {
@@ -23,29 +26,35 @@ vi.mock("@ag-ui/client", () => ({
       this.messages = initialMessages
     }
 
-    runAgent = client.runAgent
+    runAgent = (input: unknown, subscribers: EventSubscribers) => {
+      runtime.subscribers = subscribers
+      return client.runAgent(input, subscribers)
+    }
+
     abortRun = client.abortRun
   },
 }))
 
 const activeRun: RunPublic = {
   id: "run-1",
-  session_id: "session-1",
+  conversation_id: "conversation-1",
   status: "running",
   invocation_id: null,
   error: null,
   prompt: "Hello",
   model: "ollama:test",
+  reasoning_effort: "high",
   created_at: "2026-11-19T00:00:00Z",
   finished_at: null,
 }
 
 const Probe = ({ run }: { run?: RunPublic }) => {
-  const live = useAgentRun("session-1", run, [], true)
+  const live = useAgentRun("conversation-1", run, [], true)
   return (
     <>
       <Button disabled={live.busy}>Send message</Button>
       <Button onClick={live.reconnect}>Reconnect</Button>
+      <span data-testid="streaming">{live.streaming ? "yes" : "no"}</span>
     </>
   )
 }
@@ -71,5 +80,16 @@ describe("agent stream lifecycle", () => {
 
     await waitFor(() => expect(client.runAgent).toHaveBeenCalledTimes(2))
     expect(client.abortRun).toHaveBeenCalledOnce()
+  })
+
+  test("stops streaming when the response text ends", async () => {
+    render(<Probe run={activeRun} />)
+    await waitFor(() => expect(client.runAgent).toHaveBeenCalledOnce())
+
+    act(() => runtime.subscribers?.onEvent?.({ event: { type: "TEXT_MESSAGE_START" } }))
+    expect(screen.getByTestId("streaming")).toHaveTextContent("yes")
+
+    act(() => runtime.subscribers?.onEvent?.({ event: { type: "TEXT_MESSAGE_END" } }))
+    expect(screen.getByTestId("streaming")).toHaveTextContent("no")
   })
 })

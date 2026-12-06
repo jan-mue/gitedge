@@ -1,112 +1,128 @@
-"""Provider routing for native PydanticAI and OpenAI-compatible services."""
+"""Per-account model resolution for deployment-managed Ollama and OpenCode."""
 
-import os
+import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+import httpx2
+import restate
+from pydantic import BaseModel, Field
 from pydantic_ai.exceptions import UserError
-from pydantic_ai.models import Model, infer_model
-from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models import create_async_httpx2_client
 from pydantic_ai.models.ollama import OllamaModel
-from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.ollama import OllamaProvider
-from pydantic_ai.providers.openai import OpenAIProvider
-from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTProvider
 from pydantic_ai.settings import ModelSettings
 
-from app._vendor.pydantic_ai_opencode import opencode_model
-from app.agents.catalog import OPENCODE_SERVICES
-from app.clients.agent_credentials import AgentCredentialStore, ChatGPTCredentialSource
+from app._vendor.pydantic_ai_opencode import CatalogError, opencode_model
+from app.agents.catalog import OPENCODE_SERVICES, opencode_models
 from app.config import settings
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import AsyncGenerator
 
+    from pydantic_ai.models import Model
 
-def resolve_opencode_model(provider: str, name: str, api_key: str, *, session_id: str | None = None) -> Model:
-    """Use the native OpenCode wire format with explicit backend credentials."""
-    if not api_key:
-        raise UserError("An OpenCode API key is required")
-    service = OPENCODE_SERVICES[provider]
-    headers = {"User-Agent": "GitEdge/0.1.0"}
-    if session_id is not None:
-        headers["x-opencode-session"] = session_id
-    return opencode_model(
-        f"{service}/{name}",
-        api_key=api_key,
-        base_url=settings.AGENTS_OPENAI_ENDPOINTS.get(provider),
-        settings=ModelSettings(extra_headers=headers),
-    )
+    from app.clients.agent_credentials import AgentCredentialStore
+    from app.clients.cache import AbstractCacheClient
+
+DISCOVERY_TIMEOUT = 5.0
 
 
-def resolve_model(identifier: str, *, session_id: str | None = None) -> Model:
-    """Resolve server-configured providers without accepting browser-supplied URLs.
+class _OllamaModel(BaseModel):
+    """The subset of Ollama's native model metadata used for filtering."""
 
-    Native identifiers include openai-chatgpt for subscription OAuth and OpenCode
-    Go/Zen for model-family routing. Endpoints are configured by administrators with
-    credentials in GITEDGE_<PROVIDER>_API_KEY, never passed into a sandbox.
-    """
-    provider, _, model = identifier.partition(":")
-    if provider in OPENCODE_SERVICES:
-        key = os.environ.get(f"GITEDGE_{provider.upper().replace('-', '_')}_API_KEY", "")
-        return resolve_opencode_model(provider, model, key, session_id=session_id)
+    name: str
+    capabilities: list[str] = Field(default_factory=list)
+
+
+class _OllamaTags(BaseModel):
+    """Response from Ollama's native model listing endpoint."""
+
+    models: list[_OllamaModel] = Field(default_factory=list)
+
+
+async def _ollama_models() -> list[str]:
+    """List completion models from Ollama, excluding embedding-only models."""
+    base_url = settings.AGENTS_OLLAMA_BASE_URL
+    if not base_url:
+        return []
+    api_base = base_url.rstrip("/").removesuffix("/v1")
+    async with create_async_httpx2_client(timeout=DISCOVERY_TIMEOUT) as client:
+        response = await client.get(f"{api_base}/api/tags")
+        response.raise_for_status()
+    tags = _OllamaTags.model_validate(response.json())
+    return [
+        f"ollama:{model.name}" for model in tags.models if not model.capabilities or "completion" in model.capabilities
+    ]
+
+
+async def resolve_model(
+    identifier: str,
+    *,
+    secret: str | None = None,
+    conversation_id: str | None = None,
+) -> Model:
+    """Resolve a provider-qualified identifier without accepting browser-supplied models."""
+    provider, separator, model = identifier.partition(":")
+    if not separator or not model:
+        raise UserError("A provider-qualified model is required")
     if provider == "ollama":
-        return OllamaModel(
-            model,
-            provider=OllamaProvider(
-                base_url=settings.AGENTS_OPENAI_ENDPOINTS.get(provider),
-                api_key=os.environ.get("GITEDGE_OLLAMA_API_KEY"),
-            ),
-        )
-    if provider in settings.AGENTS_OPENAI_ENDPOINTS:
-        key = os.environ[f"GITEDGE_{provider.upper().replace('-', '_')}_API_KEY"]
-        return OpenAIChatModel(
-            model, provider=OpenAIProvider(base_url=settings.AGENTS_OPENAI_ENDPOINTS[provider], api_key=key)
-        )
-    return infer_model(identifier)
+        base_url = settings.AGENTS_OLLAMA_BASE_URL
+        if not base_url:
+            raise UserError("Ollama is not enabled")
+        return OllamaModel(model, provider=OllamaProvider(base_url=base_url))
+    if provider in OPENCODE_SERVICES:
+        if not secret:
+            raise UserError("An OpenCode API key is required")
+        headers = {"User-Agent": "GitEdge/0.1.0"}
+        if conversation_id is not None:
+            headers["x-opencode-session"] = conversation_id
+        try:
+            return await opencode_model(
+                f"{OPENCODE_SERVICES[provider]}/{model}",
+                api_key=secret,
+                settings=ModelSettings(extra_headers=headers),
+            )
+        except (httpx2.HTTPError, CatalogError) as error:
+            raise restate.TerminalError("Unable to load the OpenCode model catalog") from error
+    raise UserError("Unsupported model provider")
+
+
+async def available_models(
+    user_id: uuid.UUID,
+    credentials: AgentCredentialStore,
+    cache: AbstractCacheClient,
+) -> list[str]:
+    """List models available through the account's connections and deployment settings."""
+    connections = {connection.provider: connection for connection in await credentials.list_for_user(user_id)}
+    models = await _ollama_models()
+    opencode_providers = [provider for provider in OPENCODE_SERVICES if provider in connections]
+    for catalog in await asyncio.gather(*(opencode_models(provider, cache) for provider in opencode_providers)):
+        models.extend(catalog)
+    return list(dict.fromkeys(models))
 
 
 @asynccontextmanager
 async def account_model(
     identifier: str,
     user_id: uuid.UUID,
-    store: AgentCredentialStore,
+    credentials: AgentCredentialStore,
     *,
-    session_id: str | None = None,
+    conversation_id: str | None = None,
 ) -> AsyncGenerator[Model]:
-    """Resolve fresh credentials outside the execution journal and serialize OAuth rotation."""
-    provider, _, name = identifier.partition(":")
-    connection = await store.connection(user_id, provider, lock=False)
-    if connection is None:
-        yield resolve_model(identifier, session_id=session_id)
-        return
-    if provider in OPENCODE_SERVICES:
-        model = resolve_opencode_model(provider, name, store.decrypt(connection), session_id=session_id)
-    elif provider == "openai-chatgpt":
-        model = OpenAIResponsesModel(
-            name, provider=OpenAIChatGPTProvider(credential_source=ChatGPTCredentialSource(store, connection))
-        )
-    elif provider == "anthropic":
-        model = AnthropicModel(name, provider=AnthropicProvider(api_key=store.decrypt(connection)))
-    elif provider == "ollama":
-        model = OllamaModel(
-            name,
-            provider=OllamaProvider(
-                base_url=settings.AGENTS_OPENAI_ENDPOINTS.get(provider), api_key=store.decrypt(connection)
-            ),
-        )
+    """Resolve a model from deployment settings or the account's stored connection."""
+    provider = identifier.partition(":")[0]
+    if provider == "ollama":
+        model = await resolve_model(identifier)
     else:
-        base_url = settings.AGENTS_OPENAI_ENDPOINTS.get(provider, "https://api.openai.com/v1")
-        transport = OpenAIProvider(base_url=base_url, api_key=store.decrypt(connection))
-        model = (
-            OpenAIResponsesModel(name, provider=transport)
-            if provider == "openai"
-            else OpenAIChatModel(name, provider=transport)
+        connection = await credentials.connection(user_id, provider)
+        if connection is None:
+            raise UserError(f"Configure {provider} in AI credentials")
+        model = await resolve_model(
+            identifier,
+            secret=credentials.decrypt(connection),
+            conversation_id=conversation_id,
         )
-    try:
+    async with model:
         yield model
-    finally:
-        # The row lock spans token refresh, including an interrupted run.
-        await store.db.commit()

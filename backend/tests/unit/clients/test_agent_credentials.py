@@ -3,16 +3,26 @@ import uuid
 import pytest
 from cryptography.fernet import InvalidToken
 
-from app.clients.agent_credentials import AgentCredentialStore
+from app.clients.agent_credentials import SQLAgentCredentialStore
+from app.config import settings
 
 
-def test_credentials_are_bound_to_owner_and_provider() -> None:
+def test_credential_cipher_round_trips_and_is_bound_to_provider() -> None:
     user_id = uuid.uuid4()
-    cipher = AgentCredentialStore.cipher(user_id, "openai")
-    encrypted = cipher.encrypt(b"test-key")
-    assert b"test-key" not in encrypted
-    assert cipher.decrypt(encrypted) == b"test-key"
+    encrypted = SQLAgentCredentialStore.cipher(user_id, "ollama").encrypt(b"secret")
+
+    assert SQLAgentCredentialStore.cipher(user_id, "ollama").decrypt(encrypted) == b"secret"
     with pytest.raises(InvalidToken):
-        AgentCredentialStore.cipher(uuid.uuid4(), "openai").decrypt(encrypted)
+        SQLAgentCredentialStore.cipher(user_id, "opencode-zen").decrypt(encrypted)
+
+
+def test_credential_cipher_uses_dedicated_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    user_id = uuid.uuid4()
+    encrypted = SQLAgentCredentialStore.cipher(user_id, "ollama").encrypt(b"secret")
+
+    monkeypatch.setattr(settings, "SECRET_KEY", "rotated-jwt-secret")
+    assert SQLAgentCredentialStore.cipher(user_id, "ollama").decrypt(encrypted) == b"secret"
+
+    monkeypatch.setattr(settings, "AGENT_CREDENTIALS_KEY", "rotated-agent-key")
     with pytest.raises(InvalidToken):
-        AgentCredentialStore.cipher(user_id, "opencode-go").decrypt(encrypted)
+        SQLAgentCredentialStore.cipher(user_id, "ollama").decrypt(encrypted)

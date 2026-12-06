@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from app.agents.dependencies import AgentForgeScope
+from app.agents.coding import AgentForgeScope
 from app.clients.agent_repositories import AgentRepositoryClient
 from app.clients.git.merges import GitMergeClient
 from app.entities.repositories import Repository
@@ -34,7 +34,7 @@ def forge_scope(fake_stores: FakeStores) -> AgentForgeScope:
     fake_stores.users.persist(user)
     repo = Repository(name="repo", owner_id=user.id)
     fake_stores.repository.persist(repo)
-    return AgentForgeScope(user_id=user.id, session_id=uuid.uuid4(), repository_ids=(repo.id,))
+    return AgentForgeScope(user_id=user.id, conversation_id=uuid.uuid4(), repository_ids=(repo.id,))
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ async def test_read_access_does_not_allow_publishing_git_changes(
     reader = User(name="reader", lower_name="reader", email="reader@example.com", hashed_password="unused")
     fake_stores.users.persist(reader)
     scope = AgentForgeScope(
-        user_id=reader.id, session_id=forge_scope.session_id, repository_ids=forge_scope.repository_ids
+        user_id=reader.id, conversation_id=forge_scope.conversation_id, repository_ids=forge_scope.repository_ids
     )
     assert await forge.authorization.can(await fake_stores.repository.get(scope.repository_ids[0]), reader)
     with pytest.raises(PermissionDeniedError):
@@ -124,7 +124,7 @@ async def test_repeated_publication_reuses_the_pr_and_preserves_its_metadata(
     publication.assert_awaited_with(
         workspace,
         forge_scope.repository_ids[0],
-        forge_scope.session_id,
+        forge_scope.conversation_id,
         "main",
         branch,
     )
@@ -161,7 +161,7 @@ async def test_only_the_conversations_own_pr_receives_workspace_changes(
         "repo",
         PullRequestCreate(title="Change", body="Original", head_branch=branch, base_branch="main"),
         user,
-        pull_id=uuid.uuid5(forge_scope.session_id, f"pull:{forge_scope.repository_ids[0]}:{branch}:main")
+        pull_id=uuid.uuid5(forge_scope.conversation_id, f"pull:{forge_scope.repository_ids[0]}:{branch}:main")
         if own_branch
         else uuid.uuid4(),
     )

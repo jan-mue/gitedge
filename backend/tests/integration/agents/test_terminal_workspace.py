@@ -8,8 +8,8 @@ from restate.ext.pydantic._toolset import RestateContextRunToolSet
 from restate.ext.pydantic._utils import current_state, state_context
 from restate.ext.turnstile import Turnstile
 
-from app.agents.main import stop_workspace
 from app.agents.restate import RestateWorkspaceErrors
+from app.services.agent_runner import AgentRunnerService
 from tests.integration.agents.containers import RESTATE_IMAGE
 
 if TYPE_CHECKING:
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 async def test_dead_vm_fails_without_retrying_the_tool(
     smol_sandbox: SmolSandboxBackend, agent_model: OllamaModel
 ) -> None:
-    await stop_workspace(smol_sandbox)
+    await AgentRunnerService.stop_workspace(smol_sandbox)
     attempts = 0
     functions = FunctionToolset[None]()
 

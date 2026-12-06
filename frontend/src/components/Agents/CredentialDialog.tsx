@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KeyRound, Trash2 } from "lucide-react"
+import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import {
@@ -28,24 +29,33 @@ import { extractErrorMessage } from "@/utils"
 const credentialSchema = z.object({
   provider: z.string().min(1, "Select a provider"),
   label: z.string().trim().min(1, "Enter a label").max(200),
-  secret: z.string().min(1, "Enter a key or import a connection file").max(100000),
+  secret: z.string().max(100000),
 })
 type Values = z.infer<typeof credentialSchema>
+
+const emptyValues = (provider = "opencode-zen"): Values => ({
+  provider,
+  label: "",
+  secret: "",
+})
 
 export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => {
   const query = useQueryClient()
   const providers = useQuery({ ...agentsProvidersOptions(), enabled: open })
   const connections = useQuery({ ...agentsCredentialsOptions(), enabled: open })
-  const form = useForm<Values>({
-    resolver: zodResolver(credentialSchema),
-    defaultValues: { provider: "openai", label: "", secret: "" },
-  })
+  const form = useForm<Values>({ resolver: zodResolver(credentialSchema), defaultValues: emptyValues() })
   const provider = form.watch("provider")
-  const oauth = providers.data?.find((value) => value.provider === provider)?.auth === "chatgpt"
+  const spec = providers.data?.find((value) => value.provider === provider)
+  const editableProviders = useMemo(() => (providers.data ?? []).filter((value) => value.editable), [providers.data])
+  useEffect(() => {
+    if (editableProviders.some((value) => value.provider === form.getValues("provider"))) return
+    const first = editableProviders[0]
+    form.reset(first ? { provider: first.provider, label: first.label, secret: "" } : emptyValues(""))
+  }, [editableProviders, form])
   const save = useMutation({
     ...agentsSaveCredentialsMutation(),
     onSuccess: async () => {
-      form.reset({ provider, label: "", secret: "" })
+      form.reset(emptyValues(provider))
       await Promise.all([
         query.invalidateQueries({ queryKey: agentsCredentialsQueryKey() }),
         query.invalidateQueries({ queryKey: agentsModelsQueryKey() }),
@@ -61,16 +71,22 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
       ]),
   })
   const close = (value: boolean) => {
-    if (!value) form.reset()
+    if (!value) form.reset(emptyValues())
     onOpenChange(value)
   }
+  const saveConnection = ({ provider, label, secret }: Values) =>
+    save.mutate({
+      path: { provider },
+      body: { label, secret: secret || null },
+    })
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent appearance="access">
         <DialogHeader>
           <DialogTitle>AI credentials</DialogTitle>
           <DialogDescription>
-            Connect your account. Credentials are encrypted in GitEdge and stay in the backend.
+            Configure provider keys. Ollama endpoints are managed by the deployment. Saved credentials are encrypted and
+            never returned to the browser.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
@@ -86,37 +102,46 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
                   <p className="text-xs text-muted-foreground">
                     {providers.data?.find((value) => value.provider === connection.provider)?.label ??
                       connection.provider}
+                    {connection.base_url ? ` · ${connection.base_url}` : ""}
                   </p>
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${connection.label}`}
-                disabled={remove.isPending}
-                onClick={() => remove.mutate({ path: { provider: connection.provider } })}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+              {connection.editable !== false ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${connection.label}`}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate({ path: { provider: connection.provider } })}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              ) : (
+                <span className="text-xs font-medium text-muted-foreground">Managed</span>
+              )}
             </div>
           ))}
-        </div>
-        <form
-          className="space-y-4"
-          onSubmit={form.handleSubmit(({ provider, label, secret }) =>
-            save.mutate({ path: { provider }, body: { label, secret } }),
+          {!connections.data?.length && (
+            <p className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
+              No providers configured. Add one below to load its models.
+            </p>
           )}
-        >
+        </div>
+        <form className="space-y-4" onSubmit={form.handleSubmit(saveConnection)}>
           <div className="space-y-2">
             <Label htmlFor="agent-provider">Provider</Label>
             <SelectField
               id="agent-provider"
               value={provider}
               onValueChange={(value) => {
-                form.setValue("provider", value)
-                form.setValue("secret", "")
+                const next = editableProviders.find((item) => item.provider === value)
+                form.reset({
+                  provider: value,
+                  label: next?.label ?? "",
+                  secret: "",
+                })
               }}
-              options={(providers.data ?? []).map((value) => ({ value: value.provider, label: value.label }))}
+              options={editableProviders.map((value) => ({ value: value.provider, label: value.label }))}
             />
           </div>
           <div className="space-y-2">
@@ -125,48 +150,26 @@ export const CredentialDialog = ({ open, onOpenChange }: { open: boolean; onOpen
               id="agent-credential-label"
               autoComplete="off"
               {...form.register("label")}
-              placeholder="My coding account"
+              placeholder="My account"
             />
           </div>
-          {oauth ? (
-            <div className="space-y-3 rounded-lg border border-border p-4">
-              <p className="text-sm">
-                Sign in locally with the PydanticAI helper, then import the connection file. OpenAI requires the sign-in
-                callback on your own machine.
-              </p>
-              <pre className="overflow-auto rounded bg-secondary p-3 text-xs">
-                cd backend{`\n`}uv run python -m app.agents.login
-              </pre>
-              <Label htmlFor="agent-chatgpt-file">ChatGPT connection file</Label>
-              <Input
-                id="agent-chatgpt-file"
-                type="file"
-                accept="application/json,.json"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0]
-                  if (file) form.setValue("secret", await file.text(), { shouldValidate: true })
-                }}
-              />
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <Label htmlFor="agent-provider-secret">API key</Label>
-              <Input
-                id="agent-provider-secret"
-                type="password"
-                autoComplete="new-password"
-                {...form.register("secret")}
-              />
-            </div>
-          )}
+          <div className="space-y-2">
+            <Label htmlFor="agent-provider-secret">{spec?.secret_required ? "API key" : "API key (optional)"}</Label>
+            <Input
+              id="agent-provider-secret"
+              type="password"
+              autoComplete="new-password"
+              {...form.register("secret")}
+            />
+          </div>
           {Object.values(form.formState.errors).map((error) => (
             <p key={error.message} role="alert" className="text-sm text-destructive">
               {error.message}
             </p>
           ))}
-          {(save.error ?? remove.error ?? providers.error) && (
+          {(save.error ?? remove.error ?? providers.error ?? connections.error) && (
             <p role="alert" className="text-sm text-destructive">
-              {extractErrorMessage(save.error ?? remove.error ?? providers.error)}
+              {extractErrorMessage(save.error ?? remove.error ?? providers.error ?? connections.error)}
             </p>
           )}
           <DialogFooter>

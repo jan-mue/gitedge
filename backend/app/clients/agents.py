@@ -1,46 +1,319 @@
-"""SQL stores for agent workspace metadata, runs, and trace attribution."""
+"""SQL stores for agent conversations, durable runs, and notifications."""
 
 import uuid
+from abc import abstractmethod
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast, override
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 
-from app.clients.agent_traces import RepositoryTrace  # noqa: TC001 - Restate evaluates callback annotations at runtime
-from app.clients.database import SQLStore
+from app.clients.database import CrudStore, SQLStore
 from app.clients.repositories import SQLRepositoryStore
 from app.config import settings
 from app.entities.agents import (
+    AgentConversation,
+    AgentConversationMessage,
     AgentEnvironment,
     AgentEnvironmentRepository,
     AgentRun,
-    AgentSession,
-    AgentTrace,
-    AgentTraceRange,
 )
 from app.entities.users import User
 from app.exceptions import ConflictError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-class AgentStore(SQLStore[AgentSession]):
-    """Keep queries and atomic workspace writes outside the service layer."""
+class AgentConversationStore(CrudStore[AgentConversation]):
+    """Conversation metadata operations used by the service and Restate handler."""
+
+    @abstractmethod
+    async def conversations(self, user_id: uuid.UUID) -> list[AgentConversation]:
+        """List conversations owned by a user."""
+
+
+class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversation]):
+    """Keep conversation records, messages, and list queries outside the service layer."""
 
     def __init__(self, db: AsyncSession) -> None:
         """Use the request or durable invocation's database session."""
-        super().__init__(db, AgentSession)
+        super().__init__(db, AgentConversation)
 
+    @override
+    async def find(self, primary_key: uuid.UUID) -> AgentConversation | None:
+        """Read the current row instead of a stale identity-mapped instance."""
+        return await self.db.scalar(
+            select(AgentConversation)
+            .where(AgentConversation.id == primary_key)
+            .execution_options(populate_existing=True)
+        )
+
+    @override
+    async def conversations(self, user_id: uuid.UUID) -> list[AgentConversation]:
+        """List owned conversations in recency order."""
+        return list(
+            await self.db.scalars(
+                select(AgentConversation)
+                .where(AgentConversation.user_id == user_id, AgentConversation.archived.is_(False))
+                .order_by(AgentConversation.updated_at.desc())
+            )
+        )
+
+    async def find_records(self, *, scope: str | None, limit: int | None) -> list[AgentConversation]:
+        """List conversation rows with records, newest first."""
+        statement = (
+            select(AgentConversation)
+            .where(AgentConversation.revision.is_not(None))
+            .order_by(AgentConversation.updated_at.desc())
+        )
+        if scope is not None:
+            try:
+                statement = statement.where(AgentConversation.user_id == uuid.UUID(scope))
+            except ValueError:
+                return []
+        if limit is not None:
+            statement = statement.limit(limit)
+        return list(await self.db.scalars(statement.execution_options(populate_existing=True)))
+
+    async def find_message(self, key: uuid.UUID) -> AgentConversationMessage | None:
+        """Read one immutable conversation message."""
+        return await self.db.scalar(
+            select(AgentConversationMessage)
+            .where(AgentConversationMessage.id == key)
+            .execution_options(populate_existing=True)
+        )
+
+    async def write_record(
+        self,
+        key: uuid.UUID,
+        *,
+        head_id: uuid.UUID | None,
+        revision: str,
+        record: dict[str, object],
+        expected_revision: str | None,
+        messages: Sequence[AgentConversationMessage],
+    ) -> bool:
+        """Commit a revision-guarded record and its new messages atomically."""
+        values = {
+            "head_id": head_id,
+            "revision": revision,
+            "record": record,
+            "updated_at": datetime.now(UTC),
+        }
+        return await self._update_record(key, values, expected_revision=expected_revision, messages=messages)
+
+    async def clear_record(self, key: uuid.UUID, *, expected_revision: str) -> bool:
+        """Clear the record only while its revision still matches."""
+        values = {"head_id": None, "revision": None, "record": None}
+        return await self._update_record(key, values, expected_revision=expected_revision)
+
+    async def _update_record(
+        self,
+        key: uuid.UUID,
+        values: dict[str, object],
+        *,
+        expected_revision: str | None,
+        messages: Sequence[AgentConversationMessage] = (),
+    ) -> bool:
+        """Apply a revision-guarded row update and commit its new messages."""
+        condition = (
+            AgentConversation.revision.is_(None)
+            if expected_revision is None
+            else AgentConversation.revision == expected_revision
+        )
+        try:
+            result = cast(
+                CursorResult,
+                await self.db.execute(
+                    update(AgentConversation).where(AgentConversation.id == key, condition).values(**values)
+                ),
+            )
+            if result.rowcount != 1:
+                await self.db.rollback()
+                return False
+            self.db.add_all(messages)
+            await self.db.commit()
+            return True
+        except IntegrityError:
+            await self.db.rollback()
+            return False
+
+
+class AgentRunStore(CrudStore[AgentRun]):
+    """Durable run operations used by the service and Restate handler."""
+
+    @abstractmethod
+    async def request(self, conversation_id: uuid.UUID, request_id: str) -> AgentRun | None:
+        """Find an earlier idempotent submission."""
+
+    @abstractmethod
+    async def create_run(self, agent_run: AgentRun) -> AgentRun:
+        """Deduplicate concurrent submissions and persist the run."""
+
+    @abstractmethod
+    async def start(self, run: AgentRun) -> None:
+        """Transition a run to running."""
+
+    @abstractmethod
+    async def finish(self, run: AgentRun) -> None:
+        """Commit a successful terminal state."""
+
+    @abstractmethod
+    async def fail(self, run: AgentRun, message: str) -> None:
+        """Commit a failed or cancelled terminal state."""
+
+    @abstractmethod
+    async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:
+        """List runs belonging to a conversation."""
+
+    @abstractmethod
+    async def active_run(self, conversation_id: uuid.UUID) -> AgentRun | None:
+        """Find a pending or running run."""
+
+
+class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
+    """Keep durable run writes outside the service layer."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        """Use the request or durable invocation's database session."""
+        super().__init__(db, AgentRun)
+
+    @override
+    async def request(self, conversation_id: uuid.UUID, request_id: str) -> AgentRun | None:
+        """Find an earlier idempotent submission."""
+        return await self.db.scalar(
+            select(AgentRun).where(AgentRun.conversation_id == conversation_id, AgentRun.request_id == request_id)
+        )
+
+    @override
+    async def create_run(self, agent_run: AgentRun) -> AgentRun:
+        """Atomically deduplicate concurrent submissions by conversation/request ID."""
+        conversation = await self.db.get(AgentConversation, agent_run.conversation_id)
+        if conversation is None:
+            raise RuntimeError("Conversation was not found")
+        await self.db.execute(select(User.id).where(User.id == conversation.user_id).with_for_update())
+        existing = await self.request(agent_run.conversation_id, agent_run.request_id)
+        if existing is not None:
+            await self.db.commit()
+            return existing
+        count = await self.db.scalar(
+            select(func.count())
+            .select_from(AgentRun)
+            .join(AgentConversation)
+            .where(
+                AgentConversation.user_id == conversation.user_id,
+                AgentRun.status.in_(["pending", "running"]),
+            )
+        )
+        if count is not None and count >= settings.AGENTS_MAX_ACTIVE_RUNS:
+            await self.db.rollback()
+            raise ConflictError("Too many active agent runs")
+        await self.db.execute(
+            insert(AgentRun)
+            .values(
+                id=agent_run.id,
+                conversation_id=agent_run.conversation_id,
+                request_id=agent_run.request_id,
+                prompt=agent_run.prompt,
+                model=agent_run.model,
+                reasoning_effort=agent_run.reasoning_effort,
+                status="pending",
+            )
+            .on_conflict_do_nothing(index_elements=[AgentRun.conversation_id, AgentRun.request_id])
+        )
+        await self.db.commit()
+        stored = await self.request(agent_run.conversation_id, agent_run.request_id)
+        if stored is None:
+            raise RuntimeError("Run submission was not persisted")
+        return stored
+
+    @override
+    async def start(self, run: AgentRun) -> None:
+        """Transition to running only inside the journaled start callback."""
+        if run.status in {"completed", "failed", "cancelled"}:
+            return
+        run.status = "running"
+        await self.update(run)
+
+    @override
+    async def finish(self, run: AgentRun) -> None:
+        """Commit the successful terminal state exactly once."""
+        persisted = await self.db.scalar(select(AgentRun.status).where(AgentRun.id == run.id))
+        if persisted == "completed":
+            return
+        run.status = "completed"
+        run.finished_at = datetime.now(UTC)
+        await self.db.commit()
+
+    @override
+    async def fail(self, run: AgentRun, message: str) -> None:
+        """Persist terminal failure without overwriting an earlier terminal state."""
+        persisted = await self.db.scalar(select(AgentRun.status).where(AgentRun.id == run.id))
+        if persisted in {"completed", "failed", "cancelled"}:
+            return
+        run.status = "cancelled" if message == "RunCancelled" else "failed"
+        run.error = message
+        run.finished_at = datetime.now(UTC)
+        await self.db.commit()
+
+    @override
+    async def runs(self, conversation_id: uuid.UUID) -> list[AgentRun]:
+        """Read runs in execution order for reconnect and notifications."""
+        return list(
+            await self.db.scalars(
+                select(AgentRun).where(AgentRun.conversation_id == conversation_id).order_by(AgentRun.created_at)
+            )
+        )
+
+    @override
+    async def active_run(self, conversation_id: uuid.UUID) -> AgentRun | None:
+        """Find work that should survive a browser refresh."""
+        return await self.db.scalar(
+            select(AgentRun)
+            .where(AgentRun.conversation_id == conversation_id, AgentRun.status.in_(["pending", "running"]))
+            .order_by(AgentRun.created_at)
+            .limit(1)
+        )
+
+
+class AgentEnvironmentStore(CrudStore[AgentEnvironment]):
+    """Repository collections and reusable setup images."""
+
+    @abstractmethod
+    async def environments(self, user_id: uuid.UUID) -> list[AgentEnvironment]:
+        """List environments owned by a user."""
+
+    @abstractmethod
+    async def repositories(self, environment_id: uuid.UUID) -> list[uuid.UUID]:
+        """List repository members for permission checks and setup."""
+
+    @abstractmethod
+    async def create_environment(self, environment: AgentEnvironment, repositories: list[uuid.UUID]) -> None:
+        """Persist an environment and its ordered repository members."""
+
+    @abstractmethod
+    async def repository_names(self, environment_id: uuid.UUID) -> list[str]:
+        """Resolve member repositories for display."""
+
+
+class SQLAgentEnvironmentStore(AgentEnvironmentStore, SQLStore[AgentEnvironment]):
+    """Keep environment and membership persistence outside the service layer."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        """Use the request or durable invocation's database session."""
+        super().__init__(db, AgentEnvironment)
+
+    @override
     async def environments(self, user_id: uuid.UUID) -> list[AgentEnvironment]:
         """List only environments owned by the authenticated user."""
         return list(await self.db.scalars(select(AgentEnvironment).where(AgentEnvironment.user_id == user_id)))
 
-    async def environment(self, environment_id: uuid.UUID) -> AgentEnvironment | None:
-        """Find an environment without treating IDs as authorization."""
-        return await self.db.get(AgentEnvironment, environment_id)
-
+    @override
     async def create_environment(self, environment: AgentEnvironment, repositories: list[uuid.UUID]) -> None:
         """Persist a collection and its members atomically."""
         self.db.add(environment)
@@ -50,6 +323,7 @@ class AgentStore(SQLStore[AgentSession]):
         await self.db.commit()
         await self.db.refresh(environment)
 
+    @override
     async def repositories(self, environment_id: uuid.UUID) -> list[uuid.UUID]:
         """Read members for permission rechecks before each run."""
         return list(
@@ -60,165 +334,7 @@ class AgentStore(SQLStore[AgentSession]):
             )
         )
 
-    async def sessions(self, user_id: uuid.UUID) -> list[AgentSession]:
-        """List owned conversations in recency order."""
-        return list(
-            await self.db.scalars(
-                select(AgentSession)
-                .where(AgentSession.user_id == user_id, AgentSession.archived.is_(False))
-                .order_by(AgentSession.updated_at.desc())
-            )
-        )
-
-    async def run(self, run_id: uuid.UUID) -> AgentRun | None:
-        """Find a turn for authorized streaming and durable execution."""
-        return await self.db.get(AgentRun, run_id)
-
-    async def request(self, session_id: uuid.UUID, request_id: str) -> AgentRun | None:
-        """Find an earlier idempotent submission."""
-        return await self.db.scalar(
-            select(AgentRun).where(AgentRun.session_id == session_id, AgentRun.request_id == request_id)
-        )
-
-    async def create_run(self, turn: AgentRun) -> AgentRun:
-        """Atomically deduplicate concurrent submissions by conversation/request ID."""
-        await self.db.execute(
-            select(User.id).where(User.id == (await self.get(turn.session_id)).user_id).with_for_update()
-        )
-        existing = await self.request(turn.session_id, turn.request_id)
-        if existing is not None:
-            await self.db.commit()
-            return existing
-        user_id = (await self.get(turn.session_id)).user_id
-        count = await self.db.scalar(
-            select(func.count())
-            .select_from(AgentRun)
-            .join(AgentSession)
-            .where(AgentSession.user_id == user_id, AgentRun.status.in_(["pending", "running"]))
-        )
-        if count is not None and count >= settings.AGENTS_MAX_ACTIVE_RUNS:
-            await self.db.rollback()
-            raise ConflictError("Too many active agent runs")
-        await self.db.execute(
-            insert(AgentRun)
-            .values(
-                id=turn.id,
-                session_id=turn.session_id,
-                request_id=turn.request_id,
-                prompt=turn.prompt,
-                model=turn.model,
-                status="pending",
-            )
-            .on_conflict_do_nothing(index_elements=[AgentRun.session_id, AgentRun.request_id])
-        )
-        await self.db.commit()
-        stored = await self.request(turn.session_id, turn.request_id)
-        if stored is None:
-            raise RuntimeError("Turn submission was not persisted")
-        return stored
-
-    async def save_run(self, run: AgentRun) -> None:
-        """Commit a turn state transition."""
-        self.db.add(run)
-        await self.db.commit()
-
-    async def start(self, run: AgentRun) -> None:
-        """Transition to running only inside the journaled start callback."""
-        if run.status in {"completed", "failed", "cancelled"}:
-            return
-        run.status = "running"
-        await self.save_run(run)
-
-    async def finish(self, run: AgentRun, session: AgentSession, snapshot: str, traces: list[RepositoryTrace]) -> None:
-        """Commit the latest image and successful terminal state together."""
-        persisted = await self.db.scalar(select(AgentRun.status).where(AgentRun.id == run.id))
-        if persisted == "completed":
-            return
-        session.snapshot_id = snapshot
-        run.status = "completed"
-        run.finished_at = datetime.now(UTC)
-        for item in traces:
-            trace = AgentTrace(
-                id=uuid.uuid4(),
-                run_id=run.id,
-                repository_id=uuid.UUID(item["repository_id"]),
-                revision=item["revision"],
-            )
-            self.db.add(trace)
-            self.db.add_all(
-                [
-                    AgentTraceRange(
-                        trace_id=trace.id,
-                        session_id=session.id,
-                        model_id=run.model.replace(":", "/", 1),
-                        conversation_url=f"/agents?session={session.id}",
-                        **file,
-                    )
-                    for file in item["files"]
-                ]
-            )
-        if session.kind == "setup":
-            environment = await self.environment(session.environment_id)
-            if environment is not None:
-                environment.snapshot_id = snapshot
-        await self.db.commit()
-
-    async def fail(self, run: AgentRun, message: str) -> None:
-        """Persist terminal failure for workspace notifications."""
-        run.status = "cancelled" if message == "AgentRunCancelledError" else "failed"
-        run.error = message
-        run.finished_at = datetime.now(UTC)
-        await self.db.commit()
-
-    async def save_snapshot(self, session: AgentSession, snapshot: str) -> None:
-        """Persist a recoverable image with concrete runtime callback annotations."""
-        session.snapshot_id = snapshot
-        await self.db.commit()
-
-    async def notifications(self, user_id: uuid.UUID) -> list[AgentRun]:
-        """Return completed and failed turns only to their session owner."""
-        return list(
-            await self.db.scalars(
-                select(AgentRun)
-                .join(AgentSession)
-                .where(
-                    AgentSession.user_id == user_id,
-                    AgentRun.status.in_(["completed", "failed"]),
-                    AgentRun.notification_read.is_(False),
-                )
-                .order_by(AgentRun.finished_at.desc())
-                .limit(50)
-            )
-        )
-
-    async def runs(self, session_id: uuid.UUID) -> list[AgentRun]:
-        """Read turns in execution order for reconnect and notifications."""
-        return list(
-            await self.db.scalars(
-                select(AgentRun).where(AgentRun.session_id == session_id).order_by(AgentRun.created_at)
-            )
-        )
-
-    async def active_run(self, session_id: uuid.UUID) -> AgentRun | None:
-        """Find work that should survive a browser refresh."""
-        return await self.db.scalar(
-            select(AgentRun)
-            .where(AgentRun.session_id == session_id, AgentRun.status.in_(["pending", "running"]))
-            .order_by(AgentRun.created_at)
-            .limit(1)
-        )
-
-    async def mark_read(self, run: AgentRun) -> None:
-        """Dismiss a terminal notification after ownership has been checked."""
-        run.notification_read = True
-        await self.db.commit()
-
-    async def save_environment(self, environment: AgentEnvironment, data: dict[str, str]) -> None:
-        """Persist editable configuration without mutating existing forked images."""
-        for key, value in data.items():
-            setattr(environment, key, value)
-        await self.db.commit()
-
+    @override
     async def repository_names(self, environment_id: uuid.UUID) -> list[str]:
         """Resolve collection members for display through their existing stores."""
         repositories = SQLRepositoryStore(self.db)

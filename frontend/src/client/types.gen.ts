@@ -25,7 +25,7 @@ export type ActivitiesPublic = {
  *
  * Kinds of activity recorded in the feed.
  */
-export type ActivityKind = 'star' | 'watch' | 'fork' | 'issue_open' | 'issue_close' | 'issue_reopen' | 'comment' | 'comment_edit' | 'reaction' | 'issue_edit' | 'pull_request_edit' | 'pull_request_open' | 'pull_request_merge' | 'pull_request_close' | 'pull_request_reopen' | 'release';
+export type ActivityKind = 'star' | 'watch' | 'fork' | 'issue_open' | 'issue_close' | 'issue_reopen' | 'comment' | 'comment_edit' | 'reaction' | 'issue_edit' | 'pull_request_edit' | 'pull_request_open' | 'pull_request_merge' | 'pull_request_close' | 'pull_request_reopen' | 'release' | 'agent_run_completed' | 'agent_run_failed';
 
 /**
  * ActivityMessage
@@ -216,7 +216,7 @@ export type ActivityTargetPreview = {
  *
  * Types of targets an activity event can reference.
  */
-export type ActivityTargetType = 'repository' | 'issue' | 'pull_request' | 'release';
+export type ActivityTargetType = 'repository' | 'issue' | 'pull_request' | 'release' | 'agent_conversation';
 
 /**
  * AssistantMessage
@@ -717,6 +717,86 @@ export type ContributorActivity = {
 };
 
 /**
+ * ConversationCreate
+ *
+ * Start a setup or coding conversation inside an environment.
+ */
+export type ConversationCreate = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Environment Id
+     */
+    environment_id: string;
+    /**
+     * Kind
+     */
+    kind?: 'setup' | 'coding';
+};
+
+/**
+ * ConversationPublic
+ *
+ * Conversation listing entry.
+ */
+export type ConversationPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Environment Id
+     */
+    environment_id?: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Kind
+     */
+    kind?: 'setup' | 'coding';
+    /**
+     * Snapshot Id
+     */
+    snapshot_id?: string | null;
+    /**
+     * Pinned
+     */
+    pinned?: boolean;
+    /**
+     * Archived
+     */
+    archived?: boolean;
+    /**
+     * Active Run
+     */
+    active_run?: string | null;
+};
+
+/**
+ * ConversationUpdate
+ *
+ * Persistent sidebar preferences.
+ */
+export type ConversationUpdate = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Pinned
+     */
+    pinned?: boolean | null;
+    /**
+     * Archived
+     */
+    archived?: boolean | null;
+};
+
+/**
  * CreateRepositoryRequest
  *
  * Request to create a new repository.
@@ -739,19 +819,23 @@ export type CreateRepositoryRequest = {
 /**
  * CredentialCreate
  *
- * A provider key or JSON OAuth credential bundle, accepted only over authenticated TLS.
+ * Provider settings and a secret that cannot be read back.
  */
 export type CredentialCreate = {
     /**
      * Label
      */
     label: string;
+    /**
+     * Secret
+     */
+    secret?: null;
 };
 
 /**
  * CredentialPublic
  *
- * Safe connection metadata; credentials cannot be read back by the browser.
+ * Safe provider connection metadata.
  */
 export type CredentialPublic = {
     /**
@@ -762,6 +846,14 @@ export type CredentialPublic = {
      * Label
      */
     label: string;
+    /**
+     * Base Url
+     */
+    base_url?: string | null;
+    /**
+     * Editable
+     */
+    editable?: boolean;
 };
 
 /**
@@ -1435,7 +1527,7 @@ export type NewPassword = {
  *
  * Categories of activity delivered to the notification center.
  */
-export type NotificationCategory = 'issue' | 'pull' | 'mention' | 'release' | 'repository';
+export type NotificationCategory = 'issue' | 'pull' | 'mention' | 'release' | 'repository' | 'agent';
 
 /**
  * NotificationPreferences
@@ -1478,7 +1570,7 @@ export type NotificationPublic = {
     /**
      * Repo Id
      */
-    repo_id: string;
+    repo_id: string | null;
     /**
      * Repo
      */
@@ -1878,7 +1970,7 @@ export type ProfilePublic = {
 /**
  * ProviderPublic
  *
- * Supported account connections without endpoint secrets.
+ * A provider without any secret material.
  */
 export type ProviderPublic = {
     /**
@@ -1890,9 +1982,13 @@ export type ProviderPublic = {
      */
     label: string;
     /**
-     * Auth
+     * Editable
      */
-    auth?: 'key' | 'chatgpt';
+    editable: boolean;
+    /**
+     * Secret Required
+     */
+    secret_required: boolean;
 };
 
 /**
@@ -2855,7 +2951,7 @@ export type ReviewedFileUpdate = {
 /**
  * RunCreate
  *
- * Idempotent turn submission with a provider-qualified model.
+ * Idempotent run submission with a provider-qualified model.
  */
 export type RunCreate = {
     /**
@@ -2870,12 +2966,16 @@ export type RunCreate = {
      * Model
      */
     model: string;
+    /**
+     * Reasoning Effort
+     */
+    reasoning_effort?: 'none' | 'low' | 'medium' | 'high';
 };
 
 /**
  * RunPublic
  *
- * Turn state and durable invocation reference.
+ * Run state and durable invocation reference.
  */
 export type RunPublic = {
     /**
@@ -2883,9 +2983,9 @@ export type RunPublic = {
      */
     id: string;
     /**
-     * Session Id
+     * Conversation Id
      */
-    session_id: string;
+    conversation_id: string;
     /**
      * Status
      */
@@ -2907,6 +3007,10 @@ export type RunPublic = {
      */
     model: string;
     /**
+     * Reasoning Effort
+     */
+    reasoning_effort: 'none' | 'low' | 'medium' | 'high';
+    /**
      * Created At
      */
     created_at: string;
@@ -2914,82 +3018,6 @@ export type RunPublic = {
      * Finished At
      */
     finished_at: string | null;
-};
-
-/**
- * SessionCreate
- *
- * Start a setup chat or fork the environment's prepared image.
- */
-export type SessionCreate = {
-    /**
-     * Environment Id
-     */
-    environment_id: string;
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Kind
-     */
-    kind?: 'setup' | 'coding';
-};
-
-/**
- * SessionPublic
- *
- * Conversation listing entry.
- */
-export type SessionPublic = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Environment Id
-     */
-    environment_id: string;
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Kind
-     */
-    kind: string;
-    /**
-     * Pinned
-     */
-    pinned?: boolean;
-    /**
-     * Archived
-     */
-    archived?: boolean;
-    /**
-     * Active Run
-     */
-    active_run?: string | null;
-};
-
-/**
- * SessionUpdate
- *
- * Persistent sidebar preferences.
- */
-export type SessionUpdate = {
-    /**
-     * Title
-     */
-    title?: string | null;
-    /**
-     * Pinned
-     */
-    pinned?: boolean | null;
-    /**
-     * Archived
-     */
-    archived?: boolean | null;
 };
 
 /**
@@ -3648,7 +3676,7 @@ export type WatchersPublic = {
 /**
  * CredentialCreate
  *
- * A provider key or JSON OAuth credential bundle, accepted only over authenticated TLS.
+ * Provider settings and a secret that cannot be read back.
  */
 export type CredentialCreateWritable = {
     /**
@@ -3658,7 +3686,7 @@ export type CredentialCreateWritable = {
     /**
      * Secret
      */
-    secret: string;
+    secret?: string | null;
 };
 
 export type notificationsListNotificationsData = {
@@ -7929,102 +7957,155 @@ export type agentsModelsResponses = {
 
 export type agentsModelsResponse = agentsModelsResponses[keyof agentsModelsResponses];
 
-export type agentsEnvironmentsData = {
+export type agentsProvidersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/agents/environments';
+    url: '/api/v1/agents/providers';
 };
 
-export type agentsEnvironmentsResponses = {
+export type agentsProvidersResponses = {
     /**
-     * Response Agents-Environments
+     * Response Agents-Providers
      *
      * Successful Response
      */
-    200: Array<EnvironmentPublic>;
+    200: Array<ProviderPublic>;
 };
 
-export type agentsEnvironmentsResponse = agentsEnvironmentsResponses[keyof agentsEnvironmentsResponses];
+export type agentsProvidersResponse = agentsProvidersResponses[keyof agentsProvidersResponses];
 
-export type agentsCreateEnvironmentData = {
-    body: EnvironmentCreate;
+export type agentsCredentialsData = {
+    body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/agents/environments';
+    url: '/api/v1/agents/credentials';
 };
 
-export type agentsCreateEnvironmentErrors = {
+export type agentsCredentialsResponses = {
+    /**
+     * Response Agents-Credentials
+     *
+     * Successful Response
+     */
+    200: Array<CredentialPublic>;
+};
+
+export type agentsCredentialsResponse = agentsCredentialsResponses[keyof agentsCredentialsResponses];
+
+export type agentsRemoveCredentialsData = {
+    body?: never;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/credentials/{provider}';
+};
+
+export type agentsRemoveCredentialsErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsCreateEnvironmentError = agentsCreateEnvironmentErrors[keyof agentsCreateEnvironmentErrors];
+export type agentsRemoveCredentialsError = agentsRemoveCredentialsErrors[keyof agentsRemoveCredentialsErrors];
 
-export type agentsCreateEnvironmentResponses = {
+export type agentsRemoveCredentialsResponses = {
     /**
      * Successful Response
      */
-    201: EnvironmentPublic;
+    204: void;
 };
 
-export type agentsCreateEnvironmentResponse = agentsCreateEnvironmentResponses[keyof agentsCreateEnvironmentResponses];
+export type agentsRemoveCredentialsResponse = agentsRemoveCredentialsResponses[keyof agentsRemoveCredentialsResponses];
 
-export type agentsSessionsData = {
-    body?: never;
-    path?: never;
+export type agentsSaveCredentialsData = {
+    body: CredentialCreateWritable;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
     query?: never;
-    url: '/api/v1/agents/sessions';
+    url: '/api/v1/agents/credentials/{provider}';
 };
 
-export type agentsSessionsResponses = {
-    /**
-     * Response Agents-Sessions
-     *
-     * Successful Response
-     */
-    200: Array<SessionPublic>;
-};
-
-export type agentsSessionsResponse = agentsSessionsResponses[keyof agentsSessionsResponses];
-
-export type agentsCreateSessionData = {
-    body: SessionCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/agents/sessions';
-};
-
-export type agentsCreateSessionErrors = {
+export type agentsSaveCredentialsErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsCreateSessionError = agentsCreateSessionErrors[keyof agentsCreateSessionErrors];
+export type agentsSaveCredentialsError = agentsSaveCredentialsErrors[keyof agentsSaveCredentialsErrors];
 
-export type agentsCreateSessionResponses = {
+export type agentsSaveCredentialsResponses = {
     /**
      * Successful Response
      */
-    201: SessionPublic;
+    200: CredentialPublic;
 };
 
-export type agentsCreateSessionResponse = agentsCreateSessionResponses[keyof agentsCreateSessionResponses];
+export type agentsSaveCredentialsResponse = agentsSaveCredentialsResponses[keyof agentsSaveCredentialsResponses];
+
+export type agentsConversationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/conversations';
+};
+
+export type agentsConversationsResponses = {
+    /**
+     * Response Agents-Conversations
+     *
+     * Successful Response
+     */
+    200: Array<ConversationPublic>;
+};
+
+export type agentsConversationsResponse = agentsConversationsResponses[keyof agentsConversationsResponses];
+
+export type agentsCreateConversationData = {
+    body: ConversationCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/conversations';
+};
+
+export type agentsCreateConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateConversationError = agentsCreateConversationErrors[keyof agentsCreateConversationErrors];
+
+export type agentsCreateConversationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ConversationPublic;
+};
+
+export type agentsCreateConversationResponse = agentsCreateConversationResponses[keyof agentsCreateConversationResponses];
 
 export type agentsRunsData = {
     body?: never;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}/runs';
+    url: '/api/v1/agents/conversations/{conversation_id}/runs';
 };
 
 export type agentsRunsErrors = {
@@ -8051,12 +8132,12 @@ export type agentsSubmitData = {
     body: RunCreate;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}/runs';
+    url: '/api/v1/agents/conversations/{conversation_id}/runs';
 };
 
 export type agentsSubmitErrors = {
@@ -8141,34 +8222,16 @@ export type agentsEventsResponses = {
     200: unknown;
 };
 
-export type agentsNotificationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/agents/notifications';
-};
-
-export type agentsNotificationsResponses = {
-    /**
-     * Response Agents-Notifications
-     *
-     * Successful Response
-     */
-    200: Array<RunPublic>;
-};
-
-export type agentsNotificationsResponse = agentsNotificationsResponses[keyof agentsNotificationsResponses];
-
 export type agentsMessagesData = {
     body?: never;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}/messages';
+    url: '/api/v1/agents/conversations/{conversation_id}/messages';
 };
 
 export type agentsMessagesErrors = {
@@ -8191,221 +8254,65 @@ export type agentsMessagesResponses = {
 
 export type agentsMessagesResponse = agentsMessagesResponses[keyof agentsMessagesResponses];
 
-export type agentsUpdateEnvironmentData = {
-    body: EnvironmentUpdate;
-    path: {
-        /**
-         * Environment Id
-         */
-        environment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/agents/environments/{environment_id}';
-};
-
-export type agentsUpdateEnvironmentErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsUpdateEnvironmentError = agentsUpdateEnvironmentErrors[keyof agentsUpdateEnvironmentErrors];
-
-export type agentsUpdateEnvironmentResponses = {
-    /**
-     * Successful Response
-     */
-    200: EnvironmentPublic;
-};
-
-export type agentsUpdateEnvironmentResponse = agentsUpdateEnvironmentResponses[keyof agentsUpdateEnvironmentResponses];
-
-export type agentsDeleteSessionData = {
+export type agentsDeleteConversationData = {
     body?: never;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}';
+    url: '/api/v1/agents/conversations/{conversation_id}';
 };
 
-export type agentsDeleteSessionErrors = {
+export type agentsDeleteConversationErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsDeleteSessionError = agentsDeleteSessionErrors[keyof agentsDeleteSessionErrors];
+export type agentsDeleteConversationError = agentsDeleteConversationErrors[keyof agentsDeleteConversationErrors];
 
-export type agentsDeleteSessionResponses = {
+export type agentsDeleteConversationResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type agentsDeleteSessionResponse = agentsDeleteSessionResponses[keyof agentsDeleteSessionResponses];
+export type agentsDeleteConversationResponse = agentsDeleteConversationResponses[keyof agentsDeleteConversationResponses];
 
-export type agentsUpdateSessionData = {
-    body: SessionUpdate;
+export type agentsUpdateConversationData = {
+    body: ConversationUpdate;
     path: {
         /**
-         * Session Id
+         * Conversation Id
          */
-        session_id: string;
+        conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/agents/sessions/{session_id}';
+    url: '/api/v1/agents/conversations/{conversation_id}';
 };
 
-export type agentsUpdateSessionErrors = {
+export type agentsUpdateConversationErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type agentsUpdateSessionError = agentsUpdateSessionErrors[keyof agentsUpdateSessionErrors];
+export type agentsUpdateConversationError = agentsUpdateConversationErrors[keyof agentsUpdateConversationErrors];
 
-export type agentsUpdateSessionResponses = {
+export type agentsUpdateConversationResponses = {
     /**
      * Successful Response
      */
-    200: SessionPublic;
+    200: ConversationPublic;
 };
 
-export type agentsUpdateSessionResponse = agentsUpdateSessionResponses[keyof agentsUpdateSessionResponses];
-
-export type agentsReadNotificationData = {
-    body?: never;
-    path: {
-        /**
-         * Run Id
-         */
-        run_id: string;
-    };
-    query?: never;
-    url: '/api/v1/agents/runs/{run_id}/read';
-};
-
-export type agentsReadNotificationErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsReadNotificationError = agentsReadNotificationErrors[keyof agentsReadNotificationErrors];
-
-export type agentsReadNotificationResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type agentsReadNotificationResponse = agentsReadNotificationResponses[keyof agentsReadNotificationResponses];
-
-export type agentsCredentialsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/agents/credentials';
-};
-
-export type agentsCredentialsResponses = {
-    /**
-     * Response Agents-Credentials
-     *
-     * Successful Response
-     */
-    200: Array<CredentialPublic>;
-};
-
-export type agentsCredentialsResponse = agentsCredentialsResponses[keyof agentsCredentialsResponses];
-
-export type agentsRemoveCredentialsData = {
-    body?: never;
-    path: {
-        /**
-         * Provider
-         */
-        provider: string;
-    };
-    query?: never;
-    url: '/api/v1/agents/credentials/{provider}';
-};
-
-export type agentsRemoveCredentialsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsRemoveCredentialsError = agentsRemoveCredentialsErrors[keyof agentsRemoveCredentialsErrors];
-
-export type agentsRemoveCredentialsResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type agentsRemoveCredentialsResponse = agentsRemoveCredentialsResponses[keyof agentsRemoveCredentialsResponses];
-
-export type agentsSaveCredentialsData = {
-    body: CredentialCreateWritable;
-    path: {
-        /**
-         * Provider
-         */
-        provider: string;
-    };
-    query?: never;
-    url: '/api/v1/agents/credentials/{provider}';
-};
-
-export type agentsSaveCredentialsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type agentsSaveCredentialsError = agentsSaveCredentialsErrors[keyof agentsSaveCredentialsErrors];
-
-export type agentsSaveCredentialsResponses = {
-    /**
-     * Successful Response
-     */
-    200: CredentialPublic;
-};
-
-export type agentsSaveCredentialsResponse = agentsSaveCredentialsResponses[keyof agentsSaveCredentialsResponses];
-
-export type agentsProvidersData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/agents/providers';
-};
-
-export type agentsProvidersResponses = {
-    /**
-     * Response Agents-Providers
-     *
-     * Successful Response
-     */
-    200: Array<ProviderPublic>;
-};
-
-export type agentsProvidersResponse = agentsProvidersResponses[keyof agentsProvidersResponses];
+export type agentsUpdateConversationResponse = agentsUpdateConversationResponses[keyof agentsUpdateConversationResponses];
 
 export type agentsCancelRunData = {
     body?: never;
@@ -8436,3 +8343,76 @@ export type agentsCancelRunResponses = {
 };
 
 export type agentsCancelRunResponse = agentsCancelRunResponses[keyof agentsCancelRunResponses];
+
+export type agentsEnvironmentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/environments';
+};
+
+export type agentsEnvironmentsResponses = {
+    /**
+     * Response Agents-Environments
+     *
+     * Successful Response
+     */
+    200: Array<EnvironmentPublic>;
+};
+
+export type agentsEnvironmentsResponse = agentsEnvironmentsResponses[keyof agentsEnvironmentsResponses];
+
+export type agentsCreateEnvironmentData = {
+    body: EnvironmentCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/environments';
+};
+
+export type agentsCreateEnvironmentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateEnvironmentError = agentsCreateEnvironmentErrors[keyof agentsCreateEnvironmentErrors];
+
+export type agentsCreateEnvironmentResponses = {
+    /**
+     * Successful Response
+     */
+    201: EnvironmentPublic;
+};
+
+export type agentsCreateEnvironmentResponse = agentsCreateEnvironmentResponses[keyof agentsCreateEnvironmentResponses];
+
+export type agentsUpdateEnvironmentData = {
+    body: EnvironmentUpdate;
+    path: {
+        /**
+         * Environment Id
+         */
+        environment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/environments/{environment_id}';
+};
+
+export type agentsUpdateEnvironmentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateEnvironmentError = agentsUpdateEnvironmentErrors[keyof agentsUpdateEnvironmentErrors];
+
+export type agentsUpdateEnvironmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: EnvironmentPublic;
+};
+
+export type agentsUpdateEnvironmentResponse = agentsUpdateEnvironmentResponses[keyof agentsUpdateEnvironmentResponses];

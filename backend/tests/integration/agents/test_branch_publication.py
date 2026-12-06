@@ -28,7 +28,7 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
                 raise value.error
         sources = get_sources(**arguments)
         repository = await sources.repositories.get_by_owner_and_name(owner, name)
-        environment_id, session_id = uuid.uuid4(), uuid.uuid4()
+        environment_id, conversation_id = uuid.uuid4(), uuid.uuid4()
         await sources.export(environment_id, [repository.id])
         await prepare_environment(
             agent_sandbox, sources.blobs, environment_id, [repository.id], "", "Setup metadata is not a coding change."
@@ -45,18 +45,18 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
 
         base = await git("rev-parse", "HEAD")
         with pytest.raises(InvalidInputError):
-            await sources.publish_branch(workspace, repository.id, session_id, "main", "not-created")
+            await sources.publish_branch(workspace, repository.id, conversation_id, "main", "not-created")
         await git("branch", branch)
         await git("switch", branch)
         await workspace.write_text(f"{root}/README.md", "First committed change.\n")
         with pytest.raises(ConflictError, match="no coding changes"):
-            await sources.publish_branch(workspace, repository.id, session_id, "main", branch)
+            await sources.publish_branch(workspace, repository.id, conversation_id, "main", branch)
         assert await git("rev-parse", "HEAD") == base
         assert await workspace.read_text(f"{root}/README.md") == "First committed change.\n"
         await git("add", "README.md")
         await git("commit", "-m", "First native commit")
         first = await git("rev-parse", "HEAD")
-        assert await sources.publish_branch(workspace, repository.id, session_id, "main", branch) == branch
+        assert await sources.publish_branch(workspace, repository.id, conversation_id, "main", branch) == branch
         assert await sources.git.git_refs.branch_heads(owner, name, "main", branch) == (base, first)
         await workspace.write_text(f"{root}/README.md", "Second committed change.\n")
         await git("add", "-A")
@@ -66,7 +66,7 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         await workspace.write_text(f"{root}/README.md", "Uncommitted work stays in the sandbox.\n")
 
         for _ in range(2):
-            assert await sources.publish_branch(workspace, repository.id, session_id, "main", branch) == branch
+            assert await sources.publish_branch(workspace, repository.id, conversation_id, "main", branch) == branch
             assert await git("rev-parse", "HEAD") == head
             assert await git("write-tree") == index
             assert await workspace.read_text(f"{root}/README.md") == "Uncommitted work stays in the sandbox.\n"

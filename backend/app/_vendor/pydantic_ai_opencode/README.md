@@ -48,38 +48,37 @@ The library checks `OPENCODE_API_KEY` first, then the matching entry in
 from pydantic_ai import Agent
 from pydantic_ai_opencode import opencode_model
 
-agent = Agent(
-    opencode_model("opencode-go/glm-5.1"),
-    instructions="You are concise and helpful.",
-)
+model = await opencode_model("opencode-go/glm-5.4")
+agent = Agent(model, instructions="You are concise and helpful.")
 
-result = agent.run_sync("Explain Pydantic AI in one sentence.")
+result = await agent.run("Explain Pydantic AI in one sentence.")
 print(result.output)
 ```
 
 ## Model Factory
 
-Use `opencode_model()` with OpenCode model ids:
+Use `opencode_model()` with OpenCode model ids. The model catalog is fetched
+from the public inference endpoints on demand:
 
 ```python
 from pydantic_ai_opencode import opencode_model
 
-model = opencode_model("opencode/gpt-5.5")
-model = opencode_model("opencode/claude-opus-4-7")
-model = opencode_model("opencode/gemini-3.1-pro")
-model = opencode_model("opencode-go/glm-5.1")
-model = opencode_model("opencode-go/minimax-m2.7")
+model = await opencode_model("opencode/gpt-5.5")
+model = await opencode_model("opencode/claude-opus-4-7")
+model = await opencode_model("opencode/gemini-4-carbon")
+model = await opencode_model("opencode-go/glm-5.4")
+model = await opencode_model("opencode-go/minimax-m4")
 ```
 
-You can pass an explicit API key, a custom OpenCode auth file, Pydantic AI model settings, a profile override, or a shared `httpx.AsyncClient`:
+You can pass an explicit API key, a custom OpenCode auth file, Pydantic AI model settings, a profile override, or a shared `httpx2.AsyncClient`:
 
 ```python
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 from pydantic_ai_opencode import opencode_model
 
 client = AsyncClient(timeout=30)
-model = opencode_model(
-    "opencode-go/qwen3.6-plus",
+model = await opencode_model(
+    "opencode-go/qwen3.8-max",
     api_key="...",
     http_client=client,
 )
@@ -95,7 +94,7 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai_opencode import OpenCodeGoProvider
 
 model = OpenAIChatModel(
-    "glm-5.1",
+    "glm-5.4",
     provider=OpenCodeGoProvider(api_key="..."),
 )
 agent = Agent(model)
@@ -111,21 +110,20 @@ Public providers:
 
 ## Routing
 
-The factory routes models according to OpenCode service and wire format:
+The factory reads each model's `recommended_api` from the catalog it serves and
+selects the matching wire format:
 
-- `opencode/gpt-*`: `OpenAIResponsesModel`
-- `opencode/claude-*`: `AnthropicModel`
-- `opencode/gemini-*`: `GoogleModel`
-- `opencode/<chat-model>`: `OpenAIChatModel`
-- `opencode-go/<chat-model>`: `OpenAIChatModel`
-- `opencode-go/minimax-*`: `AnthropicModel`
+- `chat-completions`: `OpenAIChatModel`
+- `messages`: `AnthropicModel`
+- `responses`: `OpenAIResponsesModel`
+- `interactions` or `generate-content`: `GoogleModel`
 
-List known models:
+List available models:
 
 ```python
 from pydantic_ai_opencode import list_models
 
-print(list_models("opencode-go"))
+print(await list_models("opencode-go"))
 ```
 
 ## Development

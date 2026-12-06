@@ -21,6 +21,10 @@ def init_sentry() -> None:
         enable_logs=True,
         traces_sample_rate=settings.SENTRY_SAMPLE_RATE,
         environment=settings.VERCEL_ENV,
+        include_local_variables=False,
+        max_breadcrumbs=50,
+        max_request_body_size="never",
+        max_value_length=1024,
         integrations=[
             FastApiIntegration(transaction_style="endpoint"),
             LoggingIntegration(

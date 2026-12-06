@@ -1,24 +1,37 @@
 """PydanticAI capability for GitEdge PR and issue operations."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Literal, override
+from typing import TYPE_CHECKING, Literal, Protocol, override
 
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.toolsets import FunctionToolset
 
-from app.agents.dependencies import CodingAgentDeps
 from app.entities.issues import IssueState
 from app.exceptions import ApplicationError
 from app.schemas.repositories import IssueCreate, IssueUpdate, PullRequestUpdate
 
-tools = FunctionToolset[CodingAgentDeps](id="gitedge_forge")
+if TYPE_CHECKING:
+    from app.agents.coding import AgentForgeScope
+    from app.services.agent_forge import AgentForgeService
+
+
+class ForgeDeps(Protocol):
+    """Coding dependencies consumed by the forge capability."""
+
+    forge: AgentForgeService
+    forge_scope: AgentForgeScope
+
+
+tools = FunctionToolset[ForgeDeps](id="gitedge_forge")
 
 
 @tools.tool
 async def create_pull_request(
-    ctx: RunContext[CodingAgentDeps],
+    ctx: RunContext[ForgeDeps],
     repository: str,
     title: str,
     body: str,
@@ -51,14 +64,14 @@ async def create_pull_request(
 
 @tools.tool
 async def update_pull_request(
-    ctx: RunContext[CodingAgentDeps],
+    ctx: RunContext[ForgeDeps],
     repository: str,
     number: int,
     title: str | None = None,
     body: str | None = None,
     state: Literal["open", "closed"] | None = None,
 ) -> dict[str, str | int]:
-    """Update a GitEdge PR; a PR from this chat also receives its already-committed Git changes."""
+    """Update a GitEdge PR; a PR from this conversation also receives its already-committed Git changes."""
     try:
         pull = await ctx.deps.forge.update_pull_request(
             ctx.deps.forge_scope,
@@ -78,9 +91,7 @@ async def update_pull_request(
 
 
 @tools.tool
-async def create_issue(
-    ctx: RunContext[CodingAgentDeps], repository: str, title: str, body: str
-) -> dict[str, str | int]:
+async def create_issue(ctx: RunContext[ForgeDeps], repository: str, title: str, body: str) -> dict[str, str | int]:
     """Create a GitEdge issue in a selected repository."""
     if ctx.tool_call_id is None:
         raise UserError("Issue creation needs a stable tool call ID")
@@ -99,7 +110,7 @@ async def create_issue(
 
 @tools.tool
 async def update_issue(
-    ctx: RunContext[CodingAgentDeps],
+    ctx: RunContext[ForgeDeps],
     repository: str,
     number: int,
     title: str | None = None,
@@ -125,13 +136,13 @@ async def update_issue(
 
 
 @dataclass(kw_only=True)
-class GitEdgeForge(AbstractCapability[CodingAgentDeps]):
+class GitEdgeForge(AbstractCapability[ForgeDeps]):
     """Publish changes and collaborate through backend services, never sandbox credentials."""
 
     id: str | None = "gitedge_forge"
 
     @override
-    def get_toolset(self) -> FunctionToolset[CodingAgentDeps]:
+    def get_toolset(self) -> FunctionToolset[ForgeDeps]:
         return tools
 
     @override

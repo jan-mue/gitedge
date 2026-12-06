@@ -15,12 +15,12 @@ from sqlalchemy import select
 
 from app.agents.main import restate_app, run
 from app.clients.agent_conversations import PostgresConversationStore
-from app.clients.agent_credentials import AgentCredentialStore
+from app.clients.agent_credentials import SQLAgentCredentialStore
 from app.clients.agent_streams import AgentStreamStore
-from app.clients.agents import AgentStore
+from app.clients.agents import SQLAgentConversationStore, SQLAgentEnvironmentStore, SQLAgentRunStore
 from app.clients.database import create_db_engine, create_session_factory
 from app.config import Settings, settings
-from app.entities.agents import AgentEnvironment, AgentRun, AgentSession
+from app.entities.agents import AgentConversation, AgentEnvironment, AgentRun
 from app.entities.users import User
 from tests.integration.agents.containers import OLLAMA_MODEL, RESTATE_IMAGE
 
@@ -84,24 +84,26 @@ async def test_turn_status_survives_cleanup_replay(
             agent_streams = AgentStreamStore(client)
             user = await db.scalar(select(User).where(User.email == "admin@example.com"))
             assert user is not None
-            credentials = AgentCredentialStore(db)
+            credentials = SQLAgentCredentialStore(db)
             await credentials.save_secret(user.id, "ollama", "Replay integration", "ollama")
-            store = AgentStore(db)
-            conversations = PostgresConversationStore(db)
+            conversation_store = SQLAgentConversationStore(db)
+            conversations = PostgresConversationStore(conversation_store)
+            environments = SQLAgentEnvironmentStore(db)
+            runs = SQLAgentRunStore(db)
             environment = AgentEnvironment(id=uuid.uuid4(), user_id=user.id, name="Replay integration")
-            await store.create_environment(environment, [])
-            session = AgentSession(
+            await environments.create_environment(environment, [])
+            conversation_row = AgentConversation(
                 id=uuid.uuid4(),
                 user_id=user.id,
                 environment_id=environment.id,
                 title="Replay integration",
                 kind="setup",
             )
-            await store.add(session)
-            turn = await store.create_run(
+            await conversation_store.add(conversation_row)
+            turn = await runs.create_run(
                 AgentRun(
                     id=uuid.uuid4(),
-                    session_id=session.id,
+                    conversation_id=conversation_row.id,
                     request_id=str(uuid.uuid4()),
                     model=f"ollama:{OLLAMA_MODEL}",
                     prompt="Reply hello. Do not use any tools.",
@@ -136,18 +138,18 @@ async def test_turn_status_survives_cleanup_replay(
                     invocation.cancel()
                     await asyncio.gather(invocation, return_exceptions=True)
             await db.refresh(turn)
-            await db.refresh(session)
+            await db.refresh(conversation_row)
             await db.refresh(environment)
-            checkpoint = session.snapshot_id
+            checkpoint = conversation_row.snapshot_id
             assert turn.status == outcome, turn.error
             assert turn.finished_at is not None
             if outcome == "completed":
-                conversation = await conversations.load(str(session.id), scope=str(user.id))
+                conversation = await conversations.load(str(conversation_row.id), scope=str(user.id))
                 assert conversation is not None
                 assert len(conversation.messages) >= 2
             else:
                 assert turn.error == "AgentRunCancelledError"
-                assert await store.active_run(session.id) is None
+                assert await runs.active_run(conversation_row.id) is None
             assert checkpoint is not None
             if outcome == "completed":
                 assert environment.snapshot_id == checkpoint

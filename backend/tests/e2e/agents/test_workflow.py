@@ -69,13 +69,15 @@ def send(page: Page, prompt: str) -> RunPublic:
     page.get_by_label("Message agent", exact=True).fill(prompt)
     with page.expect_response(
         lambda response: (
-            "/agents/sessions/" in response.url and response.url.endswith("/runs") and response.request.method == "POST"
+            "/agents/conversations/" in response.url
+            and response.url.endswith("/runs")
+            and response.request.method == "POST"
         )
     ) as accepted:
         page.get_by_role("button", name="Send message", exact=True).click()
     assert accepted.value.status == 202
     run = RunPublic.model_validate(accepted.value.json())
-    page.wait_for_url(re.compile(rf"/agents\?session={run.session_id}$"))
+    page.wait_for_url(re.compile(rf"/agents\?conversation={run.conversation_id}$"))
     return run
 
 
@@ -178,13 +180,14 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
         "Do not change other files, install anything, run git push, or create a PR yet."
     )
     coding = finish(page, app_url, send(page, edit_prompt))
-    assert coding.session_id != setup.session_id
+    assert coding.conversation_id != setup.conversation_id
     page.reload()
     expect(page.locator('article[aria-label="user message"]')).to_have_count(1)
     expect(page.locator('article[aria-label="user message"]').first).to_contain_text(
         "Update README in this tiny repository"
     )
-    head_branch, committed_head = git_state(coding.session_id, repository_id)
+    assert coding.conversation_id is not None
+    head_branch, committed_head = git_state(coding.conversation_id, repository_id)
     assert check_ref_format(Ref(f"refs/heads/{head_branch}".encode())), head_branch
     assert head_branch != "main", failure_details(coding)
     assert committed_head != base_commit, failure_details(coding)
@@ -203,7 +206,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     )
     publication_tools.tool = "create_pull_request"
     published = finish(page, app_url, send(page, publish_prompt))
-    assert published.session_id == coding.session_id
+    assert published.conversation_id == coding.conversation_id
     page.reload()
     expect(page.locator('article[aria-label="user message"]')).to_have_count(2)
     expect(page.locator('article[aria-label="user message"]').first).to_contain_text(
@@ -235,8 +238,9 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
         + ". After it succeeds, reply Done and stop. Do not publish or change other files."
     )
     second = finish(page, app_url, send(page, second_prompt))
-    assert second.session_id == coding.session_id
-    second_branch, second_head = git_state(coding.session_id, repository_id)
+    assert second.conversation_id == coding.conversation_id
+    assert coding.conversation_id is not None
+    second_branch, second_head = git_state(coding.conversation_id, repository_id)
     assert second_branch == head_branch
     assert second_head not in {committed_head, base_commit}
 
@@ -256,7 +260,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
         "Keep the PR open with its original title. Return the PR URL."
     )
     updated = finish(page, app_url, send(page, update_prompt))
-    assert updated.session_id == coding.session_id
+    assert updated.conversation_id == coding.conversation_id
     pulls = page.request.get(f"{api}/repositories/{repository}/pulls", headers=headers)
     assert pulls.status == 200
     assert len(pulls.json()["data"]) == 1
@@ -298,7 +302,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     ) as read:
         completion.click()
     assert read.value.status == 204
-    page.wait_for_url(re.compile(rf"/agents\?session={coding.session_id}$"))
+    page.wait_for_url(re.compile(rf"/agents\?conversation={coding.conversation_id}$"))
     expect(page.locator('article[aria-label="user message"]')).to_have_count(4)
     notifications = page.request.get(f"{api}/agents/notifications", headers=headers)
     assert notifications.status == 200
@@ -306,7 +310,8 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
 
     with page.expect_response(
         lambda response: (
-            response.url.endswith(f"/agents/sessions/{coding.session_id}") and response.request.method == "PATCH"
+            response.url.endswith(f"/agents/conversations/{coding.conversation_id}")
+            and response.request.method == "PATCH"
         )
     ) as archived:
         page.get_by_role("button", name="Archive chat", exact=True).click()
@@ -315,6 +320,6 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     page.wait_for_url(re.compile(r"/agents$"))
     page.reload()
     expect(page.get_by_role("button", name=re.compile("^Update README in this tiny repository"))).to_have_count(0)
-    remaining = page.request.get(f"{api}/agents/sessions", headers=headers)
+    remaining = page.request.get(f"{api}/agents/conversations", headers=headers)
     assert remaining.status == 200
-    assert str(coding.session_id) not in {item["id"] for item in remaining.json()}
+    assert str(coding.conversation_id) not in {item["id"] for item in remaining.json()}

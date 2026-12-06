@@ -53,7 +53,7 @@ class AgentRepositoryClient:
         self,
         workspace: Workspace,
         repository_id: uuid.UUID,
-        session_id: uuid.UUID,
+        conversation_id: uuid.UUID,
         base_branch: str,
         branch: str,
     ) -> str:
@@ -64,7 +64,7 @@ class AgentRepositoryClient:
         if branch in {base_branch, repository.default_branch}:
             raise InvalidInputError("The publication branch must not replace the base or default branch")
         root = f"/workspace/{repository_id}"
-        artifact = f"/opt/gitedge/publication-{repository_id}-{session_id.hex}.bundle"
+        artifact = f"/opt/gitedge/publication-{repository_id}-{conversation_id.hex}.bundle"
         script = """
 set -euo pipefail
 cd "$1"

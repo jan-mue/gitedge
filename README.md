@@ -42,10 +42,24 @@ uv sync --locked
 bun install --frozen-lockfile
 ```
 
-Start the local services (Postgres, Redis, MinIO):
+Start the local services (Postgres, Redis, MinIO, Restate):
 
 ```shell
 docker-compose up -d
+```
+
+If another local service already uses port `8080`, set
+`RESTATE_INGRESS_PORT=8081` and `RESTATE_INGRESS_URL=http://localhost:8081`
+in `.env` before starting the services.
+
+The agent chat connects to providers configured under **Agents → AI credentials**.
+A local [Ollama](https://ollama.com/) endpoint is configured with
+`AGENTS_OLLAMA_BASE_URL` (set to `http://localhost:11434/v1` in the development
+`.env`) and shown as a managed entry there. OpenCode Zen/Go are connected with an
+API key. Pull any Ollama model you want to chat with:
+
+```shell
+ollama pull qwen2.5:0.5b
 ```
 
 Apply the database migrations:
@@ -62,12 +76,25 @@ cd backend
 uv run python run_app_locally.py
 ```
 
-Register the agent services with Restate once the backend is running. Re-run
-this with `--force` whenever the agent service or handler definitions change:
+When running through `run_app_locally.py`, a dev-only helper automatically
+registers the agent endpoint with Restate, retrying until the server is
+accepting requests. If registration is unavailable or the deployment URL
+differs, run this manually:
 
 ```shell
 restate deployments register http://host.docker.internal:8000/restate --force --use-http1.1
 ```
+
+Vercel deployments are registered by
+`.github/workflows/register-restate.yaml` when Vercel promotes a deployment or
+successfully builds a preview. Production uses the shared `GitEdgeAgentRuns`
+service; previews advertise a branch-scoped service such as
+`GitEdgeAgentRunsPreview-feat-agents` (derived from
+`VERCEL_GIT_COMMIT_REF` in `backend/app/agents/main.py`), so a preview can
+never take over production runs. Closing a pull request removes the preview's
+Restate deployments via `.github/workflows/neon-branch-cleanup.yaml`.
+Configure `RESTATE_ADMIN_URL`, `RESTATE_AUTH_TOKEN`, and optionally
+`VERCEL_PROTECTION_BYPASS_TOKEN` as repository secrets.
 
 In another terminal, run the frontend (serves on <http://localhost:5173> and
 proxies `/api` to the backend):
@@ -88,6 +115,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | --- | --- |
 | `PROJECT_NAME` | Display name of the project. |
 | `SECRET_KEY` | JWT signing key. Must not be `changethis` outside development. |
+| `AGENT_CREDENTIALS_KEY` | Key for encrypting stored agent provider credentials. Must not be `changethis` outside development. |
 | `DATABASE_URL` | PostgreSQL connection URL (the `psycopg` driver is applied automatically). |
 | `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` | Initial admin account created on startup. |
 | `REDIS_KIND` / `REDIS_URL` / `REDIS_PASSWORD` | Redis backend (`redis` or Upstash `rest`) used for Git refs. |
@@ -96,7 +124,24 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `VERCEL_BLOB_TOKEN` / `VERCEL_BLOB_ACCESS` | Token and access mode for the Vercel Blob store. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD` | Outgoing email server. |
 | `EMAILS_FROM_EMAIL` / `EMAILS_FROM_NAME` | From address and name for outgoing email. |
-| `VERCEL_ENV` / `FRONTEND_HOST` | Deployment environment and production frontend origin (see below). |
+| `VERCEL_ENV` / `VERCEL_GIT_COMMIT_REF` / `FRONTEND_HOST` | Deployment environment, Git branch (used to scope preview Restate services), and production frontend origin (see below). |
+| `RESTATE_INGRESS_URL` / `RESTATE_AUTH_TOKEN` | Restate ingress used to submit durable agent runs. |
+| `RESTATE_ADMIN_URL` | Restate Admin API used by the local registration helper. |
+| `RESTATE_IDENTITY_PUBLIC_KEY` | Public key used by Restate to sign requests to the mounted endpoint. |
+| `AGENTS_OLLAMA_BASE_URL` | Ollama OpenAI-compatible base URL. Leave it unset to disable Ollama. |
+| `AGENTS_MAX_ACTIVE_RUNS` / `AGENTS_MAX_REQUESTS` | Per-user active run limit and per-turn model request limit. |
+
+OpenCode API keys are configured per account in the UI and encrypted with
+`AGENT_CREDENTIALS_KEY`; they are never returned to the browser. Ollama uses the
+deployment-managed endpoint above and cannot be edited or removed per account.
+Generate a key with:
+
+```shell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Changing this key makes existing stored provider credentials unreadable, so
+re-enter them after rotating the key.
 
 Email sending is disabled unless both `SMTP_HOST` and `EMAILS_FROM_EMAIL` are
 set. In development, default secrets only produce warnings; in preview and

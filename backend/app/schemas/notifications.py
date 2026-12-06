@@ -19,13 +19,23 @@ class NotificationCategory(StrEnum):
     MENTION = "mention"
     RELEASE = "release"
     REPOSITORY = "repository"
+    AGENT = "agent"
+
+
+REPOSITORY_NOTIFICATION_CATEGORIES = (
+    NotificationCategory.ISSUE,
+    NotificationCategory.PULL,
+    NotificationCategory.MENTION,
+    NotificationCategory.RELEASE,
+    NotificationCategory.REPOSITORY,
+)
 
 
 class NotificationPublic(GitEdgeBaseModel):
     """An inbox entry and its destination."""
 
     id: uuid.UUID
-    repo_id: uuid.UUID
+    repo_id: uuid.UUID | None
     repo: str
     number: int | None
     title: str
@@ -77,7 +87,7 @@ class NotificationPreferencesPublic(NotificationPreferences):
 class RepositoryNotificationPreferences(GitEdgeBaseModel):
     """Allowed categories for future events from a repository."""
 
-    categories: list[NotificationCategory] = Field(default_factory=lambda: list(NotificationCategory))
+    categories: list[NotificationCategory] = Field(default_factory=lambda: list(REPOSITORY_NOTIFICATION_CATEGORIES))
 
 
 class NotificationFilter(GitEdgeBaseModel):

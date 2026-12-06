@@ -1,124 +1,153 @@
 import { HttpResponse } from "msw"
 import { describe, expect, test, vi } from "vitest"
-import type { CredentialPublic } from "@/client"
 import {
-  handleAgentsCredentials,
-  handleAgentsDeleteSession,
+  handleAgentsConversations,
+  handleAgentsCreateConversation,
+  handleAgentsDeleteConversation,
   handleAgentsEnvironments,
+  handleAgentsMessages,
   handleAgentsModels,
-  handleAgentsProviders,
-  handleAgentsRemoveCredentials,
-  handleAgentsSaveCredentials,
-  handleAgentsSessions,
+  handleAgentsRuns,
+  handleAgentsSubmit,
+  handleRepositoriesListRepositories,
 } from "@/client/msw.gen"
 import { server } from "@/test/server"
 import { render, screen, waitFor, within } from "@/test/test-utils"
 import { AgentWorkspace } from "./AgentWorkspace"
 
-const routerSearch = vi.hoisted(() => ({ session: undefined as string | undefined }))
+const routerSearch = vi.hoisted(() => ({ conversation: undefined as string | undefined }))
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useSearch: () => routerSearch }))
 
-const models = [
-  "ollama:local",
-  "opencode-zen:hy4-flash-free",
-  "opencode-zen:gpt-6.2-sol",
-  "opencode-go:hungerg-free",
-  "opencode-go:minimax-m3",
-  "opencode-go:gemini-4-argon",
+const conversationId = "11111111-1111-4111-8111-111111111111"
+const environmentId = "33333333-3333-4333-8333-333333333333"
+const models = ["ollama:qwen2.5:0.5b", "ollama:qwen3.6:35b-a3b", "opencode-go:kimi-k2", "opencode-zen:gpt-5"]
+const environments = [
+  {
+    id: environmentId,
+    name: "Test environment",
+    snapshot_id: "snapshot",
+    setup_script: "",
+    instructions: "",
+    repositories: ["admin/repo"],
+  },
 ]
+const repositories = { data: [], count: 0 }
 
-const workspaceHandlers = () => {
-  server.use(
-    handleAgentsEnvironments({ body: [] }),
-    handleAgentsSessions({ body: [] }),
-    handleAgentsModels({ body: models }),
-  )
-}
-
-describe("OpenCode workspace model discovery", () => {
-  test("lists API models and lets the user select free Zen and Go models", async () => {
-    workspaceHandlers()
-    const { user } = render(<AgentWorkspace />)
-    const trigger = screen.getByRole("button", { name: "Model" })
-    await waitFor(() => expect(trigger).toHaveTextContent("Local"))
-    for (const [value, label] of [
-      ["opencode-zen:hy4-flash-free", "Hy4 Flash Free"],
-      ["opencode-go:hungerg-free", "Hungerg Free"],
-    ]) {
-      await user.click(trigger)
-      await user.click(await screen.findByRole("menuitemradio", { name: label }))
-      expect(trigger).toHaveTextContent(label)
-      if (value.startsWith("opencode-zen:")) {
-        expect(
-          screen.getByText("Free Zen models are restricted to the OpenCode client. They cannot be used from GitEdge."),
-        ).toBeInTheDocument()
-      } else {
-        expect(
-          screen.queryByText(
-            "Free Zen models are restricted to the OpenCode client. They cannot be used from GitEdge.",
-          ),
-        ).not.toBeInTheDocument()
-      }
-    }
-  })
-
-  test("saves and removes an OpenCode connection without displaying the secret", async () => {
-    workspaceHandlers()
-    let connections: CredentialPublic[] = []
-    const submitted: unknown[] = []
+describe("agent workspace", () => {
+  test("lists the account's configured models", async () => {
+    routerSearch.conversation = undefined
     server.use(
-      handleAgentsProviders({
-        body: [
-          { provider: "openai", label: "OpenAI", auth: "key" },
-          { provider: "opencode-zen", label: "OpenCode Zen", auth: "key" },
-          { provider: "opencode-go", label: "OpenCode Go", auth: "key" },
-        ],
-      }),
-      handleAgentsCredentials(() => HttpResponse.json(connections)),
-      handleAgentsSaveCredentials(async ({ request, params }) => {
-        submitted.push({ provider: params.provider, body: await request.json() })
-        connections = [{ provider: "opencode-zen", label: "Free OpenCode" }]
-        return HttpResponse.json(connections[0])
-      }),
-      handleAgentsRemoveCredentials(() => {
-        connections = []
-        return new HttpResponse(null, { status: 204 })
-      }),
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+      handleRepositoriesListRepositories({ body: repositories }),
     )
     const { user } = render(<AgentWorkspace />)
-    await user.click(screen.getByRole("button", { name: "AI credentials" }))
-    await user.click(screen.getByRole("combobox", { name: "Provider" }))
-    await user.click(await screen.findByRole("option", { name: "OpenCode Zen" }))
-    await user.type(screen.getByLabelText("Connection label"), "Free OpenCode")
-    const secret = screen.getByLabelText("API key", { exact: true })
-    expect(secret).toHaveAttribute("type", "password")
-    await user.type(secret, "unit-test-key")
-    await user.click(screen.getByRole("button", { name: "Save connection" }))
-    await screen.findByRole("button", { name: "Remove Free OpenCode" })
-    expect(submitted).toEqual([{ provider: "opencode-zen", body: { label: "Free OpenCode", secret: "unit-test-key" } }])
-    expect(secret).toHaveValue("")
-    expect(screen.queryByText("unit-test-key")).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Remove Free OpenCode" }))
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Free OpenCode" })).not.toBeInTheDocument())
+    const trigger = screen.getByRole("button", { name: "Model and reasoning" })
+    await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
+    await user.click(trigger)
+    expect(await screen.findByRole("option", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "None" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "High" })).toBeChecked()
+  })
+
+  test("groups models by provider and filters them", async () => {
+    routerSearch.conversation = undefined
+    server.use(
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+      handleRepositoriesListRepositories({ body: repositories }),
+    )
+    const { user } = render(<AgentWorkspace />)
+    await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
+    expect(await screen.findByRole("group", { name: "OpenCode Go" })).toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "OpenCode Zen" })).toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "Ollama" })).toBeInTheDocument()
+
+    await user.type(screen.getByRole("textbox", { name: "Search models" }), "kimi")
+    expect(screen.getByRole("group", { name: "OpenCode Go" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Kimi K2" })).toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "OpenCode Zen" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "Ollama" })).not.toBeInTheDocument()
+
+    await user.clear(screen.getByRole("textbox", { name: "Search models" }))
+    await user.type(screen.getByRole("textbox", { name: "Search models" }), "ollama")
+    expect(screen.getByRole("group", { name: "Ollama" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Qwen2.5 0.5b" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Qwen3.6 35b A3b" })).toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "OpenCode Go" })).not.toBeInTheDocument()
+
+    await user.clear(screen.getByRole("textbox", { name: "Search models" }))
+    await user.type(screen.getByRole("textbox", { name: "Search models" }), "not-a-model")
+    expect(screen.getByRole("status")).toHaveTextContent("No models found")
+  })
+
+  test("creates a chat and submits its first run", async () => {
+    routerSearch.conversation = undefined
+    const submitted: unknown[] = []
+    server.use(
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+      handleRepositoriesListRepositories({ body: repositories }),
+      handleAgentsCreateConversation(() =>
+        HttpResponse.json(
+          {
+            id: conversationId,
+            title: "Hello",
+            pinned: false,
+            archived: false,
+            active_run: null,
+          },
+          { status: 201 },
+        ),
+      ),
+      handleAgentsSubmit(async ({ request }) => {
+        submitted.push(await request.json())
+        return HttpResponse.json(
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            conversation_id: conversationId,
+            status: "pending",
+            invocation_id: null,
+            error: null,
+            prompt: "Hello",
+            model: models[0],
+            reasoning_effort: "low",
+            created_at: "2026-11-19T00:00:00Z",
+            finished_at: null,
+          },
+          { status: 202 },
+        )
+      }),
+      handleAgentsMessages({ body: [] }),
+      handleAgentsRuns({ body: [] }),
+    )
+    const { user } = render(<AgentWorkspace />)
+    await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
+    await user.click(await screen.findByRole("radio", { name: "Low" }))
+    await user.type(screen.getByLabelText("Message agent"), "Hello")
+    await user.click(screen.getByRole("button", { name: "Send message" }))
+    await waitFor(() => expect(submitted).toHaveLength(1))
+    expect(submitted[0]).toMatchObject({ prompt: "Hello", model: models[0], reasoning_effort: "low" })
   })
 
   test("deletes a conversation after confirmation", async () => {
-    const sessionId = "11111111-1111-4111-8111-111111111111"
-    routerSearch.session = sessionId
+    routerSearch.conversation = conversationId
     const deleted: string[] = []
     server.use(
-      handleAgentsEnvironments({ body: [] }),
       handleAgentsModels({ body: models }),
-      handleAgentsSessions(() =>
+      handleAgentsEnvironments({ body: [] }),
+      handleRepositoriesListRepositories({ body: repositories }),
+      handleAgentsConversations(() =>
         HttpResponse.json(
           deleted.length
             ? []
             : [
                 {
-                  id: sessionId,
-                  environment_id: "22222222-2222-4222-8222-222222222222",
+                  id: conversationId,
                   title: "Old conversation",
-                  kind: "coding",
                   pinned: false,
                   archived: false,
                   active_run: null,
@@ -126,18 +155,18 @@ describe("OpenCode workspace model discovery", () => {
               ],
         ),
       ),
-      handleAgentsDeleteSession(({ params }) => {
-        deleted.push(params.session_id)
+      handleAgentsMessages({ body: [] }),
+      handleAgentsRuns({ body: [] }),
+      handleAgentsDeleteConversation(({ params }) => {
+        deleted.push(params.conversation_id)
         return new HttpResponse(null, { status: 204 })
       }),
     )
     const { user } = render(<AgentWorkspace />)
-    await user.click(await screen.findByRole("button", { name: "Old conversation" }))
-    await user.click(screen.getByRole("button", { name: "Delete chat" }))
+    await user.click(await screen.findByRole("button", { name: "Delete chat" }))
     const dialog = await screen.findByRole("dialog", { name: "Delete chat?" })
     await user.click(within(dialog).getByRole("button", { name: "Delete chat" }))
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Old conversation" })).not.toBeInTheDocument())
-    expect(deleted).toEqual([sessionId])
-    routerSearch.session = undefined
+    await waitFor(() => expect(deleted).toEqual([conversationId]))
+    routerSearch.conversation = undefined
   })
 })

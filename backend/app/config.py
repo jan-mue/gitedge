@@ -65,6 +65,16 @@ def _preview_hosts(raw: str | None) -> list[str]:
     return hosts
 
 
+AGENT_NATIVE_PROVIDERS = ("openai", "openai-chatgpt", "anthropic", "opencode-zen", "opencode-go")
+
+
+def default_sandbox() -> Literal["vercel", "smol", "docker"]:
+    """Use Docker where Smol's virtualization is unavailable, such as an Intel Mac."""
+    if sys.platform == "darwin" and platform.machine().lower() in {"x86_64", "i386"}:
+        return "docker"
+    return "smol"
+
+
 class LogLevel(StrEnum):
     """Standard library logging level names."""
 
@@ -74,16 +84,6 @@ class LogLevel(StrEnum):
     INFO = "INFO"
     DEBUG = "DEBUG"
     NOTSET = "NOTSET"
-
-
-AGENT_NATIVE_PROVIDERS = ("openai", "openai-chatgpt", "anthropic", "opencode-zen", "opencode-go")
-
-
-def default_sandbox() -> Literal["vercel", "smol", "docker"]:
-    """Use Docker where Smol's virtualization is unavailable, such as an Intel Mac."""
-    if sys.platform == "darwin" and platform.machine().lower() in {"x86_64", "i386"}:
-        return "docker"
-    return "smol"
 
 
 class Settings(BaseSettings):
@@ -105,11 +105,6 @@ class Settings(BaseSettings):
     AGENTS_DOCKER_CPUS: int = Field(default=2, gt=0)
     AGENTS_DOCKER_MEMORY_MB: int = Field(default=2048, gt=0)
     AGENTS_DOCKER_ALLOW_INTERNET_ACCESS: bool = False
-    RESTATE_INGRESS_URL: str = "http://localhost:8080"
-    RESTATE_AUTH_TOKEN: str = ""
-    RESTATE_IDENTITY_PUBLIC_KEY: str = ""
-    AGENTS_MAX_ACTIVE_RUNS: int = 5
-    AGENTS_MAX_REQUESTS: int = 100
     AGENTS_SANDBOX_TIMEOUT: int = 1800
     AGENTS_OPENAI_ENDPOINTS: dict[str, str] = {
         "openrouter": "https://openrouter.ai/api/v1",
@@ -117,15 +112,25 @@ class Settings(BaseSettings):
         "vercel": "https://ai-gateway.vercel.sh/v1",
     }
     AGENTS_MODELS: list[str] = ["openai:gpt-4.1-mini"]
+    AGENTS_MAX_ACTIVE_RUNS: int = 5
+    AGENTS_MAX_REQUESTS: int = 100
+    AGENTS_OLLAMA_BASE_URL: str | None = None
+    RESTATE_INGRESS_URL: str = "http://localhost:8080"
+    RESTATE_ADMIN_URL: str = "http://localhost:9070"
+    RESTATE_AUTH_TOKEN: str = ""
+    RESTATE_IDENTITY_PUBLIC_KEY: str = ""
 
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = secrets.token_urlsafe(32)
+    AGENT_CREDENTIALS_KEY: str
     # 60 minutes * 24 hours * 8 days = 8 days
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     # Allow public self-service sign-ups via POST /users/signup.
     SIGNUPS_ENABLED: bool = True
     FRONTEND_HOST: str = "http://localhost:5173"
     VERCEL_ENV: Literal["development", "preview", "production"] = "development"
+    # Set by Vercel to the Git branch the deployment was created from.
+    VERCEL_GIT_COMMIT_REF: str | None = None
     # Set by Vercel when `relatedProjects` is declared in vercel.json.
     VERCEL_RELATED_PROJECTS: str | None = None
 
@@ -154,6 +159,7 @@ class Settings(BaseSettings):
     CACHE_NAMESPACE: str = "gitedge"
     CACHE_TTL: int = 60
     CACHE_IMMUTABLE_TTL: int = 31536000
+    OPENCODE_MODELS_CACHE_TTL: int = 900
 
     # Blob storage settings
     BLOB_STORAGE_KIND: Literal["vercel", "s3"] = "s3"
@@ -206,12 +212,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _enforce_non_default_secrets(self) -> Self:
         self._check_default_secret("SECRET_KEY", self.SECRET_KEY)
+        self._check_default_secret("AGENT_CREDENTIALS_KEY", self.AGENT_CREDENTIALS_KEY)
         for host in self.DATABASE_URL.hosts():
             self._check_default_secret("DATABASE_URL password", host["password"])
         self._check_default_secret("FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD)
-        if "SECRET_KEY" not in self.model_fields_set:
-            raise ValueError("Agents require a persistent SECRET_KEY for encrypted provider connections")
-
         return self
 
     @property

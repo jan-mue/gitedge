@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
-from sqlalchemy import String, cast, func, or_, select, update
+from sqlalchemy import String, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import selectinload
 
@@ -26,7 +26,10 @@ from app.entities.repositories import Repository
 from app.entities.users import User
 from app.entities.watchers import Watcher
 from app.permissions import repository_visibility
-from app.schemas.notifications import NotificationCategory, NotificationFilter
+from app.schemas.notifications import (
+    REPOSITORY_NOTIFICATION_CATEGORIES,
+    NotificationFilter,
+)
 
 if TYPE_CHECKING:
     import uuid
@@ -174,7 +177,9 @@ class SQLNotificationStore(NotificationStore, SQLStore[Notification]):
         self, user_ids: list[uuid.UUID], activity: Activity
     ) -> dict[uuid.UUID, NotificationDeliveryPreference]:
         """Read category, thread, and email preferences once for the whole audience."""
-        preferences = {user_id: NotificationDeliveryPreference(list(NotificationCategory)) for user_id in user_ids}
+        preferences = {
+            user_id: NotificationDeliveryPreference(list(REPOSITORY_NOTIFICATION_CATEGORIES)) for user_id in user_ids
+        }
         if not user_ids:
             return preferences
         categories = await self.db.execute(
@@ -216,11 +221,14 @@ class SQLNotificationStore(NotificationStore, SQLStore[Notification]):
         return (
             select(Notification)
             .join(Activity, Notification.activity_id == Activity.id)
-            .join(Repository, Activity.repo_id == Repository.id)
-            .join(Principal, Repository.owner_id == Principal.id)
+            .outerjoin(Repository, Activity.repo_id == Repository.id)
+            .outerjoin(Principal, Repository.owner_id == Principal.id)
             .where(
                 Notification.user_id == user.id,
-                repository_visibility_predicate(await repository_visibility(user)),
+                or_(
+                    Activity.repo_id.is_(None),
+                    repository_visibility_predicate(await repository_visibility(user)),
+                ),
             )
         )
 
@@ -239,7 +247,7 @@ class SQLNotificationStore(NotificationStore, SQLStore[Notification]):
     async def page(self, user: User, filters: NotificationFilter) -> NotificationPage:
         """Paginate in SQL and compute counts separately from destination hydration."""
         base = await self._inbox_query(user)
-        repository_name = Principal.name + "/" + Repository.name
+        repository_name = func.coalesce(Principal.name + "/" + Repository.name, literal("Agents"))
         aggregates = await self.db.execute(
             base.with_only_columns(
                 Notification.is_archived,
@@ -334,7 +342,7 @@ class SQLNotificationStore(NotificationStore, SQLStore[Notification]):
                 NotificationRepositoryPreference.user_id == user_id, NotificationRepositoryPreference.repo_id == repo_id
             )
         )
-        return list(NotificationCategory) if categories is None else categories
+        return list(REPOSITORY_NOTIFICATION_CATEGORIES) if categories is None else categories
 
     @override
     async def set_categories(self, user_id: uuid.UUID, repo_id: uuid.UUID, categories: list[str]) -> None:

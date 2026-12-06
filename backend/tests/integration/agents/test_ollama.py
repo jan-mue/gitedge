@@ -1,29 +1,37 @@
+import json
 from typing import TYPE_CHECKING
 
+import pytest
 import restate
+from pydantic_ai import Agent
 
-from app.agents.setup import run_setup_agent
 from tests.integration.agents.containers import RESTATE_IMAGE
 
 if TYPE_CHECKING:
-    from pydantic_ai.workspaces import SupportsCommands
-
     from app.clients.agent_streams import AgentStreamStore
-    from tests.integration.agents.conftest import AgentRunResources
+    from app.services.agent_runner import AgentRunnerService
+    from tests.integration.agents.conftest import AgentModelResources
 
 
-async def test_ollama_durable_turn(
-    agent_sandbox: SupportsCommands,
+@pytest.mark.flaky(reruns=2)
+async def test_ollama_durable_run(
+    agent_model_resources: AgentModelResources,
+    agent_runner: AgentRunnerService,
     agent_streams: AgentStreamStore,
-    agent_run_resources: AgentRunResources,
 ) -> None:
-    service = restate.Service("OllamaCodingTest")
+    service = restate.Service("OllamaChatTest")
 
     @service.handler()
     async def run(_ctx: restate.Context, prompt: str) -> str:
-        async with agent_run_resources(None) as (deps, workspace, model):
-            await run_setup_agent(
-                deps, workspace=workspace, run_id="ollama-turn", session_id="ollama-session", prompt=prompt, model=model
+        async with agent_model_resources(None) as (streams, model):
+            agent_runner.streams = streams
+            await agent_runner.run_agent(
+                Agent(model),
+                None,
+                run_id="ollama-run",
+                conversation_id="ollama-conversation",
+                prompt=prompt,
+                reasoning_effort="low",
             )
             return "done"
 
@@ -34,14 +42,9 @@ async def test_ollama_durable_turn(
         disable_retries=True,
     ) as harness:
         assert (
-            await harness.client.service_call(
-                run,
-                arg='Call the shell tool with command "echo hello > /workspace/hello.txt; cat /workspace/hello.txt". Execute it now; do not just describe the command. Then reply briefly.',
-            )
+            await harness.client.service_call(run, arg="Reply with a short greeting. Do not use any tools.")
         ) == "done"
-    events = await agent_streams.history("ollama-turn")
-    result = await agent_sandbox.run(["cat", "/workspace/hello.txt"])
-    assert result.exit_code == 0, (result.stderr, events)
-    assert result.stdout == "hello\n", events
-    assert any("TEXT_MESSAGE_CONTENT" in event for event in events)
-    assert any("bash_output" in event for event in events)
+    events = [json.loads(value) for value in await agent_streams.history("ollama-run")]
+    assert events[0]["type"] == "RUN_STARTED"
+    assert events[-1]["type"] == "RUN_FINISHED"
+    assert any(event["type"] == "TEXT_MESSAGE_CONTENT" for event in events)

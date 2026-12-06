@@ -5,7 +5,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
-from app.agents.dependencies import AgentForgeScope, CodingAgentDeps
+from app.agents.coding import AgentForgeScope, CodingAgentDeps
 from app.agents.forge import create_issue
 from app.services.agent_forge import AgentForgeService
 
@@ -20,10 +20,8 @@ async def test_issue_tool_uses_required_coding_dependencies_directly(
 ) -> None:
     forge = mocker.create_autospec(AgentForgeService, instance=True)
     forge.create_issue.return_value = mocker.Mock(number=1, repo_owner="owner", repo_name="repo", title="Issue")
-    scope = AgentForgeScope(user_id=uuid.uuid4(), session_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(
-        streams=mocker.Mock(), blobs=fake_stores.blob, sandbox=mocker.Mock(), forge=forge, forge_scope=scope
-    )
+    scope = AgentForgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
+    deps = CodingAgentDeps(blobs=fake_stores.blob, sandbox=mocker.Mock(), forge=forge, forge_scope=scope)
     ctx = RunContext(deps=deps, model=TestModel(), usage=RunUsage(), tool_call_id="issue-call")
     assert await create_issue(ctx, "owner/repo", "Issue", "Details") == {
         "number": 1,

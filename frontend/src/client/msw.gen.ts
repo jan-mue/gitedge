@@ -2,7 +2,7 @@
 
 import { http, type HttpHandler, HttpResponse, type HttpResponseResolver, type RequestHandlerOptions as RequestHandlerOptions2 } from 'msw';
 
-import type { activityGetFeedResponses, activityGetRepositoryActivityResponses, activityGetRepositoryActivityStatisticsResponses, agentsCancelRunResponses, agentsCreateEnvironmentData, agentsCreateEnvironmentResponses, agentsCreateSessionData, agentsCreateSessionResponses, agentsCredentialsResponses, agentsDeleteSessionResponses, agentsEnvironmentsResponses, agentsEventsResponses, agentsMessagesResponses, agentsModelsResponses, agentsNotificationsResponses, agentsProvidersResponses, agentsReadNotificationResponses, agentsRemoveCredentialsResponses, agentsRunsResponses, agentsSaveCredentialsData, agentsSaveCredentialsResponses, agentsSessionsResponses, agentsStatusResponses, agentsSubmitData, agentsSubmitResponses, agentsUpdateEnvironmentData, agentsUpdateEnvironmentResponses, agentsUpdateSessionData, agentsUpdateSessionResponses, authorizationCreateTeamData, authorizationCreateTeamResponses, authorizationDeleteTeamResponses, authorizationGetOrganizationPermissionsResponses, authorizationGetPermissionsResponses, authorizationListCollaboratorsResponses, authorizationListCollaboratorTeamsResponses, authorizationListMembersResponses, authorizationListTeamMembersResponses, authorizationListTeamsResponses, authorizationRemoveCollaboratorResponses, authorizationRemoveMemberResponses, authorizationRemoveTeamMemberResponses, authorizationSearchCollaboratorCandidatesResponses, authorizationSearchMemberCandidatesResponses, authorizationSetCollaboratorData, authorizationSetCollaboratorResponses, authorizationSetMemberData, authorizationSetMemberResponses, authorizationSetTeamMemberResponses, ClientOptions, commentsAddReactionData, commentsAddReactionResponses, commentsCreateCommentData, commentsCreateCommentResponses, commentsDeleteCommentResponses, commentsListCommentsResponses, commentsListReactionsResponses, commentsRemoveReactionData, commentsRemoveReactionResponses, commentsUpdateCommentData, commentsUpdateCommentResponses, forksForkRepositoryData, forksForkRepositoryResponses, forksListForksResponses, gitGetHeadResponses, gitGetInfoPacksResponses, gitGetInfoRefsResponses, gitGetLooseObjectResponses, gitGetPackFileResponses, gitGitReceivePackResponses, gitGitUploadPackResponses, loginLoginAccessTokenData, loginLoginAccessTokenResponses, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordResponses, loginTestTokenResponses, notificationsArchiveRepositoryResponses, notificationsGetPreferencesResponses, notificationsGetRepositoryPreferencesResponses, notificationsListNotificationsResponses, notificationsMarkAllReadResponses, notificationsSetPreferencesData, notificationsSetPreferencesResponses, notificationsSetRepositoryPreferencesData, notificationsSetRepositoryPreferencesResponses, notificationsUpdateNotificationsData, notificationsUpdateNotificationsResponses, organizationsCreateOrganizationData, organizationsCreateOrganizationResponses, organizationsListOrganizationsResponses, personalAccessTokensCreateTokenData, personalAccessTokensCreateTokenResponses, personalAccessTokensListTokensResponses, personalAccessTokensRepositoryOptionsResponses, personalAccessTokensRevokeTokenData, personalAccessTokensRevokeTokenResponses, personalAccessTokensRotateTokenData, personalAccessTokensRotateTokenResponses, privateCreateUserData, privateCreateUserResponses, profilesListUserRepositoriesResponses, profilesListUserStarredRepositoriesResponses, profilesReadUserByUsernameResponses, releasesCreateReleaseData, releasesCreateReleaseResponses, releasesGetReleaseResponses, releasesListReleasesResponses, releasesListTagsResponses, releasesUpdateReleaseData, releasesUpdateReleaseResponses, repositoriesCompareRevisionsResponses, repositoriesCreateIssueData, repositoriesCreateIssueResponses, repositoriesCreatePullRequestData, repositoriesCreatePullRequestResponses, repositoriesCreateRepositoryData, repositoriesCreateRepositoryResponses, repositoriesDeleteRepositoryResponses, repositoriesGetBlameResponses, repositoriesGetBlobResponses, repositoriesGetCommitResponses, repositoriesGetDiffFileResponses, repositoriesGetFileIndexResponses, repositoriesGetIssueResponses, repositoriesGetPullRequestCommitsResponses, repositoriesGetPullRequestEventsResponses, repositoriesGetPullRequestFilesResponses, repositoriesGetPullRequestMergeabilityResponses, repositoriesGetPullRequestResponses, repositoriesGetRawResponses, repositoriesGetReadmeResponses, repositoriesGetRepositoryInfoResponses, repositoriesGetRepositoryResponses, repositoriesGetSourceResponses, repositoriesGetStatisticsResponses, repositoriesGetTreeResponses, repositoriesListBranchesResponses, repositoriesListCommitsResponses, repositoriesListIssuesResponses, repositoriesListPullRequestsResponses, repositoriesListRepositoriesResponses, repositoriesMergePullRequestData, repositoriesMergePullRequestResponses, repositoriesUpdateIssueData, repositoriesUpdateIssueResponses, repositoriesUpdatePullRequestData, repositoriesUpdatePullRequestResponses, repositoriesUpdateRepositoryData, repositoriesUpdateRepositoryResponses, reviewsGetCommentContextResponses, reviewsGetWorkspaceResponses, reviewsListReviewsResponses, reviewsMarkReviewedData, reviewsMarkReviewedResponses, reviewsReplyToReviewData, reviewsReplyToReviewResponses, reviewsSaveDraftData, reviewsSaveDraftResponses, reviewsSubmitReviewData, reviewsSubmitReviewResponses, starsGetStarStateResponses, starsListStargazersResponses, starsListStarredRepositoriesResponses, starsStarRepositoryResponses, starsUnstarRepositoryResponses, usersCreateUserData, usersCreateUserResponses, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserMeResponses, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserMeData, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckResponses, utilsPreviewMarkdownData, utilsPreviewMarkdownResponses, utilsTestEmailResponses, watchersGetWatchStateResponses, watchersListWatchersResponses, watchersUnwatchRepositoryResponses, watchersWatchRepositoryResponses } from './types.gen';
+import type { activityGetFeedResponses, activityGetRepositoryActivityResponses, activityGetRepositoryActivityStatisticsResponses, agentsCancelRunResponses, agentsConversationsResponses, agentsCreateConversationData, agentsCreateConversationResponses, agentsCreateEnvironmentData, agentsCreateEnvironmentResponses, agentsCredentialsResponses, agentsDeleteConversationResponses, agentsEnvironmentsResponses, agentsEventsResponses, agentsMessagesResponses, agentsModelsResponses, agentsProvidersResponses, agentsRemoveCredentialsResponses, agentsRunsResponses, agentsSaveCredentialsData, agentsSaveCredentialsResponses, agentsStatusResponses, agentsSubmitData, agentsSubmitResponses, agentsUpdateConversationData, agentsUpdateConversationResponses, agentsUpdateEnvironmentData, agentsUpdateEnvironmentResponses, authorizationCreateTeamData, authorizationCreateTeamResponses, authorizationDeleteTeamResponses, authorizationGetOrganizationPermissionsResponses, authorizationGetPermissionsResponses, authorizationListCollaboratorsResponses, authorizationListCollaboratorTeamsResponses, authorizationListMembersResponses, authorizationListTeamMembersResponses, authorizationListTeamsResponses, authorizationRemoveCollaboratorResponses, authorizationRemoveMemberResponses, authorizationRemoveTeamMemberResponses, authorizationSearchCollaboratorCandidatesResponses, authorizationSearchMemberCandidatesResponses, authorizationSetCollaboratorData, authorizationSetCollaboratorResponses, authorizationSetMemberData, authorizationSetMemberResponses, authorizationSetTeamMemberResponses, ClientOptions, commentsAddReactionData, commentsAddReactionResponses, commentsCreateCommentData, commentsCreateCommentResponses, commentsDeleteCommentResponses, commentsListCommentsResponses, commentsListReactionsResponses, commentsRemoveReactionData, commentsRemoveReactionResponses, commentsUpdateCommentData, commentsUpdateCommentResponses, forksForkRepositoryData, forksForkRepositoryResponses, forksListForksResponses, gitGetHeadResponses, gitGetInfoPacksResponses, gitGetInfoRefsResponses, gitGetLooseObjectResponses, gitGetPackFileResponses, gitGitReceivePackResponses, gitGitUploadPackResponses, loginLoginAccessTokenData, loginLoginAccessTokenResponses, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordResponses, loginTestTokenResponses, notificationsArchiveRepositoryResponses, notificationsGetPreferencesResponses, notificationsGetRepositoryPreferencesResponses, notificationsListNotificationsResponses, notificationsMarkAllReadResponses, notificationsSetPreferencesData, notificationsSetPreferencesResponses, notificationsSetRepositoryPreferencesData, notificationsSetRepositoryPreferencesResponses, notificationsUpdateNotificationsData, notificationsUpdateNotificationsResponses, organizationsCreateOrganizationData, organizationsCreateOrganizationResponses, organizationsListOrganizationsResponses, personalAccessTokensCreateTokenData, personalAccessTokensCreateTokenResponses, personalAccessTokensListTokensResponses, personalAccessTokensRepositoryOptionsResponses, personalAccessTokensRevokeTokenData, personalAccessTokensRevokeTokenResponses, personalAccessTokensRotateTokenData, personalAccessTokensRotateTokenResponses, privateCreateUserData, privateCreateUserResponses, profilesListUserRepositoriesResponses, profilesListUserStarredRepositoriesResponses, profilesReadUserByUsernameResponses, releasesCreateReleaseData, releasesCreateReleaseResponses, releasesGetReleaseResponses, releasesListReleasesResponses, releasesListTagsResponses, releasesUpdateReleaseData, releasesUpdateReleaseResponses, repositoriesCompareRevisionsResponses, repositoriesCreateIssueData, repositoriesCreateIssueResponses, repositoriesCreatePullRequestData, repositoriesCreatePullRequestResponses, repositoriesCreateRepositoryData, repositoriesCreateRepositoryResponses, repositoriesDeleteRepositoryResponses, repositoriesGetBlameResponses, repositoriesGetBlobResponses, repositoriesGetCommitResponses, repositoriesGetDiffFileResponses, repositoriesGetFileIndexResponses, repositoriesGetIssueResponses, repositoriesGetPullRequestCommitsResponses, repositoriesGetPullRequestEventsResponses, repositoriesGetPullRequestFilesResponses, repositoriesGetPullRequestMergeabilityResponses, repositoriesGetPullRequestResponses, repositoriesGetRawResponses, repositoriesGetReadmeResponses, repositoriesGetRepositoryInfoResponses, repositoriesGetRepositoryResponses, repositoriesGetSourceResponses, repositoriesGetStatisticsResponses, repositoriesGetTreeResponses, repositoriesListBranchesResponses, repositoriesListCommitsResponses, repositoriesListIssuesResponses, repositoriesListPullRequestsResponses, repositoriesListRepositoriesResponses, repositoriesMergePullRequestData, repositoriesMergePullRequestResponses, repositoriesUpdateIssueData, repositoriesUpdateIssueResponses, repositoriesUpdatePullRequestData, repositoriesUpdatePullRequestResponses, repositoriesUpdateRepositoryData, repositoriesUpdateRepositoryResponses, reviewsGetCommentContextResponses, reviewsGetWorkspaceResponses, reviewsListReviewsResponses, reviewsMarkReviewedData, reviewsMarkReviewedResponses, reviewsReplyToReviewData, reviewsReplyToReviewResponses, reviewsSaveDraftData, reviewsSaveDraftResponses, reviewsSubmitReviewData, reviewsSubmitReviewResponses, starsGetStarStateResponses, starsListStargazersResponses, starsListStarredRepositoriesResponses, starsStarRepositoryResponses, starsUnstarRepositoryResponses, usersCreateUserData, usersCreateUserResponses, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserMeResponses, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserMeData, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckResponses, utilsPreviewMarkdownData, utilsPreviewMarkdownResponses, utilsTestEmailResponses, watchersGetWatchStateResponses, watchersListWatchersResponses, watchersUnwatchRepositoryResponses, watchersWatchRepositoryResponses } from './types.gen';
 
 export type RequestHandlerOptions = RequestHandlerOptions2 & {
     baseUrl?: ClientOptions['baseUrl'];
@@ -4015,409 +4015,22 @@ export function handleAgentsModels(response?: HandleAgentsModelsResponse | HttpR
     }, options);
 }
 
-export type HandleAgentsEnvironmentsResponse = {
-    body: agentsEnvironmentsResponses[200];
+export type HandleAgentsProvidersResponse = {
+    body: agentsProvidersResponses[200];
     status?: 200;
 };
 
 /**
- * Handler for the `GET /api/v1/agents/environments` operation.
+ * Handler for the `GET /api/v1/agents/providers` operation.
  */
-export function handleAgentsEnvironments(response?: HandleAgentsEnvironmentsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/environments`, info => {
+export function handleAgentsProviders(response?: HandleAgentsProvidersResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/providers`, info => {
         if (typeof response === 'function') {
             return response(info);
         }
         const body = response?.body;
         if (body !== undefined) {
             return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsCreateEnvironmentResponse = {
-    body: agentsCreateEnvironmentResponses[201];
-    status?: 201;
-};
-
-/**
- * Handler for the `POST /api/v1/agents/environments` operation.
- */
-export function handleAgentsCreateEnvironment(response?: HandleAgentsCreateEnvironmentResponse | HttpResponseResolver<never, agentsCreateEnvironmentData['body']>, options?: RequestHandlerOptions): HttpHandler {
-    return http.post<never, agentsCreateEnvironmentData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/environments`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 201 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsSessionsResponse = {
-    body: agentsSessionsResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/agents/sessions` operation.
- */
-export function handleAgentsSessions(response?: HandleAgentsSessionsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsCreateSessionResponse = {
-    body: agentsCreateSessionResponses[201];
-    status?: 201;
-};
-
-/**
- * Handler for the `POST /api/v1/agents/sessions` operation.
- */
-export function handleAgentsCreateSession(response?: HandleAgentsCreateSessionResponse | HttpResponseResolver<never, agentsCreateSessionData['body']>, options?: RequestHandlerOptions): HttpHandler {
-    return http.post<never, agentsCreateSessionData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 201 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsRunsResponse = {
-    body: agentsRunsResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/agents/sessions/{session_id}/runs` operation.
- */
-export function handleAgentsRuns(response?: HandleAgentsRunsResponse | HttpResponseResolver<{
-    session_id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<{
-        session_id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions/:session_id/runs`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsSubmitResponse = {
-    body: agentsSubmitResponses[202];
-    status?: 202;
-};
-
-/**
- * Handler for the `POST /api/v1/agents/sessions/{session_id}/runs` operation.
- */
-export function handleAgentsSubmit(response?: HandleAgentsSubmitResponse | HttpResponseResolver<{
-    session_id: string;
-}, agentsSubmitData['body']>, options?: RequestHandlerOptions): HttpHandler {
-    return http.post<{
-        session_id: string;
-    }, agentsSubmitData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions/:session_id/runs`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 202 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsStatusResponse = {
-    body: agentsStatusResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/agents/runs/{run_id}` operation.
- */
-export function handleAgentsStatus(response?: HandleAgentsStatusResponse | HttpResponseResolver<{
-    run_id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<{
-        run_id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/runs/:run_id`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsEventsResponse = {
-    body: agentsEventsResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/agents/runs/{run_id}/events` operation.
- */
-export function handleAgentsEvents(response?: HandleAgentsEventsResponse | HttpResponseResolver<{
-    run_id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<{
-        run_id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/runs/:run_id/events`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return new HttpResponse(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsNotificationsResponse = {
-    body: agentsNotificationsResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/agents/notifications` operation.
- */
-export function handleAgentsNotifications(response?: HandleAgentsNotificationsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/notifications`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsMessagesResponse = {
-    body: agentsMessagesResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/agents/sessions/{session_id}/messages` operation.
- */
-export function handleAgentsMessages(response?: HandleAgentsMessagesResponse | HttpResponseResolver<{
-    session_id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<{
-        session_id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions/:session_id/messages`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsUpdateEnvironmentResponse = {
-    body: agentsUpdateEnvironmentResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `PUT /api/v1/agents/environments/{environment_id}` operation.
- */
-export function handleAgentsUpdateEnvironment(response?: HandleAgentsUpdateEnvironmentResponse | HttpResponseResolver<{
-    environment_id: string;
-}, agentsUpdateEnvironmentData['body']>, options?: RequestHandlerOptions): HttpHandler {
-    return http.put<{
-        environment_id: string;
-    }, agentsUpdateEnvironmentData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/environments/:environment_id`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsDeleteSessionResponse = {
-    body: agentsDeleteSessionResponses[204];
-    status?: 204;
-};
-
-/**
- * Handler for the `DELETE /api/v1/agents/sessions/{session_id}` operation.
- */
-export function handleAgentsDeleteSession(response?: HandleAgentsDeleteSessionResponse | HttpResponseResolver<{
-    session_id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.delete<{
-        session_id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions/:session_id`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return new HttpResponse(body, { status: response?.status ?? 204 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsUpdateSessionResponse = {
-    body: agentsUpdateSessionResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `PATCH /api/v1/agents/sessions/{session_id}` operation.
- */
-export function handleAgentsUpdateSession(response?: HandleAgentsUpdateSessionResponse | HttpResponseResolver<{
-    session_id: string;
-}, agentsUpdateSessionData['body']>, options?: RequestHandlerOptions): HttpHandler {
-    return http.patch<{
-        session_id: string;
-    }, agentsUpdateSessionData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/sessions/:session_id`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleAgentsReadNotificationResponse = {
-    body: agentsReadNotificationResponses[204];
-    status?: 204;
-};
-
-/**
- * Handler for the `POST /api/v1/agents/runs/{run_id}/read` operation.
- */
-export function handleAgentsReadNotification(response?: HandleAgentsReadNotificationResponse | HttpResponseResolver<{
-    run_id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.post<{
-        run_id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/runs/:run_id/read`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return new HttpResponse(body, { status: response?.status ?? 204 });
         }
         if (options?.responseFallback === 'passthrough') {
             return;
@@ -4518,16 +4131,260 @@ export function handleAgentsSaveCredentials(response?: HandleAgentsSaveCredentia
     }, options);
 }
 
-export type HandleAgentsProvidersResponse = {
-    body: agentsProvidersResponses[200];
+export type HandleAgentsConversationsResponse = {
+    body: agentsConversationsResponses[200];
     status?: 200;
 };
 
 /**
- * Handler for the `GET /api/v1/agents/providers` operation.
+ * Handler for the `GET /api/v1/agents/conversations` operation.
  */
-export function handleAgentsProviders(response?: HandleAgentsProvidersResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/providers`, info => {
+export function handleAgentsConversations(response?: HandleAgentsConversationsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsCreateConversationResponse = {
+    body: agentsCreateConversationResponses[201];
+    status?: 201;
+};
+
+/**
+ * Handler for the `POST /api/v1/agents/conversations` operation.
+ */
+export function handleAgentsCreateConversation(response?: HandleAgentsCreateConversationResponse | HttpResponseResolver<never, agentsCreateConversationData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<never, agentsCreateConversationData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 201 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsRunsResponse = {
+    body: agentsRunsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/conversations/{conversation_id}/runs` operation.
+ */
+export function handleAgentsRuns(response?: HandleAgentsRunsResponse | HttpResponseResolver<{
+    conversation_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        conversation_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations/:conversation_id/runs`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsSubmitResponse = {
+    body: agentsSubmitResponses[202];
+    status?: 202;
+};
+
+/**
+ * Handler for the `POST /api/v1/agents/conversations/{conversation_id}/runs` operation.
+ */
+export function handleAgentsSubmit(response?: HandleAgentsSubmitResponse | HttpResponseResolver<{
+    conversation_id: string;
+}, agentsSubmitData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<{
+        conversation_id: string;
+    }, agentsSubmitData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations/:conversation_id/runs`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 202 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsStatusResponse = {
+    body: agentsStatusResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/runs/{run_id}` operation.
+ */
+export function handleAgentsStatus(response?: HandleAgentsStatusResponse | HttpResponseResolver<{
+    run_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        run_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/runs/:run_id`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsEventsResponse = {
+    body: agentsEventsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/runs/{run_id}/events` operation.
+ */
+export function handleAgentsEvents(response?: HandleAgentsEventsResponse | HttpResponseResolver<{
+    run_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        run_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/runs/:run_id/events`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return new HttpResponse(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsMessagesResponse = {
+    body: agentsMessagesResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/conversations/{conversation_id}/messages` operation.
+ */
+export function handleAgentsMessages(response?: HandleAgentsMessagesResponse | HttpResponseResolver<{
+    conversation_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        conversation_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations/:conversation_id/messages`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsDeleteConversationResponse = {
+    body: agentsDeleteConversationResponses[204];
+    status?: 204;
+};
+
+/**
+ * Handler for the `DELETE /api/v1/agents/conversations/{conversation_id}` operation.
+ */
+export function handleAgentsDeleteConversation(response?: HandleAgentsDeleteConversationResponse | HttpResponseResolver<{
+    conversation_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.delete<{
+        conversation_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations/:conversation_id`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return new HttpResponse(body, { status: response?.status ?? 204 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsUpdateConversationResponse = {
+    body: agentsUpdateConversationResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PATCH /api/v1/agents/conversations/{conversation_id}` operation.
+ */
+export function handleAgentsUpdateConversation(response?: HandleAgentsUpdateConversationResponse | HttpResponseResolver<{
+    conversation_id: string;
+}, agentsUpdateConversationData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.patch<{
+        conversation_id: string;
+    }, agentsUpdateConversationData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/conversations/:conversation_id`, info => {
         if (typeof response === 'function') {
             return response(info);
         }
@@ -4565,6 +4422,91 @@ export function handleAgentsCancelRun(response?: HandleAgentsCancelRunResponse |
         const body = response?.body;
         if (body !== undefined) {
             return HttpResponse.json(body, { status: response?.status ?? 202 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsEnvironmentsResponse = {
+    body: agentsEnvironmentsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/agents/environments` operation.
+ */
+export function handleAgentsEnvironments(response?: HandleAgentsEnvironmentsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/agents/environments`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsCreateEnvironmentResponse = {
+    body: agentsCreateEnvironmentResponses[201];
+    status?: 201;
+};
+
+/**
+ * Handler for the `POST /api/v1/agents/environments` operation.
+ */
+export function handleAgentsCreateEnvironment(response?: HandleAgentsCreateEnvironmentResponse | HttpResponseResolver<never, agentsCreateEnvironmentData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<never, agentsCreateEnvironmentData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/environments`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 201 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleAgentsUpdateEnvironmentResponse = {
+    body: agentsUpdateEnvironmentResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/v1/agents/environments/{environment_id}` operation.
+ */
+export function handleAgentsUpdateEnvironment(response?: HandleAgentsUpdateEnvironmentResponse | HttpResponseResolver<{
+    environment_id: string;
+}, agentsUpdateEnvironmentData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<{
+        environment_id: string;
+    }, agentsUpdateEnvironmentData['body']>(`${options?.baseUrl ?? '*'}/api/v1/agents/environments/:environment_id`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
         }
         if (options?.responseFallback === 'passthrough') {
             return;
@@ -5082,61 +5024,9 @@ export type MswHandlerFactories = {
      */
     agentsModels: typeof handleAgentsModels;
     /**
-     * Handler for the `GET /api/v1/agents/environments` operation.
+     * Handler for the `GET /api/v1/agents/providers` operation.
      */
-    agentsEnvironments: typeof handleAgentsEnvironments;
-    /**
-     * Handler for the `POST /api/v1/agents/environments` operation.
-     */
-    agentsCreateEnvironment: typeof handleAgentsCreateEnvironment;
-    /**
-     * Handler for the `GET /api/v1/agents/sessions` operation.
-     */
-    agentsSessions: typeof handleAgentsSessions;
-    /**
-     * Handler for the `POST /api/v1/agents/sessions` operation.
-     */
-    agentsCreateSession: typeof handleAgentsCreateSession;
-    /**
-     * Handler for the `GET /api/v1/agents/sessions/{session_id}/runs` operation.
-     */
-    agentsRuns: typeof handleAgentsRuns;
-    /**
-     * Handler for the `POST /api/v1/agents/sessions/{session_id}/runs` operation.
-     */
-    agentsSubmit: typeof handleAgentsSubmit;
-    /**
-     * Handler for the `GET /api/v1/agents/runs/{run_id}` operation.
-     */
-    agentsStatus: typeof handleAgentsStatus;
-    /**
-     * Handler for the `GET /api/v1/agents/runs/{run_id}/events` operation.
-     */
-    agentsEvents: typeof handleAgentsEvents;
-    /**
-     * Handler for the `GET /api/v1/agents/notifications` operation.
-     */
-    agentsNotifications: typeof handleAgentsNotifications;
-    /**
-     * Handler for the `GET /api/v1/agents/sessions/{session_id}/messages` operation.
-     */
-    agentsMessages: typeof handleAgentsMessages;
-    /**
-     * Handler for the `PUT /api/v1/agents/environments/{environment_id}` operation.
-     */
-    agentsUpdateEnvironment: typeof handleAgentsUpdateEnvironment;
-    /**
-     * Handler for the `DELETE /api/v1/agents/sessions/{session_id}` operation.
-     */
-    agentsDeleteSession: typeof handleAgentsDeleteSession;
-    /**
-     * Handler for the `PATCH /api/v1/agents/sessions/{session_id}` operation.
-     */
-    agentsUpdateSession: typeof handleAgentsUpdateSession;
-    /**
-     * Handler for the `POST /api/v1/agents/runs/{run_id}/read` operation.
-     */
-    agentsReadNotification: typeof handleAgentsReadNotification;
+    agentsProviders: typeof handleAgentsProviders;
     /**
      * Handler for the `GET /api/v1/agents/credentials` operation.
      */
@@ -5150,13 +5040,57 @@ export type MswHandlerFactories = {
      */
     agentsSaveCredentials: typeof handleAgentsSaveCredentials;
     /**
-     * Handler for the `GET /api/v1/agents/providers` operation.
+     * Handler for the `GET /api/v1/agents/conversations` operation.
      */
-    agentsProviders: typeof handleAgentsProviders;
+    agentsConversations: typeof handleAgentsConversations;
+    /**
+     * Handler for the `POST /api/v1/agents/conversations` operation.
+     */
+    agentsCreateConversation: typeof handleAgentsCreateConversation;
+    /**
+     * Handler for the `GET /api/v1/agents/conversations/{conversation_id}/runs` operation.
+     */
+    agentsRuns: typeof handleAgentsRuns;
+    /**
+     * Handler for the `POST /api/v1/agents/conversations/{conversation_id}/runs` operation.
+     */
+    agentsSubmit: typeof handleAgentsSubmit;
+    /**
+     * Handler for the `GET /api/v1/agents/runs/{run_id}` operation.
+     */
+    agentsStatus: typeof handleAgentsStatus;
+    /**
+     * Handler for the `GET /api/v1/agents/runs/{run_id}/events` operation.
+     */
+    agentsEvents: typeof handleAgentsEvents;
+    /**
+     * Handler for the `GET /api/v1/agents/conversations/{conversation_id}/messages` operation.
+     */
+    agentsMessages: typeof handleAgentsMessages;
+    /**
+     * Handler for the `DELETE /api/v1/agents/conversations/{conversation_id}` operation.
+     */
+    agentsDeleteConversation: typeof handleAgentsDeleteConversation;
+    /**
+     * Handler for the `PATCH /api/v1/agents/conversations/{conversation_id}` operation.
+     */
+    agentsUpdateConversation: typeof handleAgentsUpdateConversation;
     /**
      * Handler for the `POST /api/v1/agents/runs/{run_id}/cancel` operation.
      */
     agentsCancelRun: typeof handleAgentsCancelRun;
+    /**
+     * Handler for the `GET /api/v1/agents/environments` operation.
+     */
+    agentsEnvironments: typeof handleAgentsEnvironments;
+    /**
+     * Handler for the `POST /api/v1/agents/environments` operation.
+     */
+    agentsCreateEnvironment: typeof handleAgentsCreateEnvironment;
+    /**
+     * Handler for the `PUT /api/v1/agents/environments/{environment_id}` operation.
+     */
+    agentsUpdateEnvironment: typeof handleAgentsUpdateEnvironment;
 };
 
 export type CreateMswHandlersResult = {
@@ -5300,25 +5234,23 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         utilsHealthCheck: wrap(handleUtilsHealthCheck),
         privateCreateUser: wrap(handlePrivateCreateUser),
         agentsModels: wrap(handleAgentsModels),
-        agentsEnvironments: wrap(handleAgentsEnvironments),
-        agentsCreateEnvironment: wrap(handleAgentsCreateEnvironment),
-        agentsSessions: wrap(handleAgentsSessions),
-        agentsCreateSession: wrap(handleAgentsCreateSession),
+        agentsProviders: wrap(handleAgentsProviders),
+        agentsCredentials: wrap(handleAgentsCredentials),
+        agentsRemoveCredentials: wrap(handleAgentsRemoveCredentials),
+        agentsSaveCredentials: wrap(handleAgentsSaveCredentials),
+        agentsConversations: wrap(handleAgentsConversations),
+        agentsCreateConversation: wrap(handleAgentsCreateConversation),
         agentsRuns: wrap(handleAgentsRuns),
         agentsSubmit: wrap(handleAgentsSubmit),
         agentsStatus: wrap(handleAgentsStatus),
         agentsEvents: wrap(handleAgentsEvents),
-        agentsNotifications: wrap(handleAgentsNotifications),
         agentsMessages: wrap(handleAgentsMessages),
-        agentsUpdateEnvironment: wrap(handleAgentsUpdateEnvironment),
-        agentsDeleteSession: wrap(handleAgentsDeleteSession),
-        agentsUpdateSession: wrap(handleAgentsUpdateSession),
-        agentsReadNotification: wrap(handleAgentsReadNotification),
-        agentsCredentials: wrap(handleAgentsCredentials),
-        agentsRemoveCredentials: wrap(handleAgentsRemoveCredentials),
-        agentsSaveCredentials: wrap(handleAgentsSaveCredentials),
-        agentsProviders: wrap(handleAgentsProviders),
-        agentsCancelRun: wrap(handleAgentsCancelRun)
+        agentsDeleteConversation: wrap(handleAgentsDeleteConversation),
+        agentsUpdateConversation: wrap(handleAgentsUpdateConversation),
+        agentsCancelRun: wrap(handleAgentsCancelRun),
+        agentsEnvironments: wrap(handleAgentsEnvironments),
+        agentsCreateEnvironment: wrap(handleAgentsCreateEnvironment),
+        agentsUpdateEnvironment: wrap(handleAgentsUpdateEnvironment)
     };
     const all: CreateMswHandlersResult['all'] = (options = {}) => {
         type OverrideValue<R> = R | [
@@ -5367,7 +5299,6 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.agentsSubmit, overrides.agentsSubmit),
             invoke(pick.agentsEvents, overrides.agentsEvents),
             invoke(pick.agentsMessages, overrides.agentsMessages),
-            invoke(pick.agentsReadNotification, overrides.agentsReadNotification),
             invoke(pick.agentsCancelRun, overrides.agentsCancelRun),
             invoke(pick.notificationsGetRepositoryPreferences, overrides.notificationsGetRepositoryPreferences),
             invoke(pick.notificationsSetRepositoryPreferences, overrides.notificationsSetRepositoryPreferences),
@@ -5416,12 +5347,12 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.usersUpdatePasswordMe, overrides.usersUpdatePasswordMe),
             invoke(pick.starsListStarredRepositories, overrides.starsListStarredRepositories),
             invoke(pick.activityGetFeed, overrides.activityGetFeed),
-            invoke(pick.agentsStatus, overrides.agentsStatus),
-            invoke(pick.agentsUpdateEnvironment, overrides.agentsUpdateEnvironment),
-            invoke(pick.agentsDeleteSession, overrides.agentsDeleteSession),
-            invoke(pick.agentsUpdateSession, overrides.agentsUpdateSession),
             invoke(pick.agentsRemoveCredentials, overrides.agentsRemoveCredentials),
             invoke(pick.agentsSaveCredentials, overrides.agentsSaveCredentials),
+            invoke(pick.agentsStatus, overrides.agentsStatus),
+            invoke(pick.agentsDeleteConversation, overrides.agentsDeleteConversation),
+            invoke(pick.agentsUpdateConversation, overrides.agentsUpdateConversation),
+            invoke(pick.agentsUpdateEnvironment, overrides.agentsUpdateEnvironment),
             invoke(pick.authorizationListMembers, overrides.authorizationListMembers),
             invoke(pick.authorizationListTeams, overrides.authorizationListTeams),
             invoke(pick.authorizationCreateTeam, overrides.authorizationCreateTeam),
@@ -5452,13 +5383,12 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.utilsHealthCheck, overrides.utilsHealthCheck),
             invoke(pick.privateCreateUser, overrides.privateCreateUser),
             invoke(pick.agentsModels, overrides.agentsModels),
+            invoke(pick.agentsProviders, overrides.agentsProviders),
+            invoke(pick.agentsCredentials, overrides.agentsCredentials),
+            invoke(pick.agentsConversations, overrides.agentsConversations),
+            invoke(pick.agentsCreateConversation, overrides.agentsCreateConversation),
             invoke(pick.agentsEnvironments, overrides.agentsEnvironments),
             invoke(pick.agentsCreateEnvironment, overrides.agentsCreateEnvironment),
-            invoke(pick.agentsSessions, overrides.agentsSessions),
-            invoke(pick.agentsCreateSession, overrides.agentsCreateSession),
-            invoke(pick.agentsNotifications, overrides.agentsNotifications),
-            invoke(pick.agentsCredentials, overrides.agentsCredentials),
-            invoke(pick.agentsProviders, overrides.agentsProviders),
             invoke(pick.loginRecoverPassword, overrides.loginRecoverPassword),
             invoke(pick.loginRecoverPasswordHtmlContent, overrides.loginRecoverPasswordHtmlContent),
             invoke(pick.usersDeleteUser, overrides.usersDeleteUser),

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic_ai.workspaces import Workspace
 
-from app.agents.main import snapshot_workspace, stop_workspace, workspace_backend
+from app.services.agent_runner import AgentRunnerService
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from pydantic_ai_harness.smol_sandbox import SmolSandboxBackend
 
-    from app.agents.dependencies import SetupAgentDeps
+    from app.agents.setup import SetupAgentDeps
 
 
 @pytest.fixture
@@ -41,27 +41,31 @@ async def test_native_checkpoint_resume_and_fork_isolation(
                 shell=True,
             )
         ).exit_code == 0
-        image = await snapshot_workspace(smol_sandbox, checkpoint_dir=tmp_path)
+        image = await AgentRunnerService.snapshot_workspace(smol_sandbox, checkpoint_dir=tmp_path)
         snapshots.append(image)
-        await stop_workspace(smol_sandbox)
+        await AgentRunnerService.stop_workspace(smol_sandbox)
         for _ in range(2):
-            fork = await workspace_backend(smol_setup_agent_deps, f"fork-{uuid.uuid4()}", snapshot_id=image)
+            fork = await AgentRunnerService.workspace_backend(
+                smol_setup_agent_deps.sandbox, f"fork-{uuid.uuid4()}", snapshot_id=image
+            )
             forks.append(fork)
             result = await Workspace(fork).run(
                 "cat /usr/local/gitedge-test/value /workspace/link; stat -c %a /workspace/value", shell=True
             )
             assert result.stdout == "dependency\ninitial\n751\n"
         await Workspace(forks[0]).run("echo changed >/workspace/value; rm /usr/local/gitedge-test/value", shell=True)
-        next_image = await snapshot_workspace(forks[0], checkpoint_dir=tmp_path)
+        next_image = await AgentRunnerService.snapshot_workspace(forks[0], checkpoint_dir=tmp_path)
         snapshots.append(next_image)
         assert (await Workspace(forks[1]).run(["cat", "/workspace/value"])).stdout == "initial\n"
-        await stop_workspace(forks[0])
-        forks[0] = await workspace_backend(smol_setup_agent_deps, f"resume-{uuid.uuid4()}", snapshot_id=next_image)
+        await AgentRunnerService.stop_workspace(forks[0])
+        forks[0] = await AgentRunnerService.workspace_backend(
+            smol_setup_agent_deps.sandbox, f"resume-{uuid.uuid4()}", snapshot_id=next_image
+        )
         assert (await Workspace(forks[0]).run(["cat", "/workspace/value"])).stdout == "changed\n"
         assert (await Workspace(forks[0]).run(["test", "-f", "/usr/local/gitedge-test/value"])).exit_code == 1
     finally:
         for fork in forks:
-            await stop_workspace(fork)
+            await AgentRunnerService.stop_workspace(fork)
         for image in snapshots:
             await smol.AsyncMachine.delete_checkpoint(image, smol.ConnectOptions(target="local"))
 
@@ -98,9 +102,11 @@ async def test_native_checkpoint_preserves_a_running_process(
         )
         pid = ready.stdout.strip()
         assert pid.isdigit()
-        image = await snapshot_workspace(smol_sandbox, checkpoint_dir=tmp_path)
-        await stop_workspace(smol_sandbox)
-        restored = await workspace_backend(smol_setup_agent_deps, "process-restore", snapshot_id=image)
+        image = await AgentRunnerService.snapshot_workspace(smol_sandbox, checkpoint_dir=tmp_path)
+        await AgentRunnerService.stop_workspace(smol_sandbox)
+        restored = await AgentRunnerService.workspace_backend(
+            smol_setup_agent_deps.sandbox, "process-restore", snapshot_id=image
+        )
         workspace = Workspace(restored)
         assert (
             await workspace.run(["python3", "-c", "import os,sys; os.kill(int(sys.argv[1]), 0)", pid])
@@ -117,6 +123,6 @@ async def test_native_checkpoint_preserves_a_running_process(
         assert result.stdout.strip() == token
     finally:
         if restored is not None:
-            await stop_workspace(restored)
+            await AgentRunnerService.stop_workspace(restored)
         if image is not None:
             await smol.AsyncMachine.delete_checkpoint(image, smol.ConnectOptions(target="local"))

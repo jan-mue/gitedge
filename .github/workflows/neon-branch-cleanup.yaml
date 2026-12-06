@@ -20,3 +20,35 @@ jobs:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch: preview/${{ github.head_ref }}
           api_key: ${{ secrets.NEON_API_KEY }}
+
+  delete-restate-service:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.head_ref, 'renovate/')
+    runs-on: ubuntu-latest
+    environment: restate
+    permissions:
+      contents: read
+    steps:
+      - name: Remove Restate preview deployments
+        env:
+          BRANCH: ${{ github.head_ref }}
+          RESTATE_ADMIN_URL: ${{ secrets.RESTATE_ADMIN_URL }}
+          RESTATE_AUTH_TOKEN: ${{ secrets.RESTATE_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Must match preview_service_name in backend/app/agents/main.py.
+          slug=$(printf '%s' "$BRANCH" | sed -E 's/[^A-Za-z0-9_.-]+/-/g; s/^[-._]+//; s/[-._]+$//')
+          if [[ -z "$slug" ]]; then
+            echo "No preview branch name to clean up"
+            exit 0
+          fi
+          service_name="GitEdgeAgentRunsPreview-$slug"
+          deployments=$(npx -y @restatedev/restate deployments list --json)
+          mapfile -t ids < <(jq -r --arg name "$service_name" \
+            '.deployments[] | select(any(.services[]; .name == $name)) | .deployment_id' <<< "$deployments")
+          if ((${#ids[@]} == 0)); then
+            echo "No Restate deployments serve $service_name"
+            exit 0
+          fi
+          echo "Removing Restate deployments for $service_name: ${ids[*]}"
+          npx -y @restatedev/restate deployments remove --force --yes "${ids[@]}"

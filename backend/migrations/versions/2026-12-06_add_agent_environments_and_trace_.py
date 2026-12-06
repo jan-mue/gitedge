@@ -1,8 +1,8 @@
-"""Add GitEdge Agents workspaces conversations and trace attribution
+"""Add agent environments and trace attribution
 
-Revision ID: 2bf91486b159
-Revises: 346231be68fc
-Create Date: 2026-11-07 09:12:50.599116
+Revision ID: 0c45f18087b1
+Revises: 57b2f6480b51
+Create Date: 2026-12-06 19:12:26.457030
 
 """
 
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "2bf91486b159"
-down_revision: str | None = "346231be68fc"
+revision: str = "0c45f18087b1"
+down_revision: str | None = "57b2f6480b51"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -61,64 +61,18 @@ def upgrade() -> None:
             "environment_id", "repository_id", name=op.f("agent_environment_repository_environment_id_key")
         ),
     )
-    op.create_table(
-        "agent_session",
-        sa.Column("environment_id", sa.UUID(), nullable=False),
-        sa.Column("user_id", sa.UUID(), nullable=False),
-        sa.Column("title", sa.String(length=200), nullable=False),
-        sa.Column("kind", sa.String(length=20), nullable=False),
-        sa.Column("snapshot_id", sa.Text(), nullable=True),
-        sa.Column("id", sa.UUID(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["environment_id"],
-            ["agent_environment.id"],
-            name=op.f("agent_session_environment_id_fkey"),
-            ondelete="CASCADE",
-        ),
-        sa.ForeignKeyConstraint(["user_id"], ["user.id"], name=op.f("agent_session_user_id_fkey"), ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("id", name=op.f("agent_session_pkey")),
+    op.create_index(
+        op.f("agent_environment_repository_environment_id_idx"),
+        "agent_environment_repository",
+        ["environment_id"],
+        unique=False,
     )
-    op.create_index(op.f("agent_session_environment_id_idx"), "agent_session", ["environment_id"], unique=False)
-    op.create_index(op.f("agent_session_user_id_idx"), "agent_session", ["user_id"], unique=False)
-    op.create_table(
-        "agent_run",
-        sa.Column("session_id", sa.UUID(), nullable=False),
-        sa.Column("request_id", sa.String(length=100), nullable=False),
-        sa.Column("model", sa.String(length=250), nullable=False),
-        sa.Column("prompt", sa.Text(), nullable=False),
-        sa.Column("status", sa.String(length=20), nullable=False),
-        sa.Column("invocation_id", sa.Text(), nullable=True),
-        sa.Column("error", sa.Text(), nullable=True),
-        sa.Column("notification_read", sa.Boolean(), nullable=False),
-        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("id", sa.UUID(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["session_id"], ["agent_session.id"], name=op.f("agent_run_session_id_fkey"), ondelete="CASCADE"
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("agent_run_pkey")),
-        sa.UniqueConstraint("session_id", "request_id", name=op.f("agent_run_session_id_key")),
+    op.create_index(
+        op.f("agent_environment_repository_repository_id_idx"),
+        "agent_environment_repository",
+        ["repository_id"],
+        unique=False,
     )
-    op.create_index(op.f("agent_run_session_id_idx"), "agent_run", ["session_id"], unique=False)
-    op.create_table(
-        "agent_message",
-        sa.Column("run_id", sa.UUID(), nullable=False),
-        sa.Column("position", sa.Integer(), nullable=False),
-        sa.Column("role", sa.String(length=20), nullable=False),
-        sa.Column("parts", sa.JSON(), nullable=False),
-        sa.Column("id", sa.UUID(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["run_id"], ["agent_run.id"], name=op.f("agent_message_run_id_fkey"), ondelete="CASCADE"
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("agent_message_pkey")),
-        sa.UniqueConstraint("run_id", "position", name=op.f("agent_message_run_id_key")),
-    )
-    op.create_index(op.f("agent_message_run_id_idx"), "agent_message", ["run_id"], unique=False)
     op.create_table(
         "agent_trace",
         sa.Column("run_id", sa.UUID(), nullable=False),
@@ -141,7 +95,7 @@ def upgrade() -> None:
     op.create_table(
         "agent_trace_range",
         sa.Column("trace_id", sa.UUID(), nullable=False),
-        sa.Column("session_id", sa.UUID(), nullable=False),
+        sa.Column("conversation_id", sa.UUID(), nullable=False),
         sa.Column("path", sa.Text(), nullable=False),
         sa.Column("start_line", sa.Integer(), nullable=False),
         sa.Column("end_line", sa.Integer(), nullable=False),
@@ -156,7 +110,10 @@ def upgrade() -> None:
             "start_line >= 1 AND end_line >= start_line", name=op.f("agent_trace_range_valid_lines_check")
         ),
         sa.ForeignKeyConstraint(
-            ["session_id"], ["agent_session.id"], name=op.f("agent_trace_range_session_id_fkey"), ondelete="CASCADE"
+            ["conversation_id"],
+            ["agent_conversation.id"],
+            name=op.f("agent_trace_range_conversation_id_fkey"),
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["trace_id"], ["agent_trace.id"], name=op.f("agent_trace_range_trace_id_fkey"), ondelete="CASCADE"
@@ -164,22 +121,40 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("agent_trace_range_pkey")),
     )
     op.create_index(op.f("agent_trace_range_trace_id_idx"), "agent_trace_range", ["trace_id"], unique=False)
+    op.add_column("agent_conversation", sa.Column("environment_id", sa.UUID(), nullable=True))
+    op.add_column("agent_conversation", sa.Column("kind", sa.String(length=20), server_default="chat", nullable=False))
+    op.add_column("agent_conversation", sa.Column("snapshot_id", sa.Text(), nullable=True))
+    op.create_index(
+        op.f("agent_conversation_environment_id_idx"), "agent_conversation", ["environment_id"], unique=False
+    )
+    op.create_foreign_key(
+        op.f("agent_conversation_environment_id_fkey"),
+        "agent_conversation",
+        "agent_environment",
+        ["environment_id"],
+        ["id"],
+        ondelete="CASCADE",
+    )
+    op.add_column(
+        "agent_run", sa.Column("notification_read", sa.Boolean(), server_default=sa.text("false"), nullable=False)
+    )
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
+    op.drop_column("agent_run", "notification_read")
+    op.drop_constraint(op.f("agent_conversation_environment_id_fkey"), "agent_conversation", type_="foreignkey")
+    op.drop_index(op.f("agent_conversation_environment_id_idx"), table_name="agent_conversation")
+    op.drop_column("agent_conversation", "snapshot_id")
+    op.drop_column("agent_conversation", "kind")
+    op.drop_column("agent_conversation", "environment_id")
     op.drop_index(op.f("agent_trace_range_trace_id_idx"), table_name="agent_trace_range")
     op.drop_table("agent_trace_range")
     op.drop_index(op.f("agent_trace_run_id_idx"), table_name="agent_trace")
     op.drop_table("agent_trace")
-    op.drop_index(op.f("agent_message_run_id_idx"), table_name="agent_message")
-    op.drop_table("agent_message")
-    op.drop_index(op.f("agent_run_session_id_idx"), table_name="agent_run")
-    op.drop_table("agent_run")
-    op.drop_index(op.f("agent_session_user_id_idx"), table_name="agent_session")
-    op.drop_index(op.f("agent_session_environment_id_idx"), table_name="agent_session")
-    op.drop_table("agent_session")
+    op.drop_index(op.f("agent_environment_repository_repository_id_idx"), table_name="agent_environment_repository")
+    op.drop_index(op.f("agent_environment_repository_environment_id_idx"), table_name="agent_environment_repository")
     op.drop_table("agent_environment_repository")
     op.drop_index(op.f("agent_environment_user_id_idx"), table_name="agent_environment")
     op.drop_table("agent_environment")
