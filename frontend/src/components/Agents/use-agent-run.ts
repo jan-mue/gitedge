@@ -10,6 +10,7 @@ import {
 } from "@/client/@tanstack/react-query.gen"
 import { agentHeaders, agentsBase, type RunPublic } from "./api"
 import { durableAgentStream } from "./durable-stream"
+import { logAgentEvent, messageStats } from "./logging"
 
 export type ReasoningTiming = { start: number; end?: number }
 
@@ -42,12 +43,19 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     let mounted = true
     let stopped = false
     const initialMessageCount = initial.current.length + 1
+    logAgentEvent("agent run subscribed", {
+      conversation_id: conversationId,
+      run_id: runId,
+      history_message_count: initial.current.length,
+      ...messageStats(initial.current),
+    })
     setBusy(true)
     setProcessing(false)
     setStarted(false)
     setStreaming(false)
     setError("")
     const timings: Record<string, ReasoningTiming> = {}
+    let loggedMessageCount = -1
     const publishTimings = () =>
       setReasoningTimes(Object.fromEntries(Object.entries(timings).map(([id, timing]) => [id, { ...timing }])))
     const client = new HttpAgent({
@@ -95,6 +103,14 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
           },
           onMessagesChanged: ({ messages }) => {
             if (!mounted) return
+            if (messages.length !== loggedMessageCount) {
+              loggedMessageCount = messages.length
+              logAgentEvent("agent run messages changed", {
+                conversation_id: conversationId,
+                run_id: runId,
+                ...messageStats(messages),
+              })
+            }
             setMessages([...messages])
             if (messages.slice(initialMessageCount).some(isModelOutput)) {
               setProcessing(false)
@@ -108,14 +124,31 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
       )
       .then(async () => {
         if (!mounted) return
+        logAgentEvent("agent run stream completed", {
+          conversation_id: conversationId,
+          run_id: runId,
+          ...messageStats(client.messages),
+        })
         await Promise.all([
           query.invalidateQueries({ queryKey: agentsConversationsQueryKey() }),
           query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) }),
           query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) }),
           query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() }),
         ])
+        logAgentEvent("agent run queries invalidated", {
+          conversation_id: conversationId,
+          run_id: runId,
+          ...messageStats(client.messages),
+        })
       })
       .catch((reason) => {
+        logAgentEvent("agent run stream failed", {
+          conversation_id: conversationId,
+          run_id: runId,
+          mounted,
+          stopped,
+          error: reason instanceof Error ? reason.message : String(reason),
+        })
         if (mounted && !stopped) setError(reason instanceof Error ? reason.message : "Unable to connect to the agent")
         if (mounted) {
           query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
@@ -125,6 +158,11 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
       })
       .finally(() => {
         if (!mounted) return
+        logAgentEvent("agent run stream closed", {
+          conversation_id: conversationId,
+          run_id: runId,
+          ...messageStats(client.messages),
+        })
         const endedAt = Date.now()
         let changed = false
         for (const timing of Object.values(timings)) {
@@ -139,6 +177,11 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
       })
     return () => {
       mounted = false
+      logAgentEvent("agent run unsubscribed", {
+        conversation_id: conversationId,
+        run_id: runId,
+        ...messageStats(client.messages),
+      })
       client.abortRun()
     }
   }, [runId, prompt, conversationId, ready, query, retry])
