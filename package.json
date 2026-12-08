@@ -26,7 +26,7 @@
     "typescript": "6.0.3",
     "vitest": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
-    "jose": "6.2.18"
+    "jose": "6.2.19"
   },
   "packageManager": "bun@1.4.5",
   "type": "module"
