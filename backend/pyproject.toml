@@ -38,7 +38,7 @@ dependencies = [
     "sentry-sdk==2.77.0",
     "sqlalchemy[asyncio]==2.1.9",
     "tenacity==9.1.4",
-    "uncalled-for==0.6.3",
+    "uncalled-for==0.6.4",
     "upstash-redis==1.10.0",
     "uvicorn==0.55.0",
     "vercel==0.11.6",
