@@ -6,8 +6,6 @@ from app.entities.agents import (
     AgentEnvironment,
     AgentEnvironmentRepository,
     AgentRun,
-    AgentTrace,
-    AgentTraceRange,
 )
 from app.entities.authorization import Team
 from app.entities.casbin import CasbinRule
@@ -39,8 +37,6 @@ __all__ = [
     "AgentEnvironment",
     "AgentEnvironmentRepository",
     "AgentRun",
-    "AgentTrace",
-    "AgentTraceRange",
     "CasbinRule",
     "Comment",
     "CommentReaction",

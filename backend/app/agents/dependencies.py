@@ -34,7 +34,6 @@ from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
 from app.clients.agent_repositories import AgentRepositoryClient
 from app.clients.agent_streams import AgentStreamStore
-from app.clients.agent_traces import AgentTraceStore, SQLAgentTraceStore
 from app.clients.agents import (
     AgentConversationStore,
     AgentEnvironmentStore,
@@ -226,13 +225,7 @@ def get_agent_environment_store(session: SessionDep) -> AgentEnvironmentStore:
     return SQLAgentEnvironmentStore(session)
 
 
-def get_agent_trace_store(session: SessionDep) -> AgentTraceStore:
-    """Keep trace store construction inside the dependency graph."""
-    return SQLAgentTraceStore(session)
-
-
 AgentEnvironmentStoreDep = Annotated[AgentEnvironmentStore, Depends(get_agent_environment_store)]
-AgentTraceStoreDep = Annotated[AgentTraceStore, Depends(get_agent_trace_store)]
 
 
 def get_agent_runner_service(
@@ -240,7 +233,6 @@ def get_agent_runner_service(
     runs: AgentRunStoreDep,
     conversation_store: ConversationStoreDep,
     environments: AgentEnvironmentStoreDep,
-    traces: AgentTraceStoreDep,
     users: UserStoreDep,
     repositories: RepositoryStoreDep,
     authorization: AuthorizationDep,
@@ -256,7 +248,6 @@ def get_agent_runner_service(
         runs=runs,
         conversation_store=conversation_store,
         environments=environments,
-        traces=traces,
         users=users,
         repositories=repositories,
         authorization=authorization,

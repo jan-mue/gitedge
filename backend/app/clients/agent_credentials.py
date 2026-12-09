@@ -2,15 +2,10 @@
 
 import base64
 import hashlib
-import time
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, override
 
-import jwt
 from cryptography.fernet import Fernet
-from jwt.exceptions import InvalidTokenError
-from pydantic import TypeAdapter
-from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTCredentials
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -172,45 +167,3 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
         return (
             self.cipher(connection.user_id, connection.provider).decrypt(connection.encrypted_secret.encode()).decode()
         )
-
-
-class ChatGPTCredentialSource:
-    """Persist rotated OAuth grants while the caller holds the connection row lock."""
-
-    def __init__(self, store: AgentCredentialStore, connection: AgentCredential) -> None:
-        """Use the model invocation's locked transaction."""
-        self.store = store
-        self.connection = connection
-
-    async def load(self) -> OpenAIChatGPTCredentials:
-        """Load the complete native PydanticAI credential bundle."""
-        current = await self.store.connection(self.connection.user_id, self.connection.provider, lock=True)
-        if current is None:
-            raise InvalidInputError("ChatGPT connection was removed")
-        self.connection = current
-        secret = self.store.decrypt(current)
-        if secret is None:
-            raise InvalidInputError("ChatGPT connection is missing its secret")
-        credentials = TypeAdapter(OpenAIChatGPTCredentials).validate_json(secret)
-        try:
-            expiry = jwt.decode(credentials.access_token, options={"verify_signature": False, "verify_exp": False}).get(
-                "exp"
-            )
-        except InvalidTokenError:
-            expiry = None
-        database = getattr(self.store, "db", None)
-        if isinstance(expiry, (int, float)) and expiry > time.time() + 60 and database is not None:
-            await database.commit()
-        return credentials
-
-    async def save(self, credentials: OpenAIChatGPTCredentials) -> None:
-        """Keep refreshed tokens encrypted; commit before any other run can refresh."""
-        value = TypeAdapter(OpenAIChatGPTCredentials).dump_json(credentials).decode()
-        self.connection.encrypted_secret = (
-            SQLAgentCredentialStore.cipher(self.connection.user_id, self.connection.provider)
-            .encrypt(value.encode())
-            .decode()
-        )
-        database = getattr(self.store, "db", None)
-        if database is not None:
-            await database.commit()

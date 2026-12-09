@@ -50,9 +50,7 @@ infrastructure and configuration:
   in `AGENTS_SMOL_CHECKPOINT_DIR` (default `~/.gitedge/checkpoints`). Keep this
   directory private: checkpoints contain the VM's filesystem, RAM, and processes.
 - `AGENTS_MODELS` is a JSON array of allowed provider-qualified model names.
-  PydanticAI reads native provider credentials in the backend. Its
-  `openai-chatgpt` provider uses subscription OAuth credentials; a ChatGPT
-  subscription is not an OpenAI API key.
+  PydanticAI resolves native provider credentials in the backend.
 - `AGENTS_OPENAI_ENDPOINTS` is a server-managed JSON mapping of provider names
   to API base URLs. OpenCode uses the vendored `pydantic-ai-opencode` 0.2.0
   factory: Zen GPT models use Responses, Claude uses Anthropic Messages, Gemini
@@ -115,11 +113,10 @@ Git bundles, without forge access tokens. Each repository is checked out below
 `.gitedge/agents/setup.sh` and `.gitedge/agents/instructions.md`.
 
 A coding session requires a successful setup snapshot and forks that image.
-Each turn resumes its session image, runs the backend harness, captures file and
-line attribution, snapshots the machine, stops compute, and saves the
-PydanticAI conversation. Conversation heads and immutable message entries use
-separate relational tables guarded by optimistic revisions; Agent Trace headers
-and ranges have their own tables.
+Each turn resumes its session image, runs the backend harness, snapshots the
+machine, stops compute, and saves the PydanticAI conversation. Conversation
+heads and immutable message entries use separate relational tables guarded by
+optimistic revisions.
 
 Vercel uses native filesystem snapshots and `SnapshotSource` to create new
 sandboxes from them. Snapshot capture stops the Vercel session. Snapshots expire

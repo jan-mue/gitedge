@@ -44,7 +44,6 @@ from app.agents.titles import generate_conversation_title
 from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates callback annotations
 from app.clients.agent_repositories import configure_git, prepare_environment
 from app.clients.agent_streams import AgentRunCancelledError
-from app.clients.agent_traces import capture_traces, capture_worktrees
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
 from app.exceptions import ApplicationError
@@ -61,7 +60,6 @@ if TYPE_CHECKING:
 
     from app.clients.activity import ActivityStore
     from app.clients.agent_streams import AgentEventStore
-    from app.clients.agent_traces import AgentTraceStore
     from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
     from app.clients.blob_storage import BlobStorageClient
     from app.clients.repositories import RepositoryStore
@@ -160,7 +158,6 @@ class AgentRunnerService:
         runs: AgentRunStore,
         conversation_store: PostgresConversationStore,
         environments: AgentEnvironmentStore,
-        traces: AgentTraceStore,
         users: UserStore,
         repositories: RepositoryStore,
         authorization: AuthorizationService,
@@ -175,7 +172,6 @@ class AgentRunnerService:
         self.runs = runs
         self.conversation_store = conversation_store
         self.environments = environments
-        self.traces = traces
         self.users = users
         self.repositories = repositories
         self.authorization = authorization
@@ -392,9 +388,6 @@ class AgentRunnerService:
             await ctx.run_typed(
                 "configure Git", partial(configure_git, machine, members, author_name, author_email), STEP_RETRIES
             )
-            baseline = await ctx.run_typed(
-                "capture baseline", partial(capture_worktrees, machine, members), STEP_RETRIES
-            )
             final_instructions = instructions + (
                 "\nThis is a setup run. The saved setup scripts have already run. "
                 "If the results satisfy the requested setup, report readiness without further tools or edits. "
@@ -422,9 +415,6 @@ class AgentRunnerService:
                     finish_stream=False,
                     workspace=machine,
                 )
-                traces = await ctx.run_typed(
-                    "capture attribution", partial(capture_traces, machine, members, baseline), STEP_RETRIES
-                )
                 checkpoint = await ctx.run_typed(
                     "snapshot sandbox", partial(self.snapshot_workspace, machine), STEP_RETRIES
                 )
@@ -449,7 +439,6 @@ class AgentRunnerService:
                         logger.warning("Unable to generate conversation title %s: %s", run_id, title_error)
 
                 async def save_completed_run() -> None:
-                    await self.traces.save(agent_run, conversation_row, traces)
                     await self.conversations.update(conversation_row, {"snapshot_id": checkpoint})
                     if conversation_row.kind == "setup" and conversation_row.environment_id is not None:
                         environment = await self.environments.get(conversation_row.environment_id)

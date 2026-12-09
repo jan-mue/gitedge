@@ -17,7 +17,6 @@ from sqlalchemy.schema import ColumnDefault
 from app.clients.activity import ActivityStore
 from app.clients.agent_credentials import AgentCredentialStore
 from app.clients.agent_streams import AgentEventStore
-from app.clients.agent_traces import AgentTraceStore
 from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
 from app.clients.authorization import AccessEntity, AuthorizationStore
 from app.clients.blob_storage import BlobStorageClient
@@ -89,7 +88,6 @@ if TYPE_CHECKING:
 
     import casbin
 
-    from app.clients.agent_traces import RepositoryTrace
     from app.entities.agents import AgentConversation, AgentEnvironment, AgentRun
 
 logger = logging.getLogger(__name__)
@@ -1551,17 +1549,6 @@ class FakeAgentEnvironmentStore(AgentEnvironmentStore):
         return [f"{repo.owner.name}/{repo.name}" for repo in members]
 
 
-class FakeAgentTraceStore(AgentTraceStore):
-    """In-memory attribution records keyed by run."""
-
-    def __init__(self) -> None:
-        self.items: dict[uuid.UUID, list[RepositoryTrace]] = {}
-
-    @override
-    async def save(self, run: AgentRun, conversation: AgentConversation, traces: list[RepositoryTrace]) -> None:
-        self.items[run.id] = traces
-
-
 class FakeAgentRunStore(AgentRunStore):
     """In-memory durable run store for service tests."""
 
@@ -1769,7 +1756,6 @@ class FakeStores:
     agent_credentials: FakeAgentCredentialStore
     agent_environments: FakeAgentEnvironmentStore
     agent_runs: FakeAgentRunStore
-    agent_traces: FakeAgentTraceStore
     agent_invocations: FakeAgentInvocationClient
     agent_events: FakeAgentEventStore
     conversations: InMemoryConversationStore
@@ -1831,7 +1817,6 @@ def build_fake_stores() -> FakeStores:
         agent_credentials=FakeAgentCredentialStore(),
         agent_environments=FakeAgentEnvironmentStore(repository),
         agent_runs=FakeAgentRunStore(),
-        agent_traces=FakeAgentTraceStore(),
         agent_invocations=FakeAgentInvocationClient(),
         agent_events=FakeAgentEventStore(),
         conversations=InMemoryConversationStore(),

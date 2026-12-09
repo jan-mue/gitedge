@@ -186,26 +186,14 @@ ignore_names = [
     "RESTATE_ADMIN_URL",
     # Group: Agent session field serialized through the API
     "pinned",
-    # Group: Agent trace and workspace serialized fields
+    # Group: Agent and workspace serialized fields
     "AGENT_NATIVE_PROVIDERS",
     "AGENTS_OPENAI_ENDPOINTS",
-    "ChatGPTCredentialSource",
-    "content_hash",
-    "contributor_type",
-    "conversation_url",
-    "end_line",
     "get_workspace_conversation_deps",
     "mark_read",
-    "model_id",
     "request_context",
     "save_secret",
-    "start_line",
-    "tool_name",
-    "tool_version",
-    "trace_id",
     "turnstile",
-    "vcs_type",
-    "version",
     # Group: RepositoryChanges TypedDict keys
     "pack_deletes",
     "pack_uploads",

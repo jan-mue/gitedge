@@ -20,7 +20,6 @@ def runner(fake_stores: FakeStores, notifications: NotificationService, mocker: 
         runs=fake_stores.agent_runs,
         conversation_store=cast("PostgresConversationStore", fake_stores.conversations),
         environments=fake_stores.agent_environments,
-        traces=fake_stores.agent_traces,
         users=fake_stores.users,
         repositories=mocker.Mock(),
         authorization=mocker.Mock(),

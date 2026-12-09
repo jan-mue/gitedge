@@ -65,7 +65,7 @@ def _preview_hosts(raw: str | None) -> list[str]:
     return hosts
 
 
-AGENT_NATIVE_PROVIDERS = ("openai", "openai-chatgpt", "anthropic", "opencode-zen", "opencode-go")
+AGENT_NATIVE_PROVIDERS = ("openai", "anthropic", "opencode-zen", "opencode-go")
 
 
 def default_sandbox() -> Literal["vercel", "smol", "docker"]:
