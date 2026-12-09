@@ -3,14 +3,31 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
+import pytest
+
 from app.config import settings
+from app.entities.agents import AgentEnvironment
 
 if TYPE_CHECKING:
-    import pytest
     from fastapi.testclient import TestClient
     from pytest_mock import MockerFixture
 
     from tests.unit.utils.fakes import FakeStores
+
+
+@pytest.fixture
+def agent_environment(mocker: MockerFixture) -> AgentEnvironment:
+    environment = AgentEnvironment(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        name="Test environment",
+        snapshot_id="snapshot",
+    )
+    mocker.patch(
+        "app.services.agents.AgentService.environment",
+        new=mocker.AsyncMock(return_value=environment),
+    )
+    return environment
 
 
 def test_model_discovery_lists_ollama_models(
@@ -26,11 +43,14 @@ def test_model_discovery_lists_ollama_models(
 
 
 def test_create_and_list_conversations(
-    client: TestClient, superuser_token_headers: dict[str, str], fake_stores: FakeStores
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    fake_stores: FakeStores,
+    agent_environment: AgentEnvironment,
 ) -> None:
     response = client.post(
         f"{settings.API_V1_STR}/agents/conversations",
-        json={"title": "Hello"},
+        json={"title": "Hello", "environment_id": str(agent_environment.id), "kind": "coding"},
         headers=superuser_token_headers,
     )
     assert response.status_code == 201
@@ -44,11 +64,14 @@ def test_create_and_list_conversations(
 
 
 def test_update_and_delete_conversation(
-    client: TestClient, superuser_token_headers: dict[str, str], fake_stores: FakeStores
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    fake_stores: FakeStores,
+    agent_environment: AgentEnvironment,
 ) -> None:
     created = client.post(
         f"{settings.API_V1_STR}/agents/conversations",
-        json={"title": "Hello"},
+        json={"title": "Hello", "environment_id": str(agent_environment.id), "kind": "coding"},
         headers=superuser_token_headers,
     ).json()
 
@@ -74,6 +97,7 @@ def test_submit_and_list_conversation_runs(
     superuser_token_headers: dict[str, str],
     fake_stores: FakeStores,
     mocker: MockerFixture,
+    agent_environment: AgentEnvironment,
 ) -> None:
     mocker.patch(
         "app.services.agents.available_models",
@@ -81,7 +105,7 @@ def test_submit_and_list_conversation_runs(
     )
     created = client.post(
         f"{settings.API_V1_STR}/agents/conversations",
-        json={"title": "Run"},
+        json={"title": "Run", "environment_id": str(agent_environment.id), "kind": "coding"},
         headers=superuser_token_headers,
     ).json()
     request_id = str(uuid.uuid4())
@@ -108,10 +132,12 @@ def test_submit_and_list_conversation_runs(
     assert [item["id"] for item in response.json()] == [run["id"]]
 
 
-def test_empty_conversation_messages(client: TestClient, superuser_token_headers: dict[str, str]) -> None:
+def test_empty_conversation_messages(
+    client: TestClient, superuser_token_headers: dict[str, str], agent_environment: AgentEnvironment
+) -> None:
     created = client.post(
         f"{settings.API_V1_STR}/agents/conversations",
-        json={"title": "Empty"},
+        json={"title": "Empty", "environment_id": str(agent_environment.id), "kind": "coding"},
         headers=superuser_token_headers,
     ).json()
 

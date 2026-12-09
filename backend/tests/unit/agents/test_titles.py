@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 from pydantic_ai.models.test import TestModel
 
-from app.agents.chat import ConversationTitle, generate_conversation_title
+from app.agents.titles import ConversationTitle, generate_conversation_title
 
 
 async def test_generate_conversation_title_normalizes_model_output() -> None:

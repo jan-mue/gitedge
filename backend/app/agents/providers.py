@@ -43,7 +43,7 @@ class _OllamaTags(BaseModel):
 
 
 async def _ollama_models() -> list[str]:
-    """List chat-capable models from Ollama, excluding embedding-only models."""
+    """List completion models from Ollama, excluding embedding-only models."""
     base_url = settings.AGENTS_OLLAMA_BASE_URL
     if not base_url:
         return []
@@ -61,7 +61,7 @@ async def resolve_model(
     identifier: str,
     *,
     secret: str | None = None,
-    session_id: str | None = None,
+    conversation_id: str | None = None,
 ) -> Model:
     """Resolve a provider-qualified identifier without accepting browser-supplied models."""
     provider, separator, model = identifier.partition(":")
@@ -76,8 +76,8 @@ async def resolve_model(
         if not secret:
             raise UserError("An OpenCode API key is required")
         headers = {"User-Agent": "GitEdge/0.1.0"}
-        if session_id is not None:
-            headers["x-opencode-session"] = session_id
+        if conversation_id is not None:
+            headers["x-opencode-session"] = conversation_id
         try:
             return await opencode_model(
                 f"{OPENCODE_SERVICES[provider]}/{model}",
@@ -104,12 +104,12 @@ async def available_models(
 
 
 @asynccontextmanager
-async def chat_model(
+async def account_model(
     identifier: str,
     user_id: uuid.UUID,
     credentials: AgentCredentialStore,
     *,
-    session_id: str | None = None,
+    conversation_id: str | None = None,
 ) -> AsyncGenerator[Model]:
     """Resolve a model from deployment settings or the account's stored connection."""
     provider = identifier.partition(":")[0]
@@ -122,7 +122,7 @@ async def chat_model(
         model = await resolve_model(
             identifier,
             secret=credentials.decrypt(connection),
-            session_id=session_id,
+            conversation_id=conversation_id,
         )
     async with model:
         yield model

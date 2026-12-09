@@ -6,58 +6,84 @@ import asyncio
 import json
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
-from typing import TYPE_CHECKING, override
+from pathlib import Path  # noqa: TC003 - Restate evaluates run_typed callback annotations
+from typing import TYPE_CHECKING, cast, override
 from uuid import NAMESPACE_URL, uuid5
 
 import restate
 from ag_ui.core import (
     BaseEvent,
+    CustomEvent,
     MessagesSnapshotEvent,
     RunErrorEvent,
     RunFinishedEvent,
     RunStartedEvent,
     UserMessage,
 )
+from anyio import Path as AsyncPath
 from pydantic import TypeAdapter
-from pydantic_ai import AgentRunResult, AgentRunResultEvent, CancellationToken, RunCancelled, RunContext
+from pydantic_ai import AgentRunResult, AgentRunResultEvent, CancellationToken, RunContext
 from pydantic_ai.conversation import Conversation, ConversationTypeAdapter
 from pydantic_ai.conversation_store import ConversationConflict
-from pydantic_ai.exceptions import AgentRunError, UserError
+from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded, UserError
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import StreamedResponse
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
 from pydantic_ai.usage import UsageLimits
+from pydantic_ai.workspaces import CommandResult, Workspace, WorkspaceBackend, WorkspaceError, WorkspaceRef
+from pydantic_ai_harness.docker_container import DockerContainer, DockerContainerBackend
+from pydantic_ai_harness.shell import CommandOutputEvent
 from restate import RunOptions
 from restate.ext.pydantic import RestateAgent
 
-from app.agents.chat import AgentDeps, create_chat_agent, generate_conversation_title
-from app.agents.providers import chat_model
+from app.agents.titles import generate_conversation_title
+from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates callback annotations
+from app.clients.agent_repositories import configure_git, prepare_environment
+from app.clients.agent_streams import AgentRunCancelledError
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
+from app.exceptions import ApplicationError
+from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable
+    from collections.abc import AsyncIterable, AsyncIterator, Callable
+    from contextlib import AbstractAsyncContextManager
 
     from pydantic_ai import Agent
+    from pydantic_ai.messages import CapabilityEvent
     from pydantic_ai.models import Model
 
     from app.clients.activity import ActivityStore
-    from app.clients.agent_conversations import PostgresConversationStore
-    from app.clients.agent_credentials import AgentCredentialStore
     from app.clients.agent_streams import AgentEventStore
-    from app.clients.agents import AgentConversationStore, AgentRunStore
+    from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
+    from app.clients.blob_storage import BlobStorageClient
+    from app.clients.repositories import RepositoryStore
     from app.clients.users import UserStore
     from app.entities.agents import AgentConversation, AgentRun
     from app.schemas.agents import ReasoningEffort
+    from app.services.authorization import AuthorizationService
     from app.services.notifications import NotificationService
 
 logger = logging.getLogger(__name__)
 STEP_RETRIES = restate.RunOptions(max_attempts=3)
+CLEANUP_RETRIES = restate.RunOptions(max_attempts=1)
+WORKSPACE_AGENT_ERRORS = (
+    UsageLimitExceeded,
+    UserError,
+    UnexpectedModelBehavior,
+    WorkspaceError,
+    restate.TerminalError,
+    NameError,
+    TypeError,
+    ValueError,
+    AgentRunCancelledError,
+)
+WORKSPACE_ERROR_CODES = {error.__name__ for error in WORKSPACE_AGENT_ERRORS}
 
 
 @dataclass(kw_only=True)
@@ -66,6 +92,7 @@ class StableAGUIEventStream(AGUIEventStream):
 
     message_sequence: int = 0
     namespace: str = ""
+    command_sequences: dict[str, int] = field(default_factory=dict)
 
     @override
     def new_message_id(self) -> str:
@@ -73,9 +100,28 @@ class StableAGUIEventStream(AGUIEventStream):
         self.message_id = str(uuid5(NAMESPACE_URL, f"{self.namespace}:{self.message_sequence}"))
         return self.message_id
 
+    @override
+    async def handle_capability_event(self, event: CapabilityEvent) -> AsyncIterator[BaseEvent]:
+        """Expose upstream shell output as a custom AG-UI event for the workspace UI."""
+        if isinstance(event, CommandOutputEvent) and event.tool_call_id is not None:
+            command_id = event.tool_call_id
+            sequence = self.command_sequences.get(command_id, 0)
+            self.command_sequences[command_id] = sequence + 1
+            yield CustomEvent(
+                name="bash_output",
+                value={"command_id": command_id, "stream": "combined", "chunk": event.text, "sequence": sequence},
+            )
+        else:
+            async for output in super().handle_capability_event(event):
+                yield output
+
 
 def failure_code(error: Exception) -> str:
     """Preserve the concrete failure category without exposing provider messages."""
+    if isinstance(error, restate.TerminalError) and error.message in WORKSPACE_ERROR_CODES:
+        return error.message
+    if isinstance(error, WorkspaceError):
+        return "WorkspaceError"
     return type(error).__name__
 
 
@@ -111,19 +157,29 @@ class AgentRunnerService:
         conversations: AgentConversationStore,
         runs: AgentRunStore,
         conversation_store: PostgresConversationStore,
-        credentials: AgentCredentialStore,
+        environments: AgentEnvironmentStore,
+        users: UserStore,
+        repositories: RepositoryStore,
+        authorization: AuthorizationService,
         activities: ActivityStore,
         notifications: NotificationService,
-        users: UserStore,
+        streams: AgentEventStore,
+        blobs: BlobStorageClient,
+        sandbox: object,
     ) -> None:
-        """Bind the authorization, persistence, credential, and notification stores."""
+        """Bind the persistence, authorization, event stream, sandbox, and notification dependencies."""
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
-        self.credentials = credentials
+        self.environments = environments
+        self.users = users
+        self.repositories = repositories
+        self.authorization = authorization
         self.activities = activities
         self.notifications = notifications
-        self.users = users
+        self.streams = streams
+        self.blobs = blobs
+        self.sandbox = sandbox
 
     async def notify_terminal_run(
         self,
@@ -154,17 +210,31 @@ class AgentRunnerService:
             await self.activities.add(activity)
         await self.notifications.notify(activity)
 
-    async def run(self, ctx: restate.Context, run_id: str, deps: AgentDeps) -> str:
-        """Authorize at execution time and durably publish a terminal state."""
+    async def run(
+        self,
+        ctx: restate.Context,
+        run_id: str,
+        run_agent: Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]],
+    ) -> str:
+        """Authorize and execute one setup or coding workspace run."""
         agent_run = await self.runs.find(uuid.UUID(run_id))
         if agent_run is None:
             raise restate.TerminalError("Agent run unavailable")
         conversation_row = await self.conversations.get(agent_run.conversation_id)
 
-        async def load_input() -> dict[str, str]:
+        async def load_input() -> dict:
             user = await self.users.get(conversation_row.user_id)
-            if not user.is_active:
-                raise restate.TerminalError("Chat access revoked")
+            if conversation_row.environment_id is None:
+                raise restate.TerminalError("Environment unavailable")
+            environment = await self.environments.find(conversation_row.environment_id)
+            if not user.is_active or environment is None or environment.user_id != user.id:
+                raise restate.TerminalError("Environment access revoked")
+            members = await self.environments.repositories(environment.id)
+            try:
+                for member in members:
+                    await self.authorization.require(await self.repositories.get(member), user)
+            except ApplicationError as error:
+                raise restate.TerminalError("Repository access revoked") from error
             conversation = await self.conversation_store.load(str(conversation_row.id), scope=str(user.id))
             if conversation is None:
                 conversation = Conversation(conversation_id=str(conversation_row.id))
@@ -174,130 +244,351 @@ class AgentRunnerService:
                 "model": agent_run.model,
                 "reasoning_effort": agent_run.reasoning_effort,
                 "user_id": str(user.id),
+                "author_name": user.display_name or user.name,
+                "author_email": str(user.email),
+                "environment_id": str(environment.id),
+                "snapshot": conversation_row.snapshot_id or environment.snapshot_id,
+                "setup": conversation_row.kind == "setup" and not conversation.messages,
+                "script": environment.setup_script,
+                "instructions": environment.instructions,
                 "conversation": ConversationTypeAdapter.dump_json(conversation).decode(),
+                "repositories": [str(item) for item in members],
             }
 
+        data = await ctx.run_typed("load authorized run", load_input, STEP_RETRIES)
+        if data["status"] in {"completed", "failed", "cancelled"}:
+            return run_id
+        conversation = ConversationTypeAdapter.validate_json(data["conversation"])
+        members = [uuid.UUID(item) for item in data["repositories"]]
+        request = AgentRunRequest(
+            run_id=run_id,
+            conversation_id=str(conversation_row.id),
+            user_id=uuid.UUID(data["user_id"]),
+            prompt=data["prompt"],
+            model=data["model"],
+            reasoning_effort=data["reasoning_effort"],
+            instructions=data["instructions"],
+            repository_ids=members,
+            coding=conversation_row.kind == "coding",
+        )
+        return await self.run_workspace(
+            ctx,
+            run_id,
+            agent_run=agent_run,
+            conversation_row=conversation_row,
+            environment_id=uuid.UUID(data["environment_id"]),
+            members=members,
+            request=request,
+            conversation=conversation,
+            snapshot=data["snapshot"],
+            setup=data["setup"],
+            script=data["script"],
+            instructions=data["instructions"],
+            author_name=data["author_name"],
+            author_email=data["author_email"],
+            run_agent=run_agent,
+        )
+
+    async def run_workspace(
+        self,
+        ctx: restate.Context,
+        run_id: str,
+        *,
+        agent_run: AgentRun,
+        conversation_row: AgentConversation,
+        environment_id: uuid.UUID,
+        members: list[uuid.UUID],
+        request: AgentRunRequest,
+        conversation: Conversation,
+        snapshot: str | None,
+        setup: bool,
+        script: str,
+        instructions: str,
+        author_name: str,
+        author_email: str,
+        run_agent: Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]],
+    ) -> str:
+        """Prepare a sandbox, execute setup/coding, and durably publish its lifecycle."""
+        machine: WorkspaceBackend | None = None
+
         async def notify_completed_run() -> None:
-            await self.notify_terminal_run(deps.streams, agent_run, conversation_row, failed=False)
+            await self.notify_terminal_run(self.streams, agent_run, conversation_row, failed=False)
 
         async def notify_failed_run() -> None:
-            await self.notify_terminal_run(deps.streams, agent_run, conversation_row, failed=True)
+            await self.notify_terminal_run(self.streams, agent_run, conversation_row, failed=True)
 
         try:
-            data = await ctx.run_typed("load authorized run", load_input, STEP_RETRIES)
-            if data["status"] in {"completed", "failed", "cancelled"}:
-                return run_id
-            conversation = ConversationTypeAdapter.validate_json(data["conversation"])
-            request = AgentRunRequest(
-                run_id=run_id,
-                conversation_id=str(conversation_row.id),
-                user_id=uuid.UUID(data["user_id"]),
-                prompt=data["prompt"],
-                model=data["model"],
-                reasoning_effort=data["reasoning_effort"],
+            if await self.streams.cancelled(run_id):
+                raise AgentRunCancelledError("Run stopped")
+            started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
+            await ctx.run_typed(
+                "publish started run",
+                partial(self.streams.append, run_id, "start", started.model_dump_json(by_alias=True)),
+                STEP_RETRIES,
             )
-            async with chat_model(
-                request.model,
-                request.user_id,
-                self.credentials,
-                session_id=request.conversation_id,
-            ) as model:
-                if await deps.streams.cancelled(run_id):
-                    raise RunCancelled("Run stopped")
-                started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
-                await ctx.run_typed(
-                    "publish started run",
-                    partial(deps.streams.append, run_id, "start", started.model_dump_json(by_alias=True)),
+            await ctx.run_typed("mark running", partial(self.runs.start, agent_run), STEP_RETRIES)
+
+            async def prepare_workspace() -> dict[str, str]:
+                nonlocal machine
+                machine = await self.workspace_backend(self.sandbox, f"gitedge-{run_id}", snapshot)
+                await machine.working_dir()
+                ref = machine.ref
+                if ref is None:
+                    raise RuntimeError("Sandbox did not report its workspace ref")
+                return {"provider": ref.provider, "id": ref.id}
+
+            saved_ref = await ctx.run_typed("prepare workspace", prepare_workspace, STEP_RETRIES)
+            if machine is None:
+                machine = await self.workspace_backend(self.sandbox, f"gitedge-{run_id}", ref=WorkspaceRef(**saved_ref))
+            setup_results: list[dict[str, str | int]] = []
+            if setup:
+                setup_workspace = Workspace(machine)
+
+                async def setup_command(command: str) -> CommandResult:
+                    command_task = asyncio.create_task(
+                        setup_workspace.run(command, shell=True, timeout=900)  # noqa: S604 - isolated setup script
+                    )
+                    stop_task = asyncio.create_task(self.streams.wait_cancelled(run_id))
+                    try:
+                        done, _ = await asyncio.wait({command_task, stop_task}, return_when=asyncio.FIRST_COMPLETED)
+                        if stop_task in done and stop_task.result():
+                            command_task.cancel()
+                            await asyncio.gather(command_task, return_exceptions=True)
+                            raise AgentRunCancelledError("Run stopped")
+                        result = await command_task
+                    finally:
+                        stop_task.cancel()
+                        await asyncio.gather(stop_task, return_exceptions=True)
+                    command_id = str(uuid.uuid5(NAMESPACE_URL, f"setup:{run_id}:{command}"))
+                    for stream, chunk in (("stdout", result.stdout), ("stderr", result.stderr)):
+                        if chunk:
+                            event = CustomEvent(
+                                name="bash_output",
+                                value={"command_id": command_id, "stream": stream, "chunk": chunk, "sequence": 0},
+                            )
+                            await self.streams.append(
+                                run_id, f"setup:{command_id}:{stream}:0", event.model_dump_json(by_alias=True)
+                            )
+                    return result
+
+                setup_results = await ctx.run_typed(
+                    "prepare repositories",
+                    partial(
+                        prepare_environment,
+                        machine,
+                        self.blobs,
+                        environment_id,
+                        members,
+                        script,
+                        instructions,
+                        execute=setup_command,
+                    ),
                     STEP_RETRIES,
                 )
-                await ctx.run_typed("mark running", partial(self.runs.start, agent_run), STEP_RETRIES)
-                result = await self.run_chat_agent(
+            await ctx.run_typed(
+                "configure Git", partial(configure_git, machine, members, author_name, author_email), STEP_RETRIES
+            )
+            final_instructions = instructions + (
+                "\nThis is a setup run. The saved setup scripts have already run. "
+                "If the results satisfy the requested setup, report readiness without further tools or edits. "
+                "Otherwise repair failed commands or missing requirements and save reproducible setup.sh and "
+                "instructions.md in each repository's .gitedge/agents directory. Setup results: "
+                + json.dumps(setup_results)
+                if setup
+                else ""
+            )
+            final_instructions += (
+                "\nRepository paths: "
+                + ", ".join(f"/workspace/{member}" for member in members)
+                + ". Before changing a repository, read its AGENTS.md and .gitedge/agents/instructions.md."
+            )
+            agent_request = request.model_copy(update={"instructions": final_instructions})
+            async with run_agent(agent_request) as (agent, deps, model):
+                result = await self.run_agent(
+                    agent,
                     deps,
                     run_id=run_id,
                     conversation_id=str(conversation_row.id),
                     prompt=request.prompt,
-                    model=model,
-                    reasoning_effort=request.reasoning_effort,
+                    model_settings=model_settings_for(model, request.reasoning_effort),
                     conversation=conversation,
                     finish_stream=False,
+                    workspace=machine,
                 )
-
-                async def save_conversation() -> None:
-                    await persist_conversation(self.conversation_store, result, data["user_id"])
-
-                await ctx.run_typed("save conversation", save_conversation, STEP_RETRIES)
-
-                default_title = request.prompt[:200]
-
-                async def save_generated_title() -> None:
-                    await self.conversations.refresh(conversation_row)
-                    if conversation_row.title != default_title:
-                        return
-                    title = await generate_conversation_title(model, request.prompt)
-                    await self.conversations.update(conversation_row, {"title": title})
-
-                try:
-                    await ctx.run_typed("generate conversation title", save_generated_title, STEP_RETRIES)
-                except restate.TerminalError as title_error:
-                    logger.warning("Unable to generate conversation title %s: %s", run_id, title_error)
-                await ctx.run_typed("save completed run", partial(self.runs.finish, agent_run), STEP_RETRIES)
-                event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
+                checkpoint = await ctx.run_typed(
+                    "snapshot sandbox", partial(self.snapshot_workspace, machine), STEP_RETRIES
+                )
                 await ctx.run_typed(
-                    "publish completed run",
-                    partial(deps.streams.append, run_id, "terminal", event.model_dump_json(by_alias=True)),
+                    "save conversation",
+                    partial(persist_conversation, self.conversation_store, result, str(conversation_row.user_id)),
                     STEP_RETRIES,
                 )
-                try:
-                    await ctx.run_typed("notify completed run", notify_completed_run, STEP_RETRIES)
-                except restate.TerminalError as notify_error:
-                    logger.warning("Unable to notify completed run %s: %s", run_id, notify_error)
-                return run_id
-        except (AgentRunError, UserError, restate.TerminalError) as error:
-            logger.warning("Agent run %s failed (%s)", run_id, type(error).__name__)
-            # Never expose provider responses or credential errors in notifications.
+                if conversation_row.kind == "coding":
+                    default_title = request.prompt[:200]
+
+                    async def save_generated_title() -> None:
+                        await self.conversations.refresh(conversation_row)
+                        if conversation_row.title != default_title:
+                            return
+                        title = await generate_conversation_title(model, request.prompt)
+                        await self.conversations.update(conversation_row, {"title": title})
+
+                    try:
+                        await ctx.run_typed("generate conversation title", save_generated_title, STEP_RETRIES)
+                    except restate.TerminalError as title_error:
+                        logger.warning("Unable to generate conversation title %s: %s", run_id, title_error)
+
+                async def save_completed_run() -> None:
+                    await self.conversations.update(conversation_row, {"snapshot_id": checkpoint})
+                    if conversation_row.kind == "setup" and conversation_row.environment_id is not None:
+                        environment = await self.environments.get(conversation_row.environment_id)
+                        await self.environments.update(environment, {"snapshot_id": checkpoint})
+                    await self.runs.finish(agent_run)
+
+                await ctx.run_typed("save completed run", save_completed_run, STEP_RETRIES)
+            await ctx.run_typed("stop sandbox", partial(self.stop_workspace, machine), STEP_RETRIES)
+            event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
+            await ctx.run_typed(
+                "publish completed run",
+                partial(self.streams.append, run_id, "terminal", event.model_dump_json(by_alias=True)),
+                STEP_RETRIES,
+            )
+            try:
+                await ctx.run_typed("notify completed run", notify_completed_run, STEP_RETRIES)
+            except restate.TerminalError as notify_error:
+                logger.warning("Unable to notify completed run %s: %s", run_id, notify_error)
+            return run_id
+        except WORKSPACE_AGENT_ERRORS as error:
+            logger.warning("Workspace run %s failed (%s)", run_id, type(error).__name__)
             code = failure_code(error)
             await ctx.run_typed("save failed run", partial(self.runs.fail, agent_run, code), STEP_RETRIES)
             failure = RunErrorEvent(message="Agent run failed", code=code)
             await ctx.run_typed(
                 "publish failed run",
-                partial(deps.streams.append, run_id, "terminal", failure.model_dump_json(by_alias=True)),
+                partial(self.streams.append, run_id, "terminal", failure.model_dump_json(by_alias=True)),
                 STEP_RETRIES,
             )
-            if not isinstance(error, RunCancelled):
+            if not isinstance(error, AgentRunCancelledError):
                 try:
                     await ctx.run_typed("notify failed run", notify_failed_run, STEP_RETRIES)
                 except restate.TerminalError as notify_error:
                     logger.warning("Unable to notify failed run %s: %s", run_id, notify_error)
+            if machine is not None:
+                try:
+                    checkpoint = await ctx.run_typed(
+                        "snapshot failed run", partial(self.snapshot_workspace, machine), CLEANUP_RETRIES
+                    )
+                    await ctx.run_typed(
+                        "save failed image",
+                        partial(self.conversations.update, conversation_row, {"snapshot_id": checkpoint}),
+                        STEP_RETRIES,
+                    )
+                except WORKSPACE_AGENT_ERRORS as cleanup_error:
+                    logger.warning("Unable to snapshot failed run %s (%s)", run_id, type(cleanup_error).__name__)
+                try:
+                    await ctx.run_typed("stop failed sandbox", partial(self.stop_workspace, machine), CLEANUP_RETRIES)
+                except WORKSPACE_AGENT_ERRORS as cleanup_error:
+                    logger.warning("Unable to stop failed sandbox for %s (%s)", run_id, type(cleanup_error).__name__)
             return run_id
 
     @staticmethod
-    async def run_chat_agent(
-        deps: AgentDeps,
-        *,
-        run_id: str,
-        conversation_id: str,
-        prompt: str,
-        model: Model,
-        reasoning_effort: ReasoningEffort = "high",
-        instructions: str = "",
-        conversation: Conversation | None = None,
-        finish_stream: bool = True,
-    ) -> AgentRunResult:
-        """Run the chat agent with durable, replayable AG-UI output."""
-        return await AgentRunnerService.run_agent(
-            create_chat_agent(model, instructions),
-            deps,
-            run_id=run_id,
-            conversation_id=conversation_id,
-            prompt=prompt,
-            reasoning_effort=reasoning_effort,
-            model_settings=model_settings_for(model, reasoning_effort),
-            conversation=conversation,
-            finish_stream=finish_stream,
+    async def workspace_backend(
+        sandbox: object,
+        name: str,
+        snapshot_id: str | None = None,
+        ref: WorkspaceRef | None = None,
+    ) -> WorkspaceBackend:
+        """Build the selected provider's native workspace without a custom lifecycle."""
+        if isinstance(sandbox, VercelSandbox):
+            return VercelSandboxBackend(sandbox.client, name=name, ref=ref, snapshot_id=snapshot_id)
+        if isinstance(sandbox, DockerContainer):
+            return await AgentRunnerService._docker_workspace(
+                cast("DockerContainer[object]", sandbox), snapshot_id=snapshot_id, ref=ref
+            )
+        return await AgentRunnerService._smol_workspace(sandbox, snapshot_id=snapshot_id, ref=ref)
+
+    @staticmethod
+    async def _docker_workspace(
+        sandbox: DockerContainer[object], *, snapshot_id: str | None, ref: WorkspaceRef | None
+    ) -> WorkspaceBackend:
+        """Create or attach to a native Docker workspace without snapshotting."""
+        if ref is not None:
+            return sandbox.backend(ref)
+        if snapshot_id is not None:
+            return sandbox.backend(WorkspaceRef(provider="docker", id=snapshot_id))
+        if sandbox.image is None:
+            raise UserError("Docker sandbox image is not configured")
+        return DockerContainerBackend(
+            image=sandbox.image,
+            working_dir=sandbox.working_dir,
+            env=sandbox.env,
+            allow_internet_access=sandbox.allow_internet_access,
+            docker_args=sandbox.docker_args,
+            executable=sandbox.executable,
         )
 
     @staticmethod
-    async def run_agent[AgentDepsT: AgentDeps](
+    async def _smol_workspace(
+        sandbox: object, *, snapshot_id: str | None, ref: WorkspaceRef | None
+    ) -> WorkspaceBackend:
+        """Create, restore, or attach to an upstream Smol workspace."""
+        from pydantic_ai_harness.smol_sandbox import SmolSandbox, SmolSandboxBackend  # noqa: PLC0415
+
+        if not isinstance(sandbox, SmolSandbox):
+            raise UserError("Unsupported sandbox capability")
+        if ref is not None:
+            return sandbox.backend(ref)
+        if snapshot_id is not None:
+            from smol import AsyncMachine, ConnectOptions  # noqa: PLC0415  # ty: ignore[import-not-found]
+
+            machine = await AsyncMachine.restore_checkpoint(
+                snapshot_id, f"pydantic-ai-{uuid.uuid4().hex}", ConnectOptions(target="local")
+            )
+            return SmolSandboxBackend(sandbox=machine, working_dir=sandbox.working_dir, env=sandbox.env)
+        return SmolSandboxBackend(
+            image=sandbox.image,
+            cpus=sandbox.cpus,
+            memory_mb=sandbox.memory_mb,
+            allow_internet_access=sandbox.allow_internet_access,
+            working_dir=sandbox.working_dir,
+            env=sandbox.env,
+        )
+
+    @staticmethod
+    async def snapshot_workspace(backend: WorkspaceBackend, *, checkpoint_dir: Path | None = None) -> str:
+        """Use provider-native Vercel snapshots, local Smol checkpoints, or Docker's running container."""
+        if isinstance(backend, VercelSandboxBackend):
+            return await backend.snapshot()
+        if isinstance(backend, DockerContainerBackend):
+            await backend.working_dir()
+            if backend.ref is None:
+                raise WorkspaceError("Docker workspace did not report a container")
+            return backend.ref.id
+        from pydantic_ai_harness.smol_sandbox import SmolSandboxBackend  # noqa: PLC0415
+
+        if not isinstance(backend, SmolSandboxBackend):
+            raise UserError("Unsupported workspace provider")
+        directory = await AsyncPath(checkpoint_dir or settings.AGENTS_SMOL_CHECKPOINT_DIR).expanduser()
+        directory = await directory.resolve()
+        await directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        machine = await backend.get_sandbox()
+        checkpoint = await machine.checkpoint(str(directory / f"{uuid.uuid4().hex}.smolcheckpoint"))
+        return checkpoint.id
+
+    @staticmethod
+    async def stop_workspace(backend: WorkspaceBackend) -> None:
+        """Let each provider own cleanup; Docker keeps its container for the next turn."""
+        if isinstance(backend, VercelSandboxBackend):
+            await backend.stop()
+        elif isinstance(backend, DockerContainerBackend):
+            return
+        elif backend.ref is not None:
+            from pydantic_ai_harness.smol_sandbox import SmolSandbox  # noqa: PLC0415
+
+            await SmolSandbox().destroy(backend.ref)
+
+    async def run_agent[AgentDepsT](
+        self,
         agent: Agent[AgentDepsT, str],
         deps: AgentDepsT,
         *,
@@ -308,6 +599,7 @@ class AgentRunnerService:
         model_settings: ModelSettings | None = None,
         conversation: Conversation | None = None,
         finish_stream: bool = True,
+        workspace: WorkspaceBackend | None = None,
     ) -> AgentRunResult:
         """Journal model results, persist tokens before delivery, and recover interrupted streams.
 
@@ -315,11 +607,10 @@ class AgentRunnerService:
         callback executes again, its previous request did not commit; a protocol
         snapshot replaces that partial response before the new attempt streams.
         """
-        streams = deps.streams
         base_history = conversation.messages if conversation is not None else []
 
         async def publish(identity: str, event: BaseEvent) -> None:
-            await streams.append(run_id, identity, event.model_dump_json(by_alias=True, exclude_none=True))
+            await self.streams.append(run_id, identity, event.model_dump_json(by_alias=True, exclude_none=True))
 
         run_input = AGUIAdapter.build_run_input(
             json.dumps(
@@ -356,18 +647,18 @@ class AgentRunnerService:
 
         async for event in transformer.before_stream():
             await publish("start", event)
-        for raw in await streams.history(f"{run_id}:native"):
+        for raw in await self.streams.history(f"{run_id}:native"):
             await apply(json.loads(raw))
 
         async def events(ctx: RunContext[AgentDepsT], source: AsyncIterable[AgentStreamEvent]) -> None:
             step = ctx.run_step
             attempt = 0
             if isinstance(source, StreamedResponse):
-                attempt = await streams.attempt(run_id, step)
+                attempt = await self.streams.attempt(run_id, step)
                 if attempt > 1:
                     reset = {"id": f"model:{step}:{attempt}:reset", "reset": True}
                     async with lock:
-                        await streams.append(f"{run_id}:native", reset["id"], json.dumps(reset))
+                        await self.streams.append(f"{run_id}:native", reset["id"], json.dumps(reset))
                         await apply(reset)
             index = 0
             async for native in source:
@@ -383,14 +674,14 @@ class AgentRunnerService:
                 async with lock:
                     if identity in seen:
                         continue
-                    await streams.append(f"{run_id}:native", identity, json.dumps(record))
+                    await self.streams.append(f"{run_id}:native", identity, json.dumps(record))
                     await apply(record)
 
         durable = RestateAgent(
             agent, event_stream_handler=events, auto_wrap_tools=True, run_options=RunOptions(max_attempts=3)
         )
         token = CancellationToken()
-        watcher = asyncio.create_task(AgentRunnerService.watch_cancellation(streams, run_id, token))
+        watcher = asyncio.create_task(self.watch_cancellation(self.streams, run_id, token))
         try:
             result = await durable.run(
                 prompt,
@@ -406,6 +697,7 @@ class AgentRunnerService:
                 # returns an unawaited coroutine in restate-sdk 1.5.2.
                 event_stream_handler=events,
                 deps=deps,
+                workspace=workspace,
                 cancellation_token=token,
             )
         finally:

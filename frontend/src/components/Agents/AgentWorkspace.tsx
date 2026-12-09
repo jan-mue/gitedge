@@ -2,22 +2,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import {
   Archive,
+  ChevronDown,
   KeyRound,
   Loader2,
   MessageSquare,
   PanelLeft,
   Pin,
+  Plus,
   Search,
+  Server,
+  Settings,
   SquarePen,
   SquareTerminal,
   Trash2,
 } from "lucide-react"
 import { type ReactNode, useCallback, useState } from "react"
+import type { EnvironmentPublic } from "@/client"
 import {
   agentsConversationsOptions,
   agentsConversationsQueryKey,
   agentsCreateConversationMutation,
   agentsDeleteConversationMutation,
+  agentsEnvironmentsOptions,
   agentsModelsOptions,
   agentsSubmitMutation,
   agentsUpdateConversationMutation,
@@ -36,6 +42,7 @@ import { extractErrorMessage } from "@/utils"
 import { AgentComposer, AgentConversation } from "./AgentConversation"
 import type { ConversationPublic, ReasoningEffort } from "./api"
 import { CredentialDialog } from "./CredentialDialog"
+import { EnvironmentDialog } from "./EnvironmentDialog"
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>
@@ -69,6 +76,7 @@ const ChatSidebar = ({
   onFilterChange,
   onSelect,
   onCredentials,
+  onNewEnvironment,
 }: {
   conversations?: ConversationPublic[]
   selected?: ConversationPublic
@@ -78,6 +86,7 @@ const ChatSidebar = ({
   onFilterChange: (value: string) => void
   onSelect: (conversation?: string) => void
   onCredentials: () => void
+  onNewEnvironment: () => void
 }) => {
   const visible = conversations?.filter((chat) => chat.title.toLowerCase().includes(filter.toLowerCase()))
   const pinned = visible?.filter((chat) => chat.pinned) ?? []
@@ -113,6 +122,10 @@ const ChatSidebar = ({
           <SquarePen className="size-4" />
           New chat
         </Button>
+        <Button variant="agentChat" onClick={onNewEnvironment}>
+          <Server className="size-4" />
+          New environment
+        </Button>
         <Button variant="agentChat" onClick={onCredentials}>
           <KeyRound className="size-4" />
           AI credentials
@@ -144,15 +157,25 @@ const EmptyWorkspace = ({
   model,
   models,
   reasoningEffort,
+  environments,
+  selectedEnvironment,
   onModelChange,
   onReasoningEffortChange,
+  onSelectEnvironment,
+  onCreateEnvironment,
+  onEditEnvironment,
   onSend,
 }: {
   model: string
   models: string[]
   reasoningEffort: ReasoningEffort
+  environments: EnvironmentPublic[]
+  selectedEnvironment?: EnvironmentPublic
   onModelChange: (value: string) => void
   onReasoningEffortChange: (value: ReasoningEffort) => void
+  onSelectEnvironment: () => void
+  onCreateEnvironment: () => void
+  onEditEnvironment: () => void
   onSend: (prompt: string) => Promise<unknown>
 }) => (
   <>
@@ -160,7 +183,35 @@ const EmptyWorkspace = ({
       <div className="flex size-14 items-center justify-center rounded-2xl border border-border bg-secondary">
         <SquareTerminal className="size-7 text-primary" />
       </div>
-      <h1 className="text-2xl font-semibold text-foreground md:text-3xl">How can I help?</h1>
+      <h1 className="text-2xl font-semibold text-foreground md:text-3xl">What should we build?</h1>
+      <p className="max-w-md text-sm text-muted-foreground">
+        Choose a prepared environment or set up your repositories for cloud coding.
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button variant="outline" size="compact" onClick={onSelectEnvironment}>
+          <Server className="size-4" />
+          {selectedEnvironment?.name ?? "Select environment"}
+          <ChevronDown className="size-4" />
+        </Button>
+        <Button variant="ghost" size="compact" onClick={onCreateEnvironment}>
+          <Plus className="size-4" />
+          New environment
+        </Button>
+        {selectedEnvironment && (
+          <Button variant="ghost" size="icon-sm" aria-label="Edit environment" onClick={onEditEnvironment}>
+            <Settings className="size-4" />
+          </Button>
+        )}
+      </div>
+      {selectedEnvironment && (
+        <p className="text-xs text-muted-foreground">
+          {(selectedEnvironment.repositories ?? []).join(", ")} ·{" "}
+          {selectedEnvironment.snapshot_id ? "Ready" : "Setup required before coding"}
+        </p>
+      )}
+      {!environments.length && (
+        <p className="text-sm text-muted-foreground">Create an environment to connect repositories.</p>
+      )}
     </div>
     <div className="mx-auto w-full max-w-3xl px-4 pb-6">
       <AgentComposer
@@ -171,7 +222,7 @@ const EmptyWorkspace = ({
         onReasoningEffortChange={onReasoningEffortChange}
         onSend={onSend}
         pending={false}
-        placeholder="Ask anything"
+        placeholder={selectedEnvironment ? "Work with the coding agent" : "Select an environment to start"}
       />
     </div>
   </>
@@ -201,9 +252,16 @@ export const AgentWorkspace = () => {
   const [searchOpen, setSearchOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [credentialsOpen, setCredentialsOpen] = useState(false)
+  const [environmentDialogOpen, setEnvironmentDialogOpen] = useState(false)
+  const [environmentPickerOpen, setEnvironmentPickerOpen] = useState(false)
+  const [editingEnvironment, setEditingEnvironment] = useState<EnvironmentPublic>()
+  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<string | undefined>(
+    () => localStorage.getItem("gitedge:agents:environment") ?? undefined,
+  )
   const [mobile, setMobile] = useState(false)
   const conversations = useQuery(agentsConversationsOptions())
   const models = useQuery(agentsModelsOptions())
+  const environments = useQuery(agentsEnvironmentsOptions())
   const notificationBanner = search.from === "notifications"
   const selected = conversations.data?.find((chat) => chat.id === search.conversation)
   const currentModel = models.data?.length
@@ -240,8 +298,22 @@ export const AgentWorkspace = () => {
   })
   const createConversation = useMutation({ ...agentsCreateConversationMutation() })
   const submit = useMutation({ ...agentsSubmitMutation() })
-  const create = async (prompt: string) => {
-    const chat = await createConversation.mutateAsync({ body: { title: prompt.slice(0, 200) } })
+  const selectedEnvironment =
+    environments.data?.find((environment) => environment.id === selectedEnvironmentId) ?? environments.data?.[0]
+  const chooseEnvironment = (environmentId: string) => {
+    setSelectedEnvironmentId(environmentId)
+    localStorage.setItem("gitedge:agents:environment", environmentId)
+    setEnvironmentPickerOpen(false)
+  }
+  const openEnvironmentPicker = () => {
+    void environments.refetch()
+    setEnvironmentPickerOpen(true)
+  }
+  const startConversation = async (environment: EnvironmentPublic, kind: "setup" | "coding", prompt: string) => {
+    const title = kind === "setup" ? `Set up ${environment.name}` : prompt.slice(0, 200)
+    const chat = await createConversation.mutateAsync({
+      body: { title, environment_id: environment.id, kind },
+    })
     query.setQueryData<ConversationPublic[]>(agentsConversationsQueryKey(), (old) => [chat, ...(old ?? [])])
     try {
       await submit.mutateAsync({
@@ -258,6 +330,21 @@ export const AgentWorkspace = () => {
     }
     select(chat.id)
   }
+  const create = async (prompt: string) => {
+    if (!selectedEnvironment) {
+      openEnvironmentPicker()
+      return
+    }
+    if (!selectedEnvironment.snapshot_id) {
+      await startConversation(
+        selectedEnvironment,
+        "setup",
+        `Set up this environment for coding. Install dependencies, run the setup script, and save reproducible setup instructions in .gitedge/agents. The user asked: ${prompt}`,
+      )
+      return
+    }
+    await startConversation(selectedEnvironment, "coding", prompt)
+  }
   const sidebar = (
     <ChatSidebar
       conversations={conversations.data}
@@ -271,6 +358,10 @@ export const AgentWorkspace = () => {
       onFilterChange={setFilter}
       onSelect={select}
       onCredentials={() => setCredentialsOpen(true)}
+      onNewEnvironment={() => {
+        setEditingEnvironment(undefined)
+        setEnvironmentDialogOpen(true)
+      }}
     />
   )
   return (
@@ -351,8 +442,20 @@ export const AgentWorkspace = () => {
             model={currentModel}
             models={models.data ?? []}
             reasoningEffort={reasoningEffort}
+            environments={environments.data ?? []}
+            selectedEnvironment={selectedEnvironment}
             onModelChange={changeModel}
             onReasoningEffortChange={changeReasoningEffort}
+            onSelectEnvironment={openEnvironmentPicker}
+            onCreateEnvironment={() => {
+              setEditingEnvironment(undefined)
+              setEnvironmentDialogOpen(true)
+            }}
+            onEditEnvironment={() => {
+              if (!selectedEnvironment) return
+              setEditingEnvironment(selectedEnvironment)
+              setEnvironmentDialogOpen(true)
+            }}
             onSend={create}
           />
         )}
@@ -389,6 +492,59 @@ export const AgentWorkspace = () => {
           <div className="h-[70dvh]">{sidebar}</div>
         </DialogContent>
       </Dialog>
+      <Dialog open={environmentPickerOpen} onOpenChange={setEnvironmentPickerOpen}>
+        <DialogContent appearance="compact">
+          <DialogTitle>Select an environment</DialogTitle>
+          <DialogDescription>Agents run inside a prepared cloud environment.</DialogDescription>
+          <div className="mt-3 max-h-[50dvh] space-y-1 overflow-y-auto">
+            {environments.data?.length ? (
+              environments.data.map((environment) => (
+                <Button
+                  key={environment.id}
+                  variant="agentChat"
+                  aria-pressed={environment.id === selectedEnvironment?.id}
+                  onClick={() => chooseEnvironment(environment.id)}
+                >
+                  <Server className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate text-left">{environment.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {environment.snapshot_id ? "Ready" : "Setup required"}
+                  </span>
+                </Button>
+              ))
+            ) : (
+              <p className="px-2 py-3 text-sm text-muted-foreground">No environments yet.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="compact"
+              onClick={() => {
+                setEnvironmentPickerOpen(false)
+                setEditingEnvironment(undefined)
+                setEnvironmentDialogOpen(true)
+              }}
+            >
+              <Plus className="size-4" />
+              New environment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <EnvironmentDialog
+        open={environmentDialogOpen}
+        onOpenChange={setEnvironmentDialogOpen}
+        environment={editingEnvironment}
+        onCreated={(environment) => {
+          chooseEnvironment(environment.id)
+          void startConversation(
+            environment,
+            "setup",
+            "Set up this environment for coding. Install dependencies, run the setup script, and save reproducible setup instructions in .gitedge/agents.",
+          )
+        }}
+      />
       <CredentialDialog open={credentialsOpen} onOpenChange={setCredentialsOpen} />
     </div>
   )

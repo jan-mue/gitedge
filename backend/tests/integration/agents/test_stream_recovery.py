@@ -5,8 +5,6 @@ import pytest
 import restate
 from pydantic_ai import Agent
 
-from app.agents.chat import AgentDeps
-from app.services.agent_runner import AgentRunnerService
 from tests.integration.agents.containers import RESTATE_IMAGE
 from tests.integration.agents.proxy import interrupted_ollama
 
@@ -14,12 +12,16 @@ if TYPE_CHECKING:
     from testcontainers.community.ollama import OllamaContainer
 
     from app.clients.agent_streams import AgentStreamStore
+    from app.services.agent_runner import AgentRunnerService
     from tests.integration.agents.conftest import AgentModelResources
 
 
 @pytest.mark.flaky(reruns=2)
 async def test_interrupted_model_replaces_partial_tokens(
-    agent_model_resources: AgentModelResources, agent_streams: AgentStreamStore, agent_ollama: OllamaContainer
+    agent_model_resources: AgentModelResources,
+    agent_runner: AgentRunnerService,
+    agent_streams: AgentStreamStore,
+    agent_ollama: OllamaContainer,
 ) -> None:
     async with interrupted_ollama(agent_ollama.get_endpoint(), agent_streams, "retry-run") as endpoint:
         service = restate.Service(
@@ -29,10 +31,11 @@ async def test_interrupted_model_replaces_partial_tokens(
 
         @service.handler()
         async def run(_ctx: restate.Context, prompt: str) -> str:
-            async with agent_model_resources(endpoint) as (deps, model):
-                result = await AgentRunnerService.run_agent(
-                    Agent(model, deps_type=AgentDeps),
-                    deps,
+            async with agent_model_resources(endpoint) as (streams, model):
+                agent_runner.streams = streams
+                result = await agent_runner.run_agent(
+                    Agent(model),
+                    None,
                     run_id="retry-run",
                     conversation_id="retry-conversation",
                     prompt=prompt,

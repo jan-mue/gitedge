@@ -1,8 +1,7 @@
-"""A simple sandbox-free chat agent with no external tools."""
+"""Generate compact conversation titles from the first user prompt."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
@@ -11,20 +10,6 @@ from pydantic_ai.settings import ModelSettings
 
 if TYPE_CHECKING:
     from pydantic_ai.models import Model
-
-    from app.clients.agent_streams import AgentEventStore
-
-DEFAULT_INSTRUCTIONS = (
-    "You are GitEdge's helpful assistant. Answer clearly and concisely in Markdown. "
-    "You cannot read repositories, run commands, or access the network."
-)
-
-
-@dataclass(kw_only=True)
-class AgentDeps:
-    """Resources available to a sandbox-free chat agent."""
-
-    streams: AgentEventStore
 
 
 class ConversationTitle(BaseModel):
@@ -43,11 +28,6 @@ class ConversationTitle(BaseModel):
         if not cleaned:
             raise ValueError(f"{info.field_name} must contain printable text")
         return cleaned
-
-
-def create_chat_agent(model: Model, instructions: str = "") -> Agent[AgentDeps, str]:
-    """Build the default chat agent without tools or compute capabilities."""
-    return Agent(model, deps_type=AgentDeps, instructions=instructions or DEFAULT_INSTRUCTIONS)
 
 
 async def generate_conversation_title(model: Model, prompt: str) -> str:

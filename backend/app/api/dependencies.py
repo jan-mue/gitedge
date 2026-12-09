@@ -22,11 +22,14 @@ from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
+from app.clients.agent_repositories import AgentRepositoryClient
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
     AgentConversationStore,
+    AgentEnvironmentStore,
     AgentRunStore,
     SQLAgentConversationStore,
+    SQLAgentEnvironmentStore,
     SQLAgentRunStore,
 )
 from app.clients.authorization import AuthorizationStore, SQLAuthorizationStore
@@ -149,6 +152,14 @@ def get_agent_invocations() -> AgentInvocationClient:
 AgentInvocationClientDep = Annotated[AgentInvocationClient, Depends(get_agent_invocations)]
 
 
+def get_agent_environment_store(session: SessionDep) -> AgentEnvironmentStore:
+    """Build the environment store from the request database session."""
+    return SQLAgentEnvironmentStore(session)
+
+
+AgentEnvironmentStoreDep = Annotated[AgentEnvironmentStore, Depends(get_agent_environment_store)]
+
+
 def get_agent_service(
     conversations: AgentConversationStoreDep,
     runs: AgentRunStoreDep,
@@ -156,9 +167,24 @@ def get_agent_service(
     credentials: AgentCredentialStoreDep,
     invocations: AgentInvocationClientDep,
     cache: CacheClientDep,
+    workspaces: AgentEnvironmentStoreDep,
+    repositories: RepositoryStoreDep,
+    authorization: AuthorizationServiceDep,
+    sources: AgentSourcesDep,
 ) -> AgentService:
     """Wire agent stores using request-scoped dependencies."""
-    return AgentService(conversations, runs, conversation_store, credentials, invocations, cache)
+    return AgentService(
+        conversations,
+        runs,
+        conversation_store,
+        credentials,
+        invocations,
+        cache,
+        workspaces=workspaces,
+        repositories=repositories,
+        authorization=authorization,
+        sources=sources,
+    )
 
 
 AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]
@@ -455,6 +481,16 @@ def get_git_client(
 
 
 GitClientDep = Annotated[GitClient, Depends(get_git_client)]
+
+
+def get_agent_sources(
+    git: GitClientDep, repositories: RepositoryStoreDep, blobs: BlobStorageClientDep
+) -> AgentRepositoryClient:
+    """Publish credential-free repository bundles for workspace runs."""
+    return AgentRepositoryClient(git, repositories, blobs)
+
+
+AgentSourcesDep = Annotated[AgentRepositoryClient, Depends(get_agent_sources)]
 
 
 def get_repository_service(

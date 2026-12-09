@@ -12,12 +12,40 @@ from app.entities.base import Base
 from app.entities.users import User
 
 
+class AgentEnvironment(Base):
+    """Repository collection and reusable setup image owned by one user."""
+
+    __tablename__ = "agent_environment"
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    snapshot_id: Mapped[str | None] = mapped_column(Text)
+    setup_script: Mapped[str] = mapped_column(Text, default="")
+    instructions: Mapped[str] = mapped_column(Text, default="")
+
+
+class AgentEnvironmentRepository(Base):
+    """Ordered, authorized repository membership of an environment."""
+
+    __tablename__ = "agent_environment_repository"
+    __table_args__ = (UniqueConstraint("environment_id", "repository_id"),)
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("agent_environment.id", ondelete="CASCADE"), index=True
+    )
+    repository_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("repository.id", ondelete="CASCADE"), index=True)
+    revision: Mapped[str | None] = mapped_column(String(100))
+
+
 class AgentConversation(Base):
-    """A private chat conversation, its UI metadata, and its conversation head."""
+    """A private setup or coding conversation, its UI metadata, and its conversation head."""
 
     __tablename__ = "agent_conversation"
     user_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    environment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID, ForeignKey("agent_environment.id", ondelete="CASCADE"), index=True
+    )
     title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(20), default="coding", server_default="coding")
+    snapshot_id: Mapped[str | None] = mapped_column(Text)
     pinned: Mapped[bool] = mapped_column(default=False, server_default=false())
     archived: Mapped[bool] = mapped_column(default=False, server_default=false())
     head_id: Mapped[uuid.UUID | None] = mapped_column(UUID, index=True)

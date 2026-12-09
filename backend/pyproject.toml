@@ -12,6 +12,7 @@ dependencies = [
     "ag-ui-protocol==1.0.0",
     "aiobotocore==3.10.0",
     "alembic==1.20.1",
+    "anyio==4.16.0",
     "botocore==1.43.117",
     "casbin-async-sqlalchemy-adapter==1.17.0",
     "cryptography==50.0.2",
@@ -28,6 +29,7 @@ dependencies = [
     "pwdlib[argon2,bcrypt]==0.4.2",
     "pycasbin==2.8.0",
     "pydantic[email]==2.14.4",
+    "pydantic-ai-harness[coder,smol]==0.77.0",
     "pydantic-ai-slim[ag-ui,anthropic,google,openai]==2.77.0",
     "pydantic-settings==2.16.3",
     "pygments==2.21.0",
@@ -36,6 +38,10 @@ dependencies = [
     "redis[hiredis]==8.2.0",
     "restate-sdk[client,pydantic-ai,serde]==1.5.5",
     "sentry-sdk==2.77.0",
+    """\
+    smolmachines==1.38.1; (platform_machine=='arm64' and sys_platform=='darwin') or (platform_machine=='aarch64' and \
+    sys_platform=='linux') or (platform_machine=='x86_64' and sys_platform=='linux')\
+    """,
     "sqlalchemy[asyncio]==2.1.9",
     "tenacity==9.1.4",
     "uncalled-for==0.6.4",
@@ -146,6 +152,7 @@ per_rule_ignores.DEP002 = [
     "uvicorn",          # Used by run_app_locally.py, outside the scanned app/ source
 ]
 known_first_party = [ "app" ]
+package_module_name_map.smolmachines = "smol"
 
 [tool.vulture]
 paths = [ "app" ]
@@ -179,6 +186,14 @@ ignore_names = [
     "RESTATE_ADMIN_URL",
     # Group: Agent session field serialized through the API
     "pinned",
+    # Group: Agent and workspace serialized fields
+    "AGENT_NATIVE_PROVIDERS",
+    "AGENTS_OPENAI_ENDPOINTS",
+    "get_workspace_conversation_deps",
+    "mark_read",
+    "request_context",
+    "save_secret",
+    "turnstile",
     # Group: RepositoryChanges TypedDict keys
     "pack_deletes",
     "pack_uploads",

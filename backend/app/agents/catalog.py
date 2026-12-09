@@ -1,4 +1,4 @@
-"""Provider metadata and OpenCode model catalogs for agent chat."""
+"""Provider metadata and OpenCode model catalogs for agent runs."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def agent_providers() -> dict[str, ProviderSpec]:
 
 
 async def opencode_models(provider: str, cache: AbstractCacheClient) -> list[str]:
-    """List the current chat models for one OpenCode service."""
+    """List the current completion models for one OpenCode service."""
     cache_key = f"opencode-model-ids:{_OPENCODE_MODELS_CACHE_VERSION}:{provider}"
     cached = await cache.get(cache_key, group=OPENCODE_MODELS_CACHE_GROUP)
     if cached is not None:

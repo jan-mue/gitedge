@@ -12,6 +12,7 @@ from app.api.dependencies import (
     get_activity_store,
     get_agent_conversation_store,
     get_agent_credential_store,
+    get_agent_environment_store,
     get_agent_invocations,
     get_agent_run_store,
     get_authorization_store,
@@ -71,6 +72,7 @@ def fake_stores() -> Generator[FakeStores]:
     app.dependency_overrides[get_conversation_store] = lambda: fakes.conversations
     app.dependency_overrides[get_agent_conversation_store] = lambda: fakes.agent_conversations
     app.dependency_overrides[get_agent_credential_store] = lambda: fakes.agent_credentials
+    app.dependency_overrides[get_agent_environment_store] = lambda: fakes.agent_environments
     app.dependency_overrides[get_agent_run_store] = lambda: fakes.agent_runs
     app.dependency_overrides[get_agent_invocations] = lambda: fakes.agent_invocations
     app.dependency_overrides[get_cache_client] = lambda: fakes.cache
@@ -96,6 +98,7 @@ def fake_stores() -> Generator[FakeStores]:
     app.dependency_overrides.pop(get_conversation_store, None)
     app.dependency_overrides.pop(get_agent_conversation_store, None)
     app.dependency_overrides.pop(get_agent_credential_store, None)
+    app.dependency_overrides.pop(get_agent_environment_store, None)
     app.dependency_overrides.pop(get_agent_run_store, None)
     app.dependency_overrides.pop(get_agent_invocations, None)
     app.dependency_overrides.pop(get_cache_client, None)

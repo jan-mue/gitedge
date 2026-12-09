@@ -1,5 +1,12 @@
 from app.entities.activity import Activity
-from app.entities.agents import AgentConversation, AgentConversationMessage, AgentCredential, AgentRun
+from app.entities.agents import (
+    AgentConversation,
+    AgentConversationMessage,
+    AgentCredential,
+    AgentEnvironment,
+    AgentEnvironmentRepository,
+    AgentRun,
+)
 from app.entities.authorization import Team
 from app.entities.casbin import CasbinRule
 from app.entities.comments import Comment
@@ -27,6 +34,8 @@ __all__ = [
     "AgentConversation",
     "AgentConversationMessage",
     "AgentCredential",
+    "AgentEnvironment",
+    "AgentEnvironmentRepository",
     "AgentRun",
     "CasbinRule",
     "Comment",

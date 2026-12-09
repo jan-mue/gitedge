@@ -15,6 +15,16 @@ if TYPE_CHECKING:
 WATCH_TTL_SECONDS = 30
 _WATCHERS = "agents:{{{run_id}}}:watchers"
 
+
+class AgentRunCancelledError(Exception):
+    """Signal a durable cancellation without exposing transport details."""
+
+    def __init__(self, message: str = "Run stopped") -> None:
+        """Store the client-visible cancellation message."""
+        super().__init__(message)
+        self.message = message
+
+
 # A logical event can be retried after XADD but before Restate journals success.
 _APPEND = """
 local prior = redis.call('HGET', KEYS[2], ARGV[1])
@@ -60,6 +70,10 @@ class AgentEventStore(Protocol):
 
     async def watching(self, run_id: str) -> bool:
         """Check whether any browser is currently watching the run."""
+        ...
+
+    async def cancel(self, run_id: str) -> None:
+        """Persist a cancellation request independently of any browser."""
         ...
 
 

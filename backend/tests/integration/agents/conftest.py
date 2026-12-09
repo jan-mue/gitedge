@@ -9,8 +9,8 @@ from pydantic_ai.providers.ollama import OllamaProvider
 from redis.asyncio import Redis
 from testcontainers.redis import RedisContainer
 
-from app.agents.chat import AgentDeps
 from app.clients.agent_streams import AgentStreamStore
+from app.services.agent_runner import AgentRunnerService
 from tests.integration.agents.containers import OLLAMA_MODEL, ollama_container
 
 if TYPE_CHECKING:
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from testcontainers.community.ollama import OllamaContainer
 
 
-type AgentModelResources = Callable[[str | None], AbstractAsyncContextManager[tuple[AgentDeps, OllamaModel]]]
+type AgentModelResources = Callable[[str | None], AbstractAsyncContextManager[tuple[AgentStreamStore, OllamaModel]]]
 
 
 @pytest.fixture(autouse=True)
@@ -52,16 +52,24 @@ async def agent_streams(agent_redis: RedisContainer) -> AsyncGenerator[AgentStre
 
 
 @pytest.fixture
+def agent_runner(agent_streams: AgentStreamStore) -> AgentRunnerService:
+    """Build the low-level runner with the real stream store and no orchestrator state."""
+    runner = AgentRunnerService.__new__(AgentRunnerService)
+    runner.streams = agent_streams
+    return runner
+
+
+@pytest.fixture
 def agent_model_resources(agent_redis: RedisContainer, agent_ollama: OllamaContainer) -> AgentModelResources:
     """Create network clients on the requesting loop, including the SDK harness's server loop."""
 
     @asynccontextmanager
-    async def resources(endpoint: str | None) -> AsyncGenerator[tuple[AgentDeps, OllamaModel]]:
+    async def resources(endpoint: str | None) -> AsyncGenerator[tuple[AgentStreamStore, OllamaModel]]:
         url = f"redis://{agent_redis.get_container_host_ip()}:{agent_redis.get_exposed_port(6379)}/0"
         provider = OllamaProvider(base_url=endpoint or f"{agent_ollama.get_endpoint()}/v1", api_key="ollama")
         try:
             async with Redis.from_url(url, decode_responses=True) as client:
-                yield AgentDeps(streams=AgentStreamStore(client)), OllamaModel(OLLAMA_MODEL, provider=provider)
+                yield AgentStreamStore(client), OllamaModel(OLLAMA_MODEL, provider=provider)
         finally:
             await provider.client.close()
 

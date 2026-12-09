@@ -29,8 +29,12 @@ class AgentCredentialStore(ABC):
         """Return connection metadata owned by one account."""
 
     @abstractmethod
-    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
-        """Find one account's provider connection."""
+    async def connection(self, user_id: uuid.UUID, provider: str, *, lock: bool = False) -> AgentCredential | None:
+        """Find one account's provider connection, optionally locking OAuth rotation."""
+
+    @abstractmethod
+    async def save_secret(self, user_id: uuid.UUID, provider: str, label: str, secret: str) -> AgentCredential:
+        """Create or replace a provider connection from plaintext secret material."""
 
     @abstractmethod
     async def save(
@@ -74,13 +78,37 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
         )
 
     @override
-    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
-        """Find one account's connection."""
-        return await self.db.scalar(
-            select(AgentCredential)
-            .where(AgentCredential.user_id == user_id, AgentCredential.provider == provider)
-            .execution_options(populate_existing=True)
+    async def connection(self, user_id: uuid.UUID, provider: str, *, lock: bool = False) -> AgentCredential | None:
+        """Find one account's connection, optionally locking OAuth rotation."""
+        statement = select(AgentCredential).where(
+            AgentCredential.user_id == user_id, AgentCredential.provider == provider
         )
+        if lock:
+            statement = statement.with_for_update()
+        return await self.db.scalar(statement.execution_options(populate_existing=True))
+
+    @override
+    async def save_secret(self, user_id: uuid.UUID, provider: str, label: str, secret: str) -> AgentCredential:
+        """Encrypt plaintext before writing; keep native credential validation in the caller."""
+        encrypted = self.cipher(user_id, provider).encrypt(secret.encode()).decode()
+        statement = insert(AgentCredential).values(
+            user_id=user_id,
+            provider=provider,
+            label=label,
+            base_url=None,
+            encrypted_secret=encrypted,
+        )
+        await self.db.execute(
+            statement.on_conflict_do_update(
+                index_elements=[AgentCredential.user_id, AgentCredential.provider],
+                set_={"label": label, "base_url": None, "encrypted_secret": encrypted},
+            )
+        )
+        await self.db.commit()
+        stored = await self.connection(user_id, provider)
+        if stored is None:
+            raise RuntimeError("Agent connection was not saved")
+        return stored
 
     @override
     async def save(

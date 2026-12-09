@@ -4,10 +4,12 @@ import {
   handleAgentsConversations,
   handleAgentsCreateConversation,
   handleAgentsDeleteConversation,
+  handleAgentsEnvironments,
   handleAgentsMessages,
   handleAgentsModels,
   handleAgentsRuns,
   handleAgentsSubmit,
+  handleRepositoriesListRepositories,
 } from "@/client/msw.gen"
 import { server } from "@/test/server"
 import { render, screen, waitFor, within } from "@/test/test-utils"
@@ -17,12 +19,29 @@ const routerSearch = vi.hoisted(() => ({ conversation: undefined as string | und
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useSearch: () => routerSearch }))
 
 const conversationId = "11111111-1111-4111-8111-111111111111"
+const environmentId = "33333333-3333-4333-8333-333333333333"
 const models = ["ollama:qwen2.5:0.5b", "ollama:qwen3.6:35b-a3b", "opencode-go:kimi-k2", "opencode-zen:gpt-5"]
+const environments = [
+  {
+    id: environmentId,
+    name: "Test environment",
+    snapshot_id: "snapshot",
+    setup_script: "",
+    instructions: "",
+    repositories: ["admin/repo"],
+  },
+]
+const repositories = { data: [], count: 0 }
 
 describe("agent workspace", () => {
   test("lists the account's configured models", async () => {
     routerSearch.conversation = undefined
-    server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
+    server.use(
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+      handleRepositoriesListRepositories({ body: repositories }),
+    )
     const { user } = render(<AgentWorkspace />)
     const trigger = screen.getByRole("button", { name: "Model and reasoning" })
     await waitFor(() => expect(trigger).toHaveTextContent("Qwen2.5 0.5b"))
@@ -34,7 +53,12 @@ describe("agent workspace", () => {
 
   test("groups models by provider and filters them", async () => {
     routerSearch.conversation = undefined
-    server.use(handleAgentsConversations({ body: [] }), handleAgentsModels({ body: models }))
+    server.use(
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+      handleRepositoriesListRepositories({ body: repositories }),
+    )
     const { user } = render(<AgentWorkspace />)
     await user.click(screen.getByRole("button", { name: "Model and reasoning" }))
     expect(await screen.findByRole("group", { name: "OpenCode Go" })).toBeInTheDocument()
@@ -65,6 +89,8 @@ describe("agent workspace", () => {
     server.use(
       handleAgentsConversations({ body: [] }),
       handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+      handleRepositoriesListRepositories({ body: repositories }),
       handleAgentsCreateConversation(() =>
         HttpResponse.json(
           {
@@ -112,6 +138,8 @@ describe("agent workspace", () => {
     const deleted: string[] = []
     server.use(
       handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: [] }),
+      handleRepositoriesListRepositories({ body: repositories }),
       handleAgentsConversations(() =>
         HttpResponse.json(
           deleted.length

@@ -4,12 +4,18 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import {
   agentsConversationsQueryKey,
+  agentsEnvironmentsQueryKey,
   agentsMessagesQueryKey,
   agentsRunsQueryKey,
   notificationsListNotificationsQueryKey,
 } from "@/client/@tanstack/react-query.gen"
 import { agentHeaders, agentsBase, type RunPublic } from "./api"
 import { durableAgentStream } from "./durable-stream"
+
+export type CommandLog = {
+  commandId: string
+  lines: Record<string, { stream: string; chunk: string; sequence: number }>
+}
 
 export type ReasoningTiming = { start: number; end?: number }
 
@@ -27,6 +33,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
   const initial = useRef(history)
   initial.current = history
   const [messages, setMessages] = useState<Message[]>([])
+  const [logs, setLogs] = useState<Record<string, CommandLog>>({})
   const [reasoningTimes, setReasoningTimes] = useState<Record<string, ReasoningTiming>>({})
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -47,6 +54,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
     setStarted(false)
     setStreaming(false)
     setError("")
+    setLogs({})
     const timings: Record<string, ReasoningTiming> = {}
     const publishTimings = () =>
       setReasoningTimes(Object.fromEntries(Object.entries(timings).map(([id, timing]) => [id, { ...timing }])))
@@ -93,6 +101,25 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
             }
             publishTimings()
           },
+          onCustomEvent: ({ event }) => {
+            if (!mounted || event.name !== "bash_output" || !event.value || typeof event.value !== "object") return
+            const value = event.value as Record<string, unknown>
+            if (
+              typeof value.command_id !== "string" ||
+              typeof value.chunk !== "string" ||
+              typeof value.stream !== "string" ||
+              typeof value.sequence !== "number"
+            )
+              return
+            const { command_id: commandId, chunk, stream, sequence } = value
+            setLogs((previous) => ({
+              ...previous,
+              [commandId]: {
+                commandId,
+                lines: { ...previous[commandId]?.lines, [`${stream}:${sequence}`]: { stream, chunk, sequence } },
+              },
+            }))
+          },
           onMessagesChanged: ({ messages }) => {
             if (!mounted) return
             setMessages([...messages])
@@ -110,6 +137,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
         if (!mounted) return
         await Promise.all([
           query.invalidateQueries({ queryKey: agentsConversationsQueryKey() }),
+          query.invalidateQueries({ queryKey: agentsEnvironmentsQueryKey() }),
           query.invalidateQueries({ queryKey: agentsMessagesQueryKey({ path: { conversation_id: conversationId } }) }),
           query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) }),
           query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() }),
@@ -119,6 +147,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
         if (mounted && !stopped) setError(reason instanceof Error ? reason.message : "Unable to connect to the agent")
         if (mounted) {
           query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
+          query.invalidateQueries({ queryKey: agentsEnvironmentsQueryKey() })
           query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
           query.invalidateQueries({ queryKey: notificationsListNotificationsQueryKey() })
         }
@@ -144,6 +173,7 @@ export const useAgentRun = (conversationId: string, run: RunPublic | undefined, 
   }, [runId, prompt, conversationId, ready, query, retry])
   return {
     messages,
+    logs: Object.values(logs),
     reasoningTimes,
     busy: !!runId && busy,
     processing: !!runId && processing,

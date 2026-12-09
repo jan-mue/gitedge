@@ -17,7 +17,7 @@ from sqlalchemy.schema import ColumnDefault
 from app.clients.activity import ActivityStore
 from app.clients.agent_credentials import AgentCredentialStore
 from app.clients.agent_streams import AgentEventStore
-from app.clients.agents import AgentConversationStore, AgentRunStore
+from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
 from app.clients.authorization import AccessEntity, AuthorizationStore
 from app.clients.blob_storage import BlobStorageClient
 from app.clients.cache import AbstractCacheClient
@@ -88,7 +88,7 @@ if TYPE_CHECKING:
 
     import casbin
 
-    from app.entities.agents import AgentConversation, AgentRun
+    from app.entities.agents import AgentConversation, AgentEnvironment, AgentRun
 
 logger = logging.getLogger(__name__)
 
@@ -1382,8 +1382,12 @@ class FakeAgentCredentialStore(AgentCredentialStore):
         )
 
     @override
-    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
+    async def connection(self, user_id: uuid.UUID, provider: str, *, lock: bool = False) -> AgentCredential | None:
         return self.items.get((user_id, provider))
+
+    @override
+    async def save_secret(self, user_id: uuid.UUID, provider: str, label: str, secret: str) -> AgentCredential:
+        return await self.save(user_id, provider, label, secret)
 
     @override
     async def save(
@@ -1474,6 +1478,75 @@ class FakeAgentConversationStore(AgentConversationStore):
     @override
     async def conversations(self, user_id: uuid.UUID) -> list[AgentConversation]:
         return [conversation for conversation in self.items.values() if conversation.user_id == user_id]
+
+
+class FakeAgentEnvironmentStore(AgentEnvironmentStore):
+    """In-memory environments and repository memberships for service tests."""
+
+    def __init__(self, repositories: FakeRepositoryStore) -> None:
+        self.items: dict[uuid.UUID, AgentEnvironment] = {}
+        self.members: dict[uuid.UUID, list[uuid.UUID]] = {}
+        self.repository_store = repositories
+
+    def seed(self, environment: AgentEnvironment, repositories: list[uuid.UUID] | None = None) -> None:
+        self.items[environment.id] = environment
+        self.members[environment.id] = list(repositories or [])
+
+    @override
+    async def find(self, primary_key: uuid.UUID) -> AgentEnvironment | None:
+        return self.items.get(primary_key)
+
+    @override
+    async def get(self, primary_key: uuid.UUID) -> AgentEnvironment:
+        environment = self.items.get(primary_key)
+        if environment is None:
+            raise NotFoundError("Agent environment not found")
+        return environment
+
+    @override
+    async def get_all(self, offset: int = 0, limit: int = 100) -> list[AgentEnvironment]:
+        return list(self.items.values())[offset : offset + limit]
+
+    @override
+    async def count(self) -> int:
+        return len(self.items)
+
+    @override
+    async def add(self, obj: AgentEnvironment) -> None:
+        self.items[obj.id] = obj
+        self.members.setdefault(obj.id, [])
+
+    @override
+    async def update(self, obj: AgentEnvironment, new_data: dict[str, Any] | None = None) -> None:
+        for key, value in (new_data or {}).items():
+            setattr(obj, key, value)
+        self.items[obj.id] = obj
+
+    @override
+    async def delete(self, obj: AgentEnvironment) -> None:
+        self.items.pop(obj.id, None)
+        self.members.pop(obj.id, None)
+
+    @override
+    async def refresh(self, obj: AgentEnvironment) -> None:
+        return None
+
+    @override
+    async def environments(self, user_id: uuid.UUID) -> list[AgentEnvironment]:
+        return [environment for environment in self.items.values() if environment.user_id == user_id]
+
+    @override
+    async def repositories(self, environment_id: uuid.UUID) -> list[uuid.UUID]:
+        return list(self.members.get(environment_id, []))
+
+    @override
+    async def create_environment(self, environment: AgentEnvironment, repositories: list[uuid.UUID]) -> None:
+        self.seed(environment, repositories)
+
+    @override
+    async def repository_names(self, environment_id: uuid.UUID) -> list[str]:
+        members = [await self.repository_store.get(key) for key in await self.repositories(environment_id)]
+        return [f"{repo.owner.name}/{repo.name}" for repo in members]
 
 
 class FakeAgentRunStore(AgentRunStore):
@@ -1615,7 +1688,8 @@ class FakeAgentEventStore(AgentEventStore):
         self.attempts[key] = self.attempts.get(key, 0) + 1
         return self.attempts[key]
 
-    def cancel(self, run_id: str) -> None:
+    @override
+    async def cancel(self, run_id: str) -> None:
         self.cancelled_runs.add(run_id)
         self.cancel_waiters.setdefault(run_id, asyncio.Event()).set()
 
@@ -1680,6 +1754,7 @@ class FakeStores:
     notifications: FakeNotificationStore
     agent_conversations: FakeAgentConversationStore
     agent_credentials: FakeAgentCredentialStore
+    agent_environments: FakeAgentEnvironmentStore
     agent_runs: FakeAgentRunStore
     agent_invocations: FakeAgentInvocationClient
     agent_events: FakeAgentEventStore
@@ -1740,6 +1815,7 @@ def build_fake_stores() -> FakeStores:
         notifications=FakeNotificationStore(repository),
         agent_conversations=FakeAgentConversationStore(),
         agent_credentials=FakeAgentCredentialStore(),
+        agent_environments=FakeAgentEnvironmentStore(repository),
         agent_runs=FakeAgentRunStore(),
         agent_invocations=FakeAgentInvocationClient(),
         agent_events=FakeAgentEventStore(),
