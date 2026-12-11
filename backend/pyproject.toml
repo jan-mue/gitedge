@@ -19,7 +19,7 @@ dependencies = [
     "emails==1.1.3",
     "fastapi==0.165.1",
     "fastapi-redis-sdk==0.9.1",
-    "httpx2==2.17.0",
+    "httpx2==2.17.1",
     "jinja2==3.1.6",
     "markdown-it-py[linkify]==4.3.0",
     "mdit-py-plugins==0.7.0",
