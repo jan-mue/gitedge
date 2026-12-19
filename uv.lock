@@ -956,7 +956,7 @@ requires-dist = [
     { name = "uncalled-for", specifier = "==0.6.4" },
     { name = "upstash-redis", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.55.0" },
-    { name = "vercel", specifier = "==0.11.6" },
+    { name = "vercel", specifier = "==0.13.6" },
 ]
 
 [package.metadata.requires-dev]
@@ -2587,13 +2587,14 @@ wheels = [
 
 [[package]]
 name = "vercel"
-version = "0.11.6"
+version = "0.13.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx2" },
     { name = "pydantic" },
     { name = "python-dotenv" },
+    { name = "vercel-blob" },
     { name = "vercel-cache" },
     { name = "vercel-headers" },
     { name = "vercel-internal-core" },
@@ -2604,23 +2605,55 @@ dependencies = [
     { name = "vercel-workflow" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/36/0dd7a2774a07510aeecd6dcada8e8f33a529f2f8ed56f357df6d9980eede/vercel-0.11.6.tar.gz", hash = "sha256:af96132f898e0bc8421e5ae16a0d16fd973aaebaf3f0852d3ffef076af7a22ed", size = 87825, upload-time = "2026-10-07T22:39:53.754Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5c/2b/04fe2399e1abd20d454054f54b434c3e8b9cff3927390f417ea7de85fe70/vercel-0.13.6.tar.gz", hash = "sha256:9aa9e81367c341b86e11068fb5a6d188f48a4e0d26b5b77a3d24774fc36acce8", size = 49685, upload-time = "2026-12-11T23:25:56.165Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/ee/6ca522b9c04ecc160b5fcc163b16355122e67280cab1592a651525926d18/vercel-0.11.6-py3-none-any.whl", hash = "sha256:3dfad0bfc6a6ba380246acec7346ed89020247e16e4294d88f3d9a296d2d5f43", size = 62662, upload-time = "2026-10-07T22:39:52.685Z" },
+    { url = "https://files.pythonhosted.org/packages/43/ea/f19d09af9f3aa3fa90e5a55966c7cb55c7518ffece3ab784db0cac86e1dd/vercel-0.13.6-py3-none-any.whl", hash = "sha256:cf8856572c139f75ef5a3e69b7c7ae3e793b249f51d3fe3d8c22537149195e09", size = 30488, upload-time = "2026-12-11T23:25:55.115Z" },
+]
+
+[[package]]
+name = "vercel-blob"
+version = "0.6.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "pydantic" },
+    { name = "vercel-internal-core" },
+    { name = "vercel-oidc" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2d/2c/81360e8f2e8ba9517728c81e6cd7d29ed04c4798e170c65f9fd660223dba/vercel_blob-0.6.4.tar.gz", hash = "sha256:1cac9adc91141dd3589d9d457430880a2f95709517d0c0bb15dfab476df566e3", size = 31875, upload-time = "2026-12-11T23:24:57.429Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cc/80/df0d812ea08f0098dd001ce33bc8dde1fc4dc8d9421ac37683a2a90d9b4e/vercel_blob-0.6.4-py3-none-any.whl", hash = "sha256:63efdf8b86c60ab9b06758b2a907a3e873582f8ee6586caccae9defc95c430f0", size = 36159, upload-time = "2026-12-11T23:24:56.565Z" },
 ]
 
 [[package]]
 name = "vercel-cache"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "vercel-headers" },
     { name = "vercel-internal-telemetry" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/56/4e/2c838d5d96e30aaebc254f1b66421e45127579994d5e5e2aaab516c19735/vercel_cache-0.8.0.tar.gz", hash = "sha256:427dc669dc3bd98c44a004100e43875990941dedc9321e8a9df3d32ad72e140c", size = 9881, upload-time = "2026-11-13T19:10:49.211Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/4f/260a963b283b50b28e5979cd9d335dfb9ae8d4e2aabcda624690d96f5caa/vercel_cache-0.9.0.tar.gz", hash = "sha256:1f116903568d5516c7c3c0a91da696d44ccb2da1a5d8e5840cfb3ad52f277bd9", size = 10114, upload-time = "2026-12-11T23:25:30.461Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8a/fb/0a2bda95e91ab705c20477300b44aa40c4db3e1654a3bad1905a22f91e07/vercel_cache-0.8.0-py3-none-any.whl", hash = "sha256:9739ebb519c3f954a029a32bf344c1cb14a66f960f7a40797343328b29f6e041", size = 10348, upload-time = "2026-11-13T19:10:48.413Z" },
+    { url = "https://files.pythonhosted.org/packages/43/4d/05a3520fbc004d5f58016fcc45cf34fc67c6cdd6ce03aa5e77b0f0b1f3ad/vercel_cache-0.9.0-py3-none-any.whl", hash = "sha256:9caca7de3978bff637a79ea951f53f603cdc25da6fbed57950ec22a5d4e29652", size = 10628, upload-time = "2026-12-11T23:25:29.577Z" },
+]
+
+[[package]]
+name = "vercel-drives"
+version = "0.2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "pydantic" },
+    { name = "vercel-internal-core" },
+    { name = "vercel-oidc" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d7/1a/c57ec6efa37fa0b94519da6ad55cffacd7216e98a67e83e6d571a5a24fa0/vercel_drives-0.2.2.tar.gz", hash = "sha256:8b5b9a9ba1773cf73eac0726180f3ffe5508a38a2e08d7e2b8e4681c251ad075", size = 20996, upload-time = "2026-12-11T23:25:07.665Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/87/6c/ed88ffd8228bf615e11f0277a70146e9d414114b5a8fa3ace9bae09a5f02/vercel_drives-0.2.2-py3-none-any.whl", hash = "sha256:8387fa91ac557625d98957429d8fb98b83b7e915f8be0f834d31c902000de6da", size = 24496, upload-time = "2026-12-11T23:25:06.813Z" },
 ]
 
 [[package]]
@@ -2634,81 +2667,82 @@ wheels = [
 
 [[package]]
 name = "vercel-internal-core"
-version = "0.2.2"
+version = "0.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ff/2d/e52e4c5a8cc53843b8749dc09d169a00b5aaa428d98d2c71dee95efcaba2/vercel_internal_core-0.2.2.tar.gz", hash = "sha256:cf20141dd5cb67cdf0892d4f96a4b25dc7cf26469c72c00f26f6fc504c945e6e", size = 20275, upload-time = "2026-10-15T16:22:53.598Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2e/8c/a6ca756c107df0a7435cafae3a9b87be8235e48ab6469a7f93a9a729b704/vercel_internal_core-0.3.3.tar.gz", hash = "sha256:c4c9f2c3fae5a82ecad5475e1561bb216a07bae7dc3411a0f5ddf2e9f2a3035f", size = 22346, upload-time = "2026-12-11T23:24:51.808Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/21/cb413aa5bd2fdec9a9e9976d5c31ec0c5e54060a18d9608eb089b4da67fa/vercel_internal_core-0.2.2-py3-none-any.whl", hash = "sha256:581b02309ec8d6367134c3ecabba5d8169a902677458e228f544dc88dfa05a6b", size = 24767, upload-time = "2026-10-15T16:22:52.748Z" },
+    { url = "https://files.pythonhosted.org/packages/66/a0/7280ca4937dff66386181e305adc7a706991d77e16b1d8320b22ced1f4da/vercel_internal_core-0.3.3-py3-none-any.whl", hash = "sha256:dbc470529d289a5e31a64fc8eddc191ab12e4079a79d8ebf5f1239ecd08f60f2", size = 27193, upload-time = "2026-12-11T23:24:51.018Z" },
 ]
 
 [[package]]
 name = "vercel-internal-telemetry"
-version = "0.9.0"
+version = "0.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "vercel-oidc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ab/5f/9bac3ee6061f099c70367b8a3b8da1891f168d5baf603b69b97762ba8205/vercel_internal_telemetry-0.9.0.tar.gz", hash = "sha256:44defaed932e9cff20e122724282f8f156db80bb599df058237af06f14ab5974", size = 9127, upload-time = "2026-11-13T19:10:29.642Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/f3/93844fe61187de295680927a0f12b118262661d13cc22a50c4342b278282/vercel_internal_telemetry-0.9.1.tar.gz", hash = "sha256:56fca20fcbd56e18f90e0194120f24c7b7c50c02243403bcbedee30a8fea86d8", size = 9127, upload-time = "2026-12-10T17:41:48.325Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/a7/46375d2ded4ebda9425519962c454c63a90b2d87c656aaf2cefcd4c3c362/vercel_internal_telemetry-0.9.0-py3-none-any.whl", hash = "sha256:f2024806953f1d0ce5fd1cd84872400ab2ccab4eed0e2d1e6aaa8e3f818a8866", size = 8254, upload-time = "2026-11-13T19:10:28.903Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/ab/3deab647712d58127cb2d2eaeb988aa363bc7acda72c8e091ecfa2b8e5e8/vercel_internal_telemetry-0.9.1-py3-none-any.whl", hash = "sha256:bf1f61218ffbd20da384a2004295883d3022d2043fe541b0b5b3a87434e3c086", size = 8257, upload-time = "2026-12-10T17:41:47.667Z" },
 ]
 
 [[package]]
 name = "vercel-oidc"
-version = "0.12.0"
+version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx2" },
     { name = "vercel-headers" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/3d/34c4b523533d66c3eba95c9901d9b8634b62106093953d35acd727bef768/vercel_oidc-0.12.0.tar.gz", hash = "sha256:cf0437dd010acc147c8a8572cd22590d579eeec9d335e0717fcf32e377e900b7", size = 17064, upload-time = "2026-11-13T19:10:15.64Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/9c/a32d7fc216c3eef983702a8f97ccf847c9a1f2030bb5e96086d32ea9c917/vercel_oidc-0.13.0.tar.gz", hash = "sha256:5855274b794408ba2f8bb6a4bf54525c1525561b97257270c81cee8c25bb9923", size = 17074, upload-time = "2026-12-10T17:41:28.846Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/51/4771578d47e97ac1ef67b8e592fbb1cad615482571c75a7dbe48536a83b9/vercel_oidc-0.12.0-py3-none-any.whl", hash = "sha256:727e0af59f988b96964a1d5fcbde314b6ef8c139aa976113917f478e6033e660", size = 17044, upload-time = "2026-11-13T19:10:14.709Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/30/4237788c86593a21a183fe61d6994f595ed5106e51bd5bf488487ce2ca81/vercel_oidc-0.13.0-py3-none-any.whl", hash = "sha256:b9ac4a748012cfc6c72b317dd683037840ceb76f752c6b5958d270d3a0d45259", size = 17057, upload-time = "2026-12-10T17:41:28.124Z" },
 ]
 
 [[package]]
 name = "vercel-queue"
-version = "0.10.1"
+version = "0.11.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx2", extra = ["http2"] },
     { name = "python-multipart" },
-    { name = "typing-extensions" },
     { name = "vercel-headers" },
     { name = "vercel-internal-core" },
     { name = "vercel-oidc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/21/ce/0b7b494446f9ddb3813ae5eb1a9eef7033486c2d378c879dfc328f8dfa53/vercel_queue-0.10.1.tar.gz", hash = "sha256:f417dd5cd238526bdf558ce6e62321c6d6d0b9b5fac27857d23f696333fac21b", size = 87778, upload-time = "2026-11-03T01:37:03.273Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/c4/393888bedf0834156687bf4e87d7b9df6b1de2c3cef26e1e97f441b199ea/vercel_queue-0.11.4.tar.gz", hash = "sha256:69f8b23e7a8802642ed076e8edeffca2792d8c1f164f09d57650b6675d7520bd", size = 87881, upload-time = "2026-12-11T23:25:13.511Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/05/1c/bb67ded4493ebac31de866c033bf533c6379aaeee3e61e80b4f2ca257cbf/vercel_queue-0.10.1-py3-none-any.whl", hash = "sha256:0184252a64507ae113c6a31527a6c6d715387467ec03347f980b37fa00897790", size = 96113, upload-time = "2026-11-03T01:37:02.23Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/c7/c62fcbd395ff3831789da8729e8156d58600e6ee6cadb508937dab942ebc/vercel_queue-0.11.4-py3-none-any.whl", hash = "sha256:d626ea6da1002593d3455b89ac033bca24b1bad332a6dfd128d6493b20658fb2", size = 96263, upload-time = "2026-12-11T23:25:12.528Z" },
 ]
 
 [[package]]
 name = "vercel-sandbox"
-version = "0.11.0"
+version = "1.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
+    { name = "cbor2" },
     { name = "httpx2", extra = ["ws"] },
     { name = "pydantic" },
+    { name = "vercel-drives" },
     { name = "vercel-internal-core" },
     { name = "vercel-oidc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1e/3e/4085668c2b14d1fa8b019250b41ab85a3e736aa63e7c798f21336190e4d5/vercel_sandbox-0.11.0.tar.gz", hash = "sha256:7720c2a8ee1f33fa4bdca5fc93a5689f93dad396736579f0fc88844bfda78836", size = 125704, upload-time = "2026-11-03T01:37:08.972Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4d/82/7c82609ec0119d5d5bb82efbcebc9c1eaf86dc7d830237606092283d9a41/vercel_sandbox-1.4.1.tar.gz", hash = "sha256:a2f6d3890f1fe17ad828646a0f884fd488add66c1fc6b8ac66306c8fe0269279", size = 127184, upload-time = "2026-12-11T23:25:25.376Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a0/90/f9f1b855e49160d507c4e2ef60f7343737b743b3a6969dbb3a6887da913c/vercel_sandbox-0.11.0-py3-none-any.whl", hash = "sha256:20d73b1284c77d7aa1e25550923a8cc5cc4b7dd1211fd2c977b7ed3f2d361182", size = 141995, upload-time = "2026-11-03T01:37:07.932Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/19/821ff0703cedfca713ec65262941398d1906944b37d824a347534b6c263b/vercel_sandbox-1.4.1-py3-none-any.whl", hash = "sha256:4aaab2289267803c8edb8b2516023103a2f3edd1d7fe1aed0bd90867f0c719ce", size = 144095, upload-time = "2026-12-11T23:25:24.243Z" },
 ]
 
 [[package]]
 name = "vercel-workflow"
-version = "0.12.1"
+version = "0.13.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -2722,9 +2756,9 @@ dependencies = [
     { name = "vercel-oidc" },
     { name = "vercel-queue" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c5/a4/a49c8f4862dc513cb2e311531493142fc994dd74ab4cd23bdaf8dd662288/vercel_workflow-0.12.1.tar.gz", hash = "sha256:36aba100aa19c53d6b3db10787a531497ab3354b0b8a0d76841451b322773bb7", size = 140203, upload-time = "2026-11-03T01:37:16.151Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d2/d9/8b00ba94845b73092779f8ed3497fc48984e38098fd7f19e1ea714742dd2/vercel_workflow-0.13.4.tar.gz", hash = "sha256:05e95c0d1b7f9579b38ce69fb4cadd4e58c39fa60b3d44bac5b68a01b79de303", size = 144699, upload-time = "2026-12-11T23:25:32.966Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/25/5cff962bb62c10c81262372147ee142cb7f5ef829f5a05f8466dc51961b0/vercel_workflow-0.12.1-py3-none-any.whl", hash = "sha256:00176d52069336c008815ef77d005fb646da7ad5fa08daf72c57f72e4c1fe9a4", size = 154509, upload-time = "2026-11-03T01:37:15.05Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/99/265cd156f85d77a2495a2c7489d4f16b8889b50623129d0227e841ae1042/vercel_workflow-0.13.4-py3-none-any.whl", hash = "sha256:ee1c6bd6fec72f7551dbecd4db7fa191920b19f9fddec6ce5991a7974aa1b02b", size = 158817, upload-time = "2026-12-11T23:25:31.972Z" },
 ]
 
 [[package]]
