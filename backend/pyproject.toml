@@ -48,7 +48,7 @@ dependencies = [
 dev = [
     "coverage==7.18.0",
     "deptry==0.25.1",
-    "inline-snapshot[black]==0.37.1",
+    "inline-snapshot[black]==0.38.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-httpx2==1.0.0",
