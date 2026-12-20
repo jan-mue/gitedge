@@ -76,7 +76,7 @@
         "@testing-library/user-event": "14.6.15",
         "@types/react": "19.3.3",
         "@types/react-dom": "19.3.0",
-        "@vercel/config": "0.15.3",
+        "@vercel/config": "0.16.0",
         "@vercel/related-projects": "1.1.2",
         "@vitejs/plugin-react": "6.3.1",
         "@vitejs/plugin-react-swc": "4.3.3",
@@ -974,7 +974,7 @@
 
     "@vercel/cli-exec": ["@vercel/cli-exec@1.0.1", "", { "dependencies": { "execa": "5.1.1" } }, "sha512-g9XerViJ/paZujufXYcu5XYI2vU2rtB4sgdpjUHde5RnOkdmpu0ngH46LCFGHoPXO/C+qDPSczIHIRN+8Q2YKQ=="],
 
-    "@vercel/config": ["@vercel/config@0.15.3", "", { "dependencies": { "@vercel/routing-utils": "6.6.2", "pretty-cache-header": "^1.0.0", "zod": "^4.6.7" }, "bin": { "config": "dist/cli.js" } }, "sha512-nEZ+hzCcjqRaDTrKsYx4EnxXdwtvE4QNfaFuHlBnxKx/LfPM77+cG4TqEfwlNQzflaFzvRSvEW4BT5F71v3Gpw=="],
+    "@vercel/config": ["@vercel/config@0.16.0", "", { "dependencies": { "@vercel/routing-utils": "6.6.2", "pretty-cache-header": "^1.0.0", "zod": "^4.6.7" }, "bin": { "config": "dist/cli.js" } }, "sha512-fNnyP8D/gLTzugBS4NKSk9NEs6+WQ8EcEyO96C1PSJRIdqHO6mElNLcKyGbOtz6TLjgCwXHBxTyLpB2AgFRpwQ=="],
 
     "@vercel/oidc": ["@vercel/oidc@4.0.9", "", { "dependencies": { "@vercel/cli-config": "0.4.0", "@vercel/cli-exec": "1.0.1", "jose": "^5.9.6" } }, "sha512-LBNEPlKHv3ZAhOX2Dcj1hrxdmqYrdzxukGltouKbyjU8IeJvAFSuOHn5X0ZWg0qG2huANcgrHAb03giWeUyubQ=="],
 
