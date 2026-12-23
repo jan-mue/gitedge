@@ -34,7 +34,7 @@ services:
       - minio_data:/data
 
   restate:
-    image: restatedev/restate:1.8.1
+    image: restatedev/restate:1.8.1@sha256:31b1842591e131ff754240b4bde168f1d41c71658bb292b7cc5f348f0b0b32f3
     restart: always
     ports:
       - "${RESTATE_INGRESS_PORT:-8080}:8080"
