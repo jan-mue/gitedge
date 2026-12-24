@@ -77,7 +77,7 @@
         "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "@vercel/config": "0.16.2",
-        "@vercel/related-projects": "1.1.2",
+        "@vercel/related-projects": "1.1.4",
         "@vitejs/plugin-react": "6.3.1",
         "@vitejs/plugin-react-swc": "4.3.3",
         "jsdom": "31.3.0",
@@ -978,7 +978,7 @@
 
     "@vercel/oidc": ["@vercel/oidc@4.0.9", "", { "dependencies": { "@vercel/cli-config": "0.4.0", "@vercel/cli-exec": "1.0.1", "jose": "^5.9.6" } }, "sha512-LBNEPlKHv3ZAhOX2Dcj1hrxdmqYrdzxukGltouKbyjU8IeJvAFSuOHn5X0ZWg0qG2huANcgrHAb03giWeUyubQ=="],
 
-    "@vercel/related-projects": ["@vercel/related-projects@1.1.2", "", { "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-ZzjNuv5WsHS1Utlw6+iBmwyTkRbSp0/KfnrYfDaQOHjbq3wAdyjkC+A3U1Dcab6Ms+p6ESar7RCO+jyiG60bcA=="],
+    "@vercel/related-projects": ["@vercel/related-projects@1.1.4", "", { "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-quLqlvET86cOR8SBAKeQ/v7TXchPdNgAsCWDtLqhH5nK1e8hPaTJQTJvLoIkzu8k4Jnm/dvL9ahCXxbpOPNHOg=="],
 
     "@vercel/routing-utils": ["@vercel/routing-utils@6.6.4", "", { "dependencies": { "path-to-regexp": "6.1.0", "path-to-regexp-updated": "npm:path-to-regexp@6.3.0" }, "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-GKyPohh/5NeyM6wmjVpMlpnP8rp9DZkKW4If1k4sZQPt/EMJ5L2IrzWKhKfWBx9pif5ZTwRZMAnX6VfbIHstgQ=="],
 
