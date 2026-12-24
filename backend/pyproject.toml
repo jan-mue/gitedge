@@ -33,7 +33,7 @@ dependencies = [
     "pygments==2.21.0",
     "pyjwt==2.15.1",
     "python-multipart==0.0.34",
-    "redis[hiredis]==8.2.0",
+    "redis[hiredis]==8.2.1",
     "restate-sdk[client,pydantic-ai,serde]==1.5.5",
     "sentry-sdk==2.77.0",
     "sqlalchemy[asyncio]==2.1.10",
