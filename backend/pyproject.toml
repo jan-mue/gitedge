@@ -59,7 +59,7 @@ dev = [
     "pytest-xprocess==1.0.2",
     "restate-sdk[harness]==1.5.5",
     "testcontainers[mailpit,minio,ollama,postgres,redis]==4.15.0",
-    "types-pygments==2.21.0.20261122",
+    "types-pygments==2.21.0.20261216",
 ]
 
 [tool.ruff]
