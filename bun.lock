@@ -76,7 +76,7 @@
         "@testing-library/user-event": "14.6.15",
         "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
-        "@vercel/config": "0.16.0",
+        "@vercel/config": "0.16.2",
         "@vercel/related-projects": "1.1.2",
         "@vitejs/plugin-react": "6.3.1",
         "@vitejs/plugin-react-swc": "4.3.3",
@@ -974,13 +974,13 @@
 
     "@vercel/cli-exec": ["@vercel/cli-exec@1.0.1", "", { "dependencies": { "execa": "5.1.1" } }, "sha512-g9XerViJ/paZujufXYcu5XYI2vU2rtB4sgdpjUHde5RnOkdmpu0ngH46LCFGHoPXO/C+qDPSczIHIRN+8Q2YKQ=="],
 
-    "@vercel/config": ["@vercel/config@0.16.0", "", { "dependencies": { "@vercel/routing-utils": "6.6.2", "pretty-cache-header": "^1.0.0", "zod": "^4.6.7" }, "bin": { "config": "dist/cli.js" } }, "sha512-fNnyP8D/gLTzugBS4NKSk9NEs6+WQ8EcEyO96C1PSJRIdqHO6mElNLcKyGbOtz6TLjgCwXHBxTyLpB2AgFRpwQ=="],
+    "@vercel/config": ["@vercel/config@0.16.2", "", { "dependencies": { "@vercel/routing-utils": "6.6.4", "pretty-cache-header": "^1.0.0", "zod": "^4.6.7" }, "bin": { "config": "dist/cli.js" } }, "sha512-x4eiEePYJn7PUwiGuj+gK7bjLV9skr9DAqxWkpcy0lLnuZ5hcM10qI4/eM/uMwly5vYqVUUe/WvZXBfWVqC60w=="],
 
     "@vercel/oidc": ["@vercel/oidc@4.0.9", "", { "dependencies": { "@vercel/cli-config": "0.4.0", "@vercel/cli-exec": "1.0.1", "jose": "^5.9.6" } }, "sha512-LBNEPlKHv3ZAhOX2Dcj1hrxdmqYrdzxukGltouKbyjU8IeJvAFSuOHn5X0ZWg0qG2huANcgrHAb03giWeUyubQ=="],
 
     "@vercel/related-projects": ["@vercel/related-projects@1.1.2", "", { "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-ZzjNuv5WsHS1Utlw6+iBmwyTkRbSp0/KfnrYfDaQOHjbq3wAdyjkC+A3U1Dcab6Ms+p6ESar7RCO+jyiG60bcA=="],
 
-    "@vercel/routing-utils": ["@vercel/routing-utils@6.6.2", "", { "dependencies": { "path-to-regexp": "6.1.0", "path-to-regexp-updated": "npm:path-to-regexp@6.3.0" }, "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-1oc/cxtSf8v/LXxvHhdMGCqSXSBLhkyCxd2fXNoGYJ/nk9VRtyQvfFkREYdUU+C4Dyi5rgcx6+Kznv6ooGndZg=="],
+    "@vercel/routing-utils": ["@vercel/routing-utils@6.6.4", "", { "dependencies": { "path-to-regexp": "6.1.0", "path-to-regexp-updated": "npm:path-to-regexp@6.3.0" }, "optionalDependencies": { "ajv": "^6.12.3" } }, "sha512-GKyPohh/5NeyM6wmjVpMlpnP8rp9DZkKW4If1k4sZQPt/EMJ5L2IrzWKhKfWBx9pif5ZTwRZMAnX6VfbIHstgQ=="],
 
     "@vitejs/plugin-react": ["@vitejs/plugin-react@6.3.1", "", { "dependencies": { "@rolldown/pluginutils": "^1.1.1" }, "peerDependencies": { "@rolldown/plugin-babel": "^0.1.7 || ^0.2.0 || ^0.3.0", "babel-plugin-react-compiler": "^1.0.0", "oxc-transform-react": ">=0.152.0 <0.157.0", "vite": "^8.0.0" }, "optionalPeers": ["@rolldown/plugin-babel", "babel-plugin-react-compiler", "oxc-transform-react"] }, "sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw=="],
 
