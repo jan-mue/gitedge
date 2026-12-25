@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@storybook/addon-docs": "10.6.10",
     "@storybook/addon-mcp": "10.6.10",
     "@storybook/addon-themes": "10.6.10",
