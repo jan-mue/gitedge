@@ -32,7 +32,7 @@ dependencies = [
     "pydantic-settings==2.16.4",
     "pygments==2.21.0",
     "pyjwt==2.15.1",
-    "python-multipart==0.0.36",
+    "python-multipart==0.0.37",
     "redis[hiredis]==8.2.1",
     "restate-sdk[client,pydantic-ai,serde]==1.5.5",
     "sentry-sdk==2.77.0",
