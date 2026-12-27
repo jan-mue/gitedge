@@ -121,7 +121,7 @@ Settings are loaded from the top-level `.env` file into `Settings`
 | `REDIS_KIND` / `REDIS_URL` / `REDIS_PASSWORD` | Redis backend (`redis` or Upstash `rest`) used for Git refs. |
 | `BLOB_STORAGE_KIND` | `s3` (MinIO/S3) or `vercel` (Vercel Blob) for Git objects. |
 | `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | Credentials and endpoint for the S3/MinIO blob store. |
-| `VERCEL_BLOB_TOKEN` / `VERCEL_BLOB_ACCESS` | Token and access mode for the Vercel Blob store. |
+| `BLOB_STORE_ID` / `VERCEL_BLOB_ACCESS` | Store ID (for OIDC auth with `VERCEL_OIDC_TOKEN`, both injected by Vercel) and access mode for the Vercel Blob store. Outside Vercel, `BLOB_READ_WRITE_TOKEN` is used as a fallback. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD` | Outgoing email server. |
 | `EMAILS_FROM_EMAIL` / `EMAILS_FROM_NAME` | From address and name for outgoing email. |
 | `VERCEL_ENV` / `VERCEL_GIT_COMMIT_REF` / `FRONTEND_HOST` | Deployment environment, Git branch (used to scope preview Restate services), and production frontend origin (see below). |

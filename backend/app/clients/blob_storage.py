@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, override
 
 import botocore.exceptions  # type: ignore[import-untyped]
 from aiobotocore.session import get_session  # type: ignore[import-untyped]
-from vercel.blob import Access, AsyncBlobClient, BlobNotFoundError
+from vercel import blob
+from vercel.blob import Access, BlobNotFoundError
 
 if TYPE_CHECKING:
     from aiobotocore.session import ClientCreatorContext
@@ -66,25 +68,27 @@ class BlobStorageClient(ABC):
 class VercelBlobClient(BlobStorageClient):
     """Blob storage client using Vercel Blob Storage.
 
-    Uses the vercel.blob.AsyncBlobClient SDK for async operations.
-    The VERCEL_BLOB_TOKEN environment variable must be set.
+    Uses the vercel.blob SDK with OIDC authentication (BLOB_STORE_ID paired with
+    the Vercel OIDC token from the request or VERCEL_OIDC_TOKEN), falling back to
+    BLOB_READ_WRITE_TOKEN when no OIDC token is available.
     """
 
-    def __init__(self, token: str | None = None, access: Access = "private") -> None:
+    def __init__(self, store_id: str | None = None, access: Access = "private") -> None:
         """Initialize the Vercel Blob client.
 
         Args:
-            token: Optional explicit token. If None, reads from VERCEL_BLOB_TOKEN env var.
+            store_id: Optional Blob store ID. Defaults to BLOB_STORE_ID from the environment.
             access: Access mode of the Blob store. Must match the store's configuration,
                 otherwise Vercel rejects the request.
         """
-        self._client = AsyncBlobClient(token=token) if token else AsyncBlobClient()
+        if store_id:
+            os.environ.setdefault("BLOB_STORE_ID", store_id)
         self._access = access
 
     @override
     async def put(self, key: str, data: bytes) -> None:
         """Store binary data in Vercel Blob Storage."""
-        await self._client.put(
+        await blob.put_blob(
             key,
             data,
             access=self._access,
@@ -97,35 +101,24 @@ class VercelBlobClient(BlobStorageClient):
     async def get(self, key: str) -> bytes | None:
         """Retrieve binary data from Vercel Blob Storage."""
         try:
-            result = await self._client.get(key, access=self._access, use_cache=True)
+            result = await blob.get_blob(key, access=self._access)
         except BlobNotFoundError:
             logger.debug("Blob not found: %s", key)
             return None
-        if result is None:
-            return None
-        return result.content  # type: ignore[no-any-return]
+        return result.body
 
     @override
     async def delete(self, key: str) -> None:
         """Delete data from Vercel Blob Storage."""
         try:
-            await self._client.delete([key])
+            await blob.delete_blob([key])
         except BlobNotFoundError:
             logger.debug("Blob not found while deleting: %s", key)
 
     @override
     async def list_keys(self, prefix: str) -> list[str]:
         """List all keys with the given prefix in Vercel Blob Storage."""
-        keys: list[str] = []
-        cursor = None
-        while True:
-            listing = await self._client.list_objects(prefix=prefix, cursor=cursor, limit=1000)
-            keys.extend(blob.pathname for blob in listing.blobs)
-            if not listing.has_more:
-                return keys
-            if not listing.cursor:
-                raise ValueError("Blob listing has more results but no pagination cursor")
-            cursor = listing.cursor
+        return [item.pathname async for item in blob.query_blobs(prefix=prefix, page_size=1000)]
 
 
 class S3Client(BlobStorageClient):
