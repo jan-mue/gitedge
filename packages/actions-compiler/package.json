@@ -14,7 +14,7 @@
     "@actions/workflow-parser": "0.3.62",
     "minimatch": "11.0.21",
     "zod": "4.6.7",
-    "@vercel/oidc": "4.0.9",
+    "@vercel/oidc": "6.0.7",
     "@gitedge/actions-runner": "workspace:*"
   }
 }
