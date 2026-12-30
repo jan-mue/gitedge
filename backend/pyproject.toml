@@ -30,7 +30,7 @@ dependencies = [
     "pydantic[email]==2.14.4",
     "pydantic-ai-slim[ag-ui,anthropic,google,openai]==2.83.0",
     "pydantic-settings==2.16.4",
-    "pygments==2.21.0",
+    "pygments==2.21.1",
     "pyjwt==2.15.1",
     "python-multipart==0.0.37",
     "redis[hiredis]==8.2.1",
