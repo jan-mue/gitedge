@@ -20,13 +20,13 @@ repos:
         args: [--markdown-linebreak-ext=md]
         exclude: ^frontend/src/client/.*
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339 # frozen: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
       - id: ruff-format
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: e605a0ba80955ae3706283dc6c4bab8c432f9564 # frozen: v0.0.113
+    rev: f9a43c7988c5e69c3889462b567eafc3524a8f23 # frozen: v1.5.0
     hooks:
       - id: ty
   - repo: https://github.com/codespell-project/codespell
@@ -50,17 +50,17 @@ repos:
     hooks:
       - id: actionlint
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: 02ef6d1c28994054a843e58604e1a343faa42987 # frozen: v2.31.2
+    rev: 33b740b07329c1bfffaa2831e225b894eb61dccd # frozen: v2.31.6
     hooks:
       - id: pyproject-fmt
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: d4df4cec471ce155946474590d7b95920f623ccb # frozen: v0.24.2
+    rev: f9ea9a3fc0aa417e7aa0eef0d2477acbc75278c3 # frozen: v0.25.0
     hooks:
       - id: markdownlint-cli2
         args: [--fix]
         exclude: CHANGELOG\.md
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 81f5f4cd875cc74ecfdfae601ae47d3fd200ad8d # frozen: 0.13.10
+    rev: 9c045ec19dc98040ec6b39dc18b1939e9640187a # frozen: 0.14.0
     hooks:
       - id: uv-lock
   - repo: https://github.com/fpgmaas/deptry.git
@@ -96,7 +96,7 @@ repos:
         files: '\.(py|ts|tsx)$|^\.ast-grep/|^sgconfig\.yml$'
         pass_filenames: false
         additional_dependencies:
-          - ast-grep-cli==0.51.3
+          - ast-grep-cli==0.51.4
 
       - id: ast-grep-test
         name: ast-grep rule tests
@@ -105,7 +105,7 @@ repos:
         files: '^\.ast-grep/|^sgconfig\.yml$'
         pass_filenames: false
         additional_dependencies:
-          - ast-grep-cli==0.51.3
+          - ast-grep-cli==0.51.4
 
       - id: pyproject-pinned-deps
         name: Check pyproject dependencies are pinned

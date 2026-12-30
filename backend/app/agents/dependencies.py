@@ -310,23 +310,17 @@ def get_cache(tcp: TCPRedisDep) -> AbstractCacheClient:
 CacheDep = Annotated[AbstractCacheClient, Depends(get_cache)]
 
 
-@asynccontextmanager
-async def get_blobs() -> AsyncGenerator[BlobStorageClient]:
+def get_blobs() -> BlobStorageClient:
     """Keep blob transports local to the executing handler."""
     if settings.BLOB_STORAGE_KIND == "s3":
-        yield S3Client(
+        return S3Client(
             endpoint=settings.S3_ENDPOINT or "",
             access_key=settings.S3_ACCESS_KEY or "",
             secret_key=settings.S3_SECRET_KEY or "",
             bucket=settings.S3_BUCKET or "gitedge",
             secure=settings.S3_SECURE,
         )
-    else:
-        client = VercelBlobClient(token=settings.VERCEL_BLOB_TOKEN, access=settings.VERCEL_BLOB_ACCESS)
-        try:
-            yield client
-        finally:
-            await client.aclose()
+    return VercelBlobClient(store_id=settings.BLOB_STORE_ID, access=settings.VERCEL_BLOB_ACCESS)
 
 
 BlobsDep = Annotated[BlobStorageClient, Depends(get_blobs)]

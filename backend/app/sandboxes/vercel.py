@@ -87,7 +87,11 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands):
         result = await machine.run_process(
             "/bin/sh", ["-c", script], capture_output=True, kill_after=timeout, sudo=True
         )
-        return CommandResult(exit_code=result.returncode, stdout=result.stdout or "", stderr=result.stderr or "")
+        return CommandResult(
+            exit_code=result.returncode,
+            stdout=(result.stdout or b"").decode(errors="replace"),
+            stderr=(result.stderr or b"").decode(errors="replace"),
+        )
 
     async def snapshot(self) -> str:
         """Use Vercel's native filesystem snapshots."""

@@ -539,7 +539,7 @@ class AgentRunnerService:
         if ref is not None:
             return sandbox.backend(ref)
         if snapshot_id is not None:
-            from smol import AsyncMachine, ConnectOptions  # noqa: PLC0415  # ty: ignore[import-not-found]
+            from smol import AsyncMachine, ConnectOptions  # noqa: PLC0415
 
             machine = await AsyncMachine.restore_checkpoint(
                 snapshot_id, f"pydantic-ai-{uuid.uuid4().hex}", ConnectOptions(target="local")
