@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json && vite build",
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "preview": "vite preview",
-    "generate-client": "openapi-ts",
+    "generate-client": "bun run --filter @gitedge/openapi-codegen generate-client",
     "test": "vitest run --config ../vitest.config.ts --project frontend",
     "test:watch": "vitest --config ../vitest.config.ts --project frontend",
     "test:coverage": "vitest run --config ../vitest.config.ts --project frontend --coverage",
@@ -60,7 +60,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "0.99.0",
     "@playwright/test": "1.66.1",
     "@storybook/addon-docs": "10.6.11",
     "@storybook/addon-mcp": "10.6.11",
