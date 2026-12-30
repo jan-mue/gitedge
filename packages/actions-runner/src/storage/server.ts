@@ -8,7 +8,7 @@ import { readResponse } from "../runtime/files.ts"
 import { ArtifactStore } from "./artifacts.ts"
 import { BlobTransfers } from "./transfers.ts"
 
-export interface StorageOptions {
+interface StorageOptions {
   root: string
   run: string
   job: string
