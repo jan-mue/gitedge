@@ -12,7 +12,7 @@
     "test": "vitest run --config ../vitest.config.ts --project frontend",
     "test:watch": "vitest --config ../vitest.config.ts --project frontend",
     "test:coverage": "vitest run --config ../vitest.config.ts --project frontend --coverage",
-    "storybook": "STORYBOOK_DISABLE_TELEMETRY=1 storybook dev -p 6006 --no-open",
+    "storybook": "STORYBOOK_DISABLE_TELEMETRY=1 storybook dev -p 6006",
     "build-storybook": "tsc -p tsconfig.storybook.json && STORYBOOK_DISABLE_TELEMETRY=1 storybook build",
     "check": "biome check --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "test:storybook": "playwright test --config playwright.storybook.config.ts"
