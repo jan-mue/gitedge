@@ -10,7 +10,7 @@ import { ProcessExecutor } from "./runtime/process.ts"
 import { StepExecutor } from "./runtime/steps.ts"
 import { StorageServer } from "./storage/server.ts"
 
-export interface RunnerOptions {
+interface RunnerOptions {
   root: string
   actions?: string
   signal: AbortSignal

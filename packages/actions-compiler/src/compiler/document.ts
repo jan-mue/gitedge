@@ -12,7 +12,7 @@ import type { MappingToken, TemplateToken } from "@actions/workflow-parser/templ
 import type { JsonValue } from "@gitedge/actions-runner/workflow"
 import type { CompileRequest } from "../domain/compiled-workflow"
 
-export interface CompileIssue {
+interface CompileIssue {
   filename: string
   message: string
   line?: number

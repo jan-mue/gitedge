@@ -3,7 +3,7 @@ import { z } from "zod"
 import { type Action, parseAction } from "../domain/workflow.ts"
 import { inside, readJson } from "../runtime/files.ts"
 
-export interface ResolvedAction {
+interface ResolvedAction {
   directory: string
   repositoryRoot: string
   repository: string
