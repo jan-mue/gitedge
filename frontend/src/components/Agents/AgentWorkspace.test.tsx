@@ -133,6 +133,37 @@ describe("agent workspace", () => {
     expect(submitted[0]).toMatchObject({ prompt: "Hello", model: models[0], reasoning_effort: "low" })
   })
 
+  test("keeps repository membership read-only when editing setup", async () => {
+    routerSearch.conversation = undefined
+    server.use(
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: environments }),
+    )
+    const { user } = render(<AgentWorkspace />)
+    await user.click(await screen.findByRole("button", { name: "Edit environment" }))
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(await dialog.findByText("admin/repo")).toBeVisible()
+    expect(dialog.queryByRole("checkbox")).not.toBeInTheDocument()
+    expect(dialog.getByLabelText("Setup script")).toBeEnabled()
+  })
+
+  test("retains a draft while choosing an environment", async () => {
+    routerSearch.conversation = undefined
+    server.use(
+      handleAgentsConversations({ body: [] }),
+      handleAgentsModels({ body: models }),
+      handleAgentsEnvironments({ body: [] }),
+    )
+    const { user } = render(<AgentWorkspace />)
+    const input = screen.getByLabelText("Message agent")
+    await user.type(input, "Review this branch")
+    await user.click(screen.getByRole("button", { name: "Send message" }))
+    expect(await screen.findByRole("dialog", { name: "Select an environment" })).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(input).toHaveValue("Review this branch")
+  })
+
   test("deletes a conversation after confirmation", async () => {
     routerSearch.conversation = conversationId
     const deleted: string[] = []

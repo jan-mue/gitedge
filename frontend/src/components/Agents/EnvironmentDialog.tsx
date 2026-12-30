@@ -37,7 +37,7 @@ const emptyForm: EnvironmentCreate = {
 
 export const EnvironmentDialog = ({ open, onOpenChange, environment, onCreated }: Props) => {
   const query = useQueryClient()
-  const repositories = useQuery(repositoriesListRepositoriesOptions())
+  const repositories = useQuery({ ...repositoriesListRepositoriesOptions(), enabled: open && !environment })
   const [form, setForm] = useState<EnvironmentCreate>(emptyForm)
   const [search, setSearch] = useState("")
   const create = useMutation({
@@ -57,7 +57,7 @@ export const EnvironmentDialog = ({ open, onOpenChange, environment, onCreated }
   })
   const editing = !!environment
   const pending = create.isPending || update.isPending
-  const error = create.error ?? update.error
+  const error = editing ? update.error : (create.error ?? repositories.error)
 
   useEffect(() => {
     if (!open) return
@@ -113,7 +113,9 @@ export const EnvironmentDialog = ({ open, onOpenChange, environment, onCreated }
           </div>
           <DialogTitle>{editing ? form.name || "Environment" : "Create an environment"}</DialogTitle>
           <DialogDescription>
-            Select repositories so the agent can work out what to install and how to configure your environment.
+            {editing
+              ? "Repository membership is fixed. Create a new environment to use different repositories."
+              : "Select repositories so the agent can work out what to install and how to configure your environment."}
           </DialogDescription>
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <GitBranch className="size-4" />
@@ -125,6 +127,7 @@ export const EnvironmentDialog = ({ open, onOpenChange, environment, onCreated }
           <p className="text-sm font-medium text-foreground">Environment name</p>
           <Input
             aria-label="Environment name"
+            maxLength={200}
             value={form.name}
             onChange={(event) => set("name", event.target.value)}
             placeholder="My coding environment"
@@ -132,42 +135,48 @@ export const EnvironmentDialog = ({ open, onOpenChange, environment, onCreated }
         </div>
 
         <div className="mt-4 space-y-2">
-          <p className="text-sm font-medium text-foreground">Select repositories</p>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Search repositories"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search"
-            />
-          </div>
-          <div className="max-h-56 overflow-y-auto border-b border-border">
-            {repositories.isPending ? (
-              <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Loading repositories…
+          {editing ? (
+            <p className="text-sm text-muted-foreground">{form.repositories.join(", ")}</p>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-foreground">Select repositories</p>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search repositories"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search"
+                />
               </div>
-            ) : filtered.length ? (
-              filtered.map((repository) => {
-                const name = `${repository.owner}/${repository.name}`
-                return (
-                  <div key={name} className="flex items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-accent">
-                    <Checkbox
-                      id={`repository-${name}`}
-                      checked={form.repositories.includes(name)}
-                      onCheckedChange={() => toggle(name)}
-                    />
-                    <label htmlFor={`repository-${name}`} className="cursor-pointer">
-                      <span className="text-muted-foreground">{repository.owner}/</span>
-                      <span className="text-foreground">{repository.name}</span>
-                    </label>
+              <div className="max-h-56 overflow-y-auto border-b border-border">
+                {repositories.isPending ? (
+                  <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" /> Loading repositories…
                   </div>
-                )
-              })
-            ) : (
-              <p className="px-2 py-3 text-sm text-muted-foreground">No repositories found</p>
-            )}
-          </div>
+                ) : filtered.length ? (
+                  filtered.map((repository) => {
+                    const name = `${repository.owner}/${repository.name}`
+                    return (
+                      <div key={name} className="flex items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-accent">
+                        <Checkbox
+                          id={`repository-${name}`}
+                          checked={form.repositories.includes(name)}
+                          onCheckedChange={() => toggle(name)}
+                        />
+                        <label htmlFor={`repository-${name}`} className="cursor-pointer">
+                          <span className="text-muted-foreground">{repository.owner}/</span>
+                          <span className="text-foreground">{repository.name}</span>
+                        </label>
+                      </div>
+                    )
+                  })
+                ) : (
+                  <p className="px-2 py-3 text-sm text-muted-foreground">No repositories found</p>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="mt-4 space-y-2">

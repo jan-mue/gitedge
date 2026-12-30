@@ -1,12 +1,7 @@
-from typing import TYPE_CHECKING
-
 from pydantic_ai.workspaces import Workspace
 from pydantic_ai_harness.docker_container import DockerContainer, DockerContainerBackend
 
 from app.services.agent_runner import AgentRunnerService
-
-if TYPE_CHECKING:
-    from app.agents.setup import SetupAgentDeps
 
 
 async def test_docker_commands_and_files(docker_sandbox_capability: DockerContainer) -> None:
@@ -34,9 +29,8 @@ async def test_docker_commands_and_files(docker_sandbox_capability: DockerContai
             await docker_sandbox_capability.destroy(sandbox.ref)
 
 
-async def test_docker_snapshot_keeps_container_across_turns(docker_setup_agent_deps: SetupAgentDeps) -> None:
-    first = await AgentRunnerService.workspace_backend(docker_setup_agent_deps.sandbox, "docker-first")
-    resumed = None
+async def test_docker_snapshot_keeps_container_across_turns(docker_sandbox_capability: DockerContainer) -> None:
+    first = await AgentRunnerService.workspace_backend(docker_sandbox_capability, "docker-first")
     try:
         await Workspace(first).write_text("state/value", "kept\n")
         snapshot = await AgentRunnerService.snapshot_workspace(first)
@@ -45,12 +39,11 @@ async def test_docker_snapshot_keeps_container_across_turns(docker_setup_agent_d
         await AgentRunnerService.stop_workspace(first)
 
         resumed = await AgentRunnerService.workspace_backend(
-            docker_setup_agent_deps.sandbox, "docker-second", snapshot_id=snapshot
+            docker_sandbox_capability, "docker-second", snapshot_id=snapshot
         )
         assert resumed.ref == first.ref
         assert await Workspace(resumed).read_text("state/value") == "kept\n"
         await AgentRunnerService.stop_workspace(resumed)
     finally:
-        for backend in (first, resumed):
-            if backend is not None and backend.ref is not None:
-                await DockerContainer().destroy(backend.ref)
+        if first.ref is not None:
+            await docker_sandbox_capability.destroy(first.ref)

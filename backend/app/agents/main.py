@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import restate
 from uncalled_for import FailedDependency, Provided
 
-from app.agents.dependencies import AgentRunnerServiceDep, RunAgentDep, inject
+from app.agents.dependencies import AgentRunnerServiceDep, inject
 from app.config import settings
 
 if TYPE_CHECKING:
@@ -44,14 +44,11 @@ async def run(
     ctx: restate.Context,
     run_id: str,
     runner: AgentRunnerServiceDep = Provided,
-    run_agent: RunAgentDep = Provided,
 ) -> str:
     """Delegate one authorized setup or coding run to the durable workspace runner."""
     if isinstance(runner, FailedDependency):
         raise runner.error
-    if isinstance(run_agent, FailedDependency):
-        raise run_agent.error
-    return await runner.run(ctx, run_id, run_agent)
+    return await runner.run(ctx, run_id)
 
 
 @cache

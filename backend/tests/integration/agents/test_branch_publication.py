@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 from pydantic_ai.workspaces import Workspace
-from uncalled_for import FailedDependency, resolved_dependencies
+from uncalled_for import FailedDependency, Provided
 
-from app.agents.dependencies import get_sources
+from app.agents.dependencies import SourcesDep, inject
 from app.clients.agent_repositories import configure_git, prepare_environment
+from app.config import Settings, settings
 from app.exceptions import ConflictError, InvalidInputError
 from tests.git import FIRST_SUPERUSER, push_repo
 
@@ -17,16 +18,19 @@ if TYPE_CHECKING:
 
 
 async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
-    backend_url: str, agent_sandbox: WorkspaceBackend
+    backend_url: str, agent_sandbox: WorkspaceBackend, infrastructure: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    configured = Settings.model_validate(infrastructure)
+    for name in infrastructure.keys() & Settings.model_fields.keys():
+        monkeypatch.setattr(settings, name, getattr(configured, name))
     owner = FIRST_SUPERUSER.split("@")[0]
     name = "native-branch-publication"
     push_repo(backend_url, f"{owner}/{name}.git")
-    async with resolved_dependencies(get_sources) as arguments:
-        for value in arguments.values():
-            if isinstance(value, FailedDependency):
-                raise value.error
-        sources = get_sources(**arguments)
+
+    @inject
+    async def verify(sources: SourcesDep = Provided) -> None:
+        if isinstance(sources, FailedDependency):
+            raise sources.error
         repository = await sources.repositories.get_by_owner_and_name(owner, name)
         environment_id, conversation_id = uuid.uuid4(), uuid.uuid4()
         await sources.export(environment_id, [repository.id])
@@ -79,3 +83,5 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         ]
         assert all(commit.author == "Native Git Author" for commit in commits.data[:2])
         assert all(commit.author_email == "native@example.com" for commit in commits.data[:2])
+
+    await verify()

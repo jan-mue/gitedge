@@ -17,13 +17,13 @@ compute; failure status/events are saved before best-effort cleanup.
 The agent workspace is always enabled. Running agents requires the following
 infrastructure and configuration:
 
-- A persistent `SECRET_KEY` for encrypted provider connections.
+- A persistent `AGENT_CREDENTIALS_KEY` for encrypted provider connections.
 - `RESTATE_INGRESS_URL`, `RESTATE_AUTH_TOKEN`, and
   `RESTATE_IDENTITY_PUBLIC_KEY` for Restate Cloud. Identity verification is
   mandatory outside development.
 - `AGENTS_SANDBOX=vercel` for native Vercel snapshots and deployment OIDC.
 - `AGENTS_SANDBOX=docker` for local Docker containers through the upstream
-  `DockerSandbox`. This is the default on Intel Macs, where Smol's virtualization
+  `DockerContainer`. This is the default on Intel Macs, where Smol's virtualization
   is unavailable. Configure `AGENTS_DOCKER_IMAGE` (default
   `node:22.18.0-bookworm`), `AGENTS_DOCKER_CPUS` (default 2), and
   `AGENTS_DOCKER_MEMORY_MB` (default 2048). Networking is disabled unless
@@ -39,7 +39,7 @@ infrastructure and configuration:
   `AGENTS_SMOL_MEMORY_MB` (default 2048). Networking is disabled unless
   `AGENTS_SMOL_ALLOW_INTERNET_ACCESS=true`; enabling it also exposes the host's
   reachable local network, not just the public internet.
-  The default image is `python:3.14.10-slim-bookworm`. For repository agents,
+  The default image is `node:22.18.0-bookworm`. For repository agents,
   use an immutable OCI image containing Python, Bash, Git, coreutils, findutils,
   and util-linux (`flock`/`setsid`), for example a published build of
   `dev/agents/Dockerfile`. Images are pulled by smolvm, not the Docker daemon.
@@ -49,30 +49,17 @@ infrastructure and configuration:
   or the storage template described by smolvm's runtime error. Store checkpoints
   in `AGENTS_SMOL_CHECKPOINT_DIR` (default `~/.gitedge/checkpoints`). Keep this
   directory private: checkpoints contain the VM's filesystem, RAM, and processes.
-- `AGENTS_MODELS` is a JSON array of allowed provider-qualified model names.
-  PydanticAI resolves native provider credentials in the backend.
-- `AGENTS_OPENAI_ENDPOINTS` is a server-managed JSON mapping of provider names
-  to API base URLs. OpenCode uses the vendored `pydantic-ai-opencode` 0.2.0
-  factory: Zen GPT models use Responses, Claude uses Anthropic Messages, Gemini
-  uses Google's API, and chat models use Chat Completions. Go also supports
-  Responses, Anthropic Messages, and Gemini. The registry was refreshed from the
-  official inference catalogs on 2026-11-24 (83 Zen and 31 Go chat models).
-  Credentials never enter tool machines or events.
+- Set `AGENTS_OLLAMA_BASE_URL` to an Ollama endpoint such as
+  `http://localhost:11434/v1` to enable deployment-managed models.
+- The development `.env` selects Docker. Build the image locally with
+  `docker build -t gitedge-agent-runtime:dev dev/agents`.
 
 ### OpenCode Zen and Go
 
-Use GitEdge's existing colon-separated provider identifiers, for example
-`opencode-zen:gpt-5.5`, `opencode-zen:claude-opus-4-7`, or
-`opencode-go:minimax-m3`. Every current OpenCode chat model appears in the
-workspace model suggestions. Save an account-owned API key using **AI credentials**
-or configure a server key before submitting a turn. Other providers' model
-suggestions remain configured through `AGENTS_MODELS`.
-
-Server credentials use `GITEDGE_OPENCODE_ZEN_API_KEY` and
-`GITEDGE_OPENCODE_GO_API_KEY`. Account-owned connections take precedence.
-GitEdge does not fall back to the OpenCode CLI auth file or `OPENCODE_API_KEY`.
-The adapter selects OpenCode's current per-wire inference URLs by default;
-`AGENTS_OPENAI_ENDPOINTS` can override the service base URL for a custom gateway.
+Save an account-owned API key using **AI credentials**. The workspace lists
+completion models from the connected provider's catalog, using identifiers
+such as `opencode-zen:gpt-5.5` and `opencode-go:minimax-m3`. Credentials stay
+in the backend and are excluded from the workspace and Restate journal.
 Durable turns send GitEdge's user agent and a stable `x-opencode-session` header
 using the conversation ID.
 
@@ -81,8 +68,7 @@ See the [inference API](https://opencode.ai/docs/console/api/inference) and
 [harness guidance](https://opencode.ai/docs/console/harnesses).
 
 The SDK app is mounted natively with `app.mount("/restate", restate_app())`.
-Pure-ASGI middleware resolves the existing FastAPI dependency graph for Restate
-requests without consuming the request body or wrapping the protocol response.
+The Restate handler uses `uncalled-for` to resolve its own dependencies.
 The SDK owns streaming, identity verification, and shutdown signaling; the parent
 FastAPI app owns lifespan. Register an
 immutable Vercel deployment URL with Restate, using HTTP/1.1 and any required
@@ -94,11 +80,13 @@ requires deployment-level recovery and timeout validation.
 five seconds. Active SSE clients reconnect after a reload; unfinished Restate
 work resumes from its journal instead of holding the old development worker open.
 
-`get_coding_agent_deps` constructs `CodingAgentDeps` through FastAPI, with nested
-stream-store and provider-client dependencies. It is passed explicitly to
-PydanticAI with `deps_type`/`deps`. The Vercel capability and workspace adapter
+`AgentRunnerService` receives an agent factory scoped to one invocation.
+After authorization and workspace preparation, the factory opens the account
+model and supplies either `SetupAgentDeps` or `CodingAgentDeps`. Only coding
+agents receive forge tools and a server-selected repository scope.
+The Vercel capability and workspace adapter
 live in `app/sandboxes/vercel.py`; Smol and Docker use the upstream
-`SmolSandbox`/`SmolSandboxBackend` and `DockerSandbox`/`DockerSandboxBackend`
+`SmolSandbox`/`SmolSandboxBackend` and `DockerContainer`/`DockerContainerBackend`
 directly. There is no shared sandbox lifecycle hierarchy or custom provider
 implementation. Smol imports stay lazy so the application starts on hosts without
 the Smol extra. SDK clients remain open through the response and close at the

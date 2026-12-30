@@ -99,8 +99,9 @@ class AgentService:
             setup_script=body.setup_script,
             instructions=body.instructions,
         )
-        await self.sources.export(environment.id, repository_ids)
-        await self.workspaces.create_environment(environment, list(dict.fromkeys(repository_ids)))
+        members = list(dict.fromkeys(repository_ids))
+        await self.sources.export(environment.id, members)
+        await self.workspaces.create_environment(environment, members)
         return environment
 
     async def list_environments(self, user: User) -> list[EnvironmentPublic]:
@@ -190,15 +191,10 @@ class AgentService:
         conversation = await self.conversation(conversation_id, user)
         if conversation.archived:
             raise ConflictError("This conversation is archived")
-        provider = body.model.partition(":")[0]
-        if (
-            body.model not in await available_models(user.id, self.credentials, self.cache)
-            and body.model not in settings.AGENTS_MODELS
-            and await self.credentials.connection(user.id, provider) is None
-        ):
-            raise InvalidInputError("Model is not configured")
         agent_run = await self.runs.request(conversation.id, str(body.request_id))
         if agent_run is None:
+            if body.model not in await self.models(user):
+                raise InvalidInputError("Model is not configured")
             agent_run = AgentRun(
                 id=uuid.uuid5(conversation.id, str(body.request_id)),
                 conversation_id=conversation.id,

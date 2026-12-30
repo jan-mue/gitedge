@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 import restate
 from pydantic_ai import RunContext
+from pydantic_ai.models.test import TestModel
 from pydantic_ai.toolsets import FunctionToolset
 from pydantic_ai.usage import RunUsage
 from restate.ext.pydantic._toolset import RestateContextRunToolSet
@@ -13,13 +14,10 @@ from app.services.agent_runner import AgentRunnerService
 from tests.integration.agents.containers import RESTATE_IMAGE
 
 if TYPE_CHECKING:
-    from pydantic_ai.models.ollama import OllamaModel
     from pydantic_ai_harness.smol_sandbox import SmolSandboxBackend
 
 
-async def test_dead_vm_fails_without_retrying_the_tool(
-    smol_sandbox: SmolSandboxBackend, agent_model: OllamaModel
-) -> None:
+async def test_dead_vm_fails_without_retrying_the_tool(smol_sandbox: SmolSandboxBackend) -> None:
     await AgentRunnerService.stop_workspace(smol_sandbox)
     attempts = 0
     functions = FunctionToolset[None]()
@@ -38,7 +36,7 @@ async def test_dead_vm_fails_without_retrying_the_tool(
 
     @service.handler()
     async def run(_ctx: restate.Context, _prompt: str) -> str:
-        ctx = RunContext(deps=None, model=agent_model, usage=RunUsage(), tool_call_id="dead-vm")
+        ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(), tool_call_id="dead-vm")
         tool = (await toolset.get_tools(ctx))["read_dead_vm"]
         with state_context():
             current_state().turnstile = Turnstile(["dead-vm"])

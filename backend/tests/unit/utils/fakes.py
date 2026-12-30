@@ -1386,10 +1386,6 @@ class FakeAgentCredentialStore(AgentCredentialStore):
         return self.items.get((user_id, provider))
 
     @override
-    async def save_secret(self, user_id: uuid.UUID, provider: str, label: str, secret: str) -> AgentCredential:
-        return await self.save(user_id, provider, label, secret)
-
-    @override
     async def save(
         self,
         user_id: uuid.UUID,

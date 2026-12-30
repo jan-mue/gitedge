@@ -65,9 +65,6 @@ def _preview_hosts(raw: str | None) -> list[str]:
     return hosts
 
 
-AGENT_NATIVE_PROVIDERS = ("openai", "anthropic", "opencode-zen", "opencode-go")
-
-
 def default_sandbox() -> Literal["vercel", "smol", "docker"]:
     """Use Docker where Smol's virtualization is unavailable, such as an Intel Mac."""
     if sys.platform == "darwin" and platform.machine().lower() in {"x86_64", "i386"}:
@@ -106,12 +103,6 @@ class Settings(BaseSettings):
     AGENTS_DOCKER_MEMORY_MB: int = Field(default=2048, gt=0)
     AGENTS_DOCKER_ALLOW_INTERNET_ACCESS: bool = False
     AGENTS_SANDBOX_TIMEOUT: int = 1800
-    AGENTS_OPENAI_ENDPOINTS: dict[str, str] = {
-        "openrouter": "https://openrouter.ai/api/v1",
-        "mistral": "https://api.mistral.ai/v1",
-        "vercel": "https://ai-gateway.vercel.sh/v1",
-    }
-    AGENTS_MODELS: list[str] = ["openai:gpt-4.1-mini"]
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
     AGENTS_OLLAMA_BASE_URL: str | None = None

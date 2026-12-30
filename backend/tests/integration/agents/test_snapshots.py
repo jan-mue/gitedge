@@ -12,9 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
 
-    from pydantic_ai_harness.smol_sandbox import SmolSandboxBackend
-
-    from app.agents.setup import SetupAgentDeps
+    from pydantic_ai_harness.smol_sandbox import SmolSandbox, SmolSandboxBackend
 
 
 @pytest.fixture
@@ -27,7 +25,7 @@ def native_smol_checkpoints() -> ModuleType:
 async def test_native_checkpoint_resume_and_fork_isolation(
     native_smol_checkpoints: ModuleType,
     smol_sandbox: SmolSandboxBackend,
-    smol_setup_agent_deps: SetupAgentDeps,
+    smol_sandbox_capability: SmolSandbox,
     tmp_path: Path,
 ) -> None:
     smol = native_smol_checkpoints
@@ -46,7 +44,7 @@ async def test_native_checkpoint_resume_and_fork_isolation(
         await AgentRunnerService.stop_workspace(smol_sandbox)
         for _ in range(2):
             fork = await AgentRunnerService.workspace_backend(
-                smol_setup_agent_deps.sandbox, f"fork-{uuid.uuid4()}", snapshot_id=image
+                smol_sandbox_capability, f"fork-{uuid.uuid4()}", snapshot_id=image
             )
             forks.append(fork)
             result = await Workspace(fork).run(
@@ -59,7 +57,7 @@ async def test_native_checkpoint_resume_and_fork_isolation(
         assert (await Workspace(forks[1]).run(["cat", "/workspace/value"])).stdout == "initial\n"
         await AgentRunnerService.stop_workspace(forks[0])
         forks[0] = await AgentRunnerService.workspace_backend(
-            smol_setup_agent_deps.sandbox, f"resume-{uuid.uuid4()}", snapshot_id=next_image
+            smol_sandbox_capability, f"resume-{uuid.uuid4()}", snapshot_id=next_image
         )
         assert (await Workspace(forks[0]).run(["cat", "/workspace/value"])).stdout == "changed\n"
         assert (await Workspace(forks[0]).run(["test", "-f", "/usr/local/gitedge-test/value"])).exit_code == 1
@@ -73,7 +71,7 @@ async def test_native_checkpoint_resume_and_fork_isolation(
 async def test_native_checkpoint_preserves_a_running_process(
     native_smol_checkpoints: ModuleType,
     smol_sandbox: SmolSandboxBackend,
-    smol_setup_agent_deps: SetupAgentDeps,
+    smol_sandbox_capability: SmolSandbox,
     tmp_path: Path,
 ) -> None:
     smol = native_smol_checkpoints
@@ -105,7 +103,7 @@ async def test_native_checkpoint_preserves_a_running_process(
         image = await AgentRunnerService.snapshot_workspace(smol_sandbox, checkpoint_dir=tmp_path)
         await AgentRunnerService.stop_workspace(smol_sandbox)
         restored = await AgentRunnerService.workspace_backend(
-            smol_setup_agent_deps.sandbox, "process-restore", snapshot_id=image
+            smol_sandbox_capability, "process-restore", snapshot_id=image
         )
         workspace = Workspace(restored)
         assert (

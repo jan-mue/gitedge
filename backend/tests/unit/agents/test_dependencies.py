@@ -8,14 +8,16 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.workspaces import WorkspaceRef
 from pydantic_ai_harness.docker_container import DockerContainer
-from uncalled_for import Depends, FailedDependency, resolved_dependencies, without_dependencies
+from uncalled_for import Depends, FailedDependency, without_dependencies
 from vercel.sandbox import SandboxClient
 
 from app.agents.coding import AgentForgeScope, CodingAgentDeps
 from app.agents.dependencies import (
     SetupDepsDep,
-    get_account_model,
+    get_agent_factory,
     get_forge_scope,
     get_sandbox,
     inject,
@@ -23,7 +25,7 @@ from app.agents.dependencies import (
 from app.agents.main import run
 from app.agents.setup import SetupAgentDeps
 from app.config import settings
-from app.sandboxes.vercel import VercelSandbox
+from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
 
 if TYPE_CHECKING:
@@ -75,17 +77,17 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
             await vercel.aclose()
             lifecycle.append(("close", id(asyncio.get_running_loop())))
 
+    @inject
     async def dependencies(
         first: object = Depends(get_sandbox, vercel=Depends(client)),
         second: object = Depends(get_sandbox, vercel=Depends(client)),
     ) -> None:
-        del first, second
-
-    async with resolved_dependencies(dependencies) as values:
-        assert isinstance(values["first"], VercelSandbox)
-        assert values["first"] is values["second"]
-        assert values["first"].client is vercel
+        assert isinstance(first, VercelSandbox)
+        assert first is second
+        assert first.client is vercel
         assert len(lifecycle) == 1
+
+    await dependencies()
     assert lifecycle[0][1] == lifecycle[1][1]
     assert [event[0] for event in lifecycle] == ["open", "close"]
     vercel.aclose.assert_awaited_once()
@@ -104,13 +106,12 @@ def test_forge_composes_with_workspace_resources(mocker: MockerFixture, fake_sto
 
 async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixture) -> None:
     error = ConnectionError("dependency unavailable")
-    failed = FailedDependency("run_agent", error)
+    failed = FailedDependency("runner", error)
     with pytest.raises(ConnectionError, match="dependency unavailable"):
         await run(
             mocker.Mock(),
             "run",
-            run_agent=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
-            runner=mocker.Mock(),
+            runner=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
         )
 
 
@@ -131,19 +132,43 @@ def test_forge_scope_uses_server_selected_request_identity() -> None:
     assert scope.repository_ids == tuple(request.repository_ids)
 
 
-async def test_model_dependency_uses_account_credentials_with_session_scope(mocker: MockerFixture) -> None:
-    request = mocker.Mock(model="ollama:real-model", user_id=uuid.uuid4(), conversation_id=str(uuid.uuid4()))
-    model = mocker.MagicMock()
-    credentials = mocker.MagicMock()
-    credentials.__aenter__.return_value = model
-    account = mocker.patch("app.agents.dependencies.account_model", return_value=credentials)
-
-    async with get_account_model(request, mocker.Mock()) as resolved:
+@pytest.mark.parametrize("coding", [False, True])
+async def test_factory_binds_authorized_scope_and_shares_resources(mocker: MockerFixture, coding: bool) -> None:
+    request = AgentRunRequest(
+        run_id=str(uuid.uuid4()),
+        conversation_id=str(uuid.uuid4()),
+        user_id=uuid.uuid4(),
+        prompt="Inspect",
+        model="ollama:real-model",
+        instructions="Project conventions",
+        repository_ids=[uuid.uuid4()],
+        coding=coding,
+    )
+    model = TestModel()
+    context = mocker.MagicMock()
+    context.__aenter__.return_value = model
+    account = mocker.patch("app.agents.dependencies.account_model", return_value=context)
+    sandbox = VercelSandbox(client=mocker.create_autospec(SandboxClient, instance=True))
+    setup = SetupAgentDeps(blobs=mocker.Mock(), sandbox=sandbox)
+    forge = mocker.Mock()
+    credentials = mocker.Mock()
+    factory = get_agent_factory(credentials, setup, sandbox, forge)
+    account.assert_not_called()
+    async with factory(request) as (agent, deps, resolved):
         assert resolved is model
-
-    credentials.__aexit__.assert_awaited_once()
-    assert account.call_args.args[:2] == (request.model, request.user_id)
-    assert account.call_args.kwargs["conversation_id"] == request.conversation_id
+        assert agent.deps_type is type(deps)
+        if coding:
+            assert isinstance(deps, CodingAgentDeps)
+            assert deps.forge_scope == get_forge_scope(request)
+            assert deps.forge is forge
+            assert deps.sandbox is sandbox
+            assert deps.blobs is setup.blobs
+        else:
+            assert deps is setup
+    context.__aexit__.assert_awaited_once()
+    account.assert_called_once_with(
+        request.model, request.user_id, credentials, conversation_id=request.conversation_id
+    )
 
 
 async def test_inject_preserves_typed_public_signature_and_positional_calls() -> None:
@@ -225,3 +250,14 @@ async def test_handler_without_dependencies_retains_normal_defaults() -> None:
 
     assert await handler(object()) == "default"
     assert inspect.signature(handler).return_annotation is str
+
+
+async def test_vercel_command_decodes_binary_output(mocker: MockerFixture) -> None:
+    client = mocker.create_autospec(SandboxClient, instance=True)
+    machine = client.get_sandbox.return_value
+    machine.run_process = mocker.AsyncMock(
+        side_effect=[mocker.Mock(returncode=0), mocker.Mock(returncode=7, stdout=b"ok\n", stderr=b"error\xff")]
+    )
+    backend = VercelSandboxBackend(client, ref=WorkspaceRef(provider="vercel", id="test"))
+    result = await backend.run(["command"])
+    assert (result.exit_code, result.stdout, result.stderr) == (7, "ok\n", "error\ufffd")

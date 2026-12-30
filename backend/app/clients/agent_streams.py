@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import re
 from typing import TYPE_CHECKING, Protocol, cast
 
 from upstash_redis.asyncio import Redis as UpstashRedis
@@ -14,15 +13,6 @@ if TYPE_CHECKING:
 
 WATCH_TTL_SECONDS = 30
 _WATCHERS = "agents:{{{run_id}}}:watchers"
-
-
-class AgentRunCancelledError(Exception):
-    """Signal a durable cancellation without exposing transport details."""
-
-    def __init__(self, message: str = "Run stopped") -> None:
-        """Store the client-visible cancellation message."""
-        super().__init__(message)
-        self.message = message
 
 
 # A logical event can be retried after XADD but before Restate journals success.
@@ -95,8 +85,6 @@ class AgentStreamStore:
 
     async def read(self, run_id: str, cursor: str = "0-0") -> AsyncIterator[str]:
         """Replay from an exclusive cursor, polling without blocking REST calls."""
-        if re.fullmatch(r"\d+-\d+", cursor) is None:
-            raise ValueError("Invalid stream cursor")
         key = f"agents:{{{run_id}}}:events"
         while True:
             if isinstance(self.client, UpstashRedis):

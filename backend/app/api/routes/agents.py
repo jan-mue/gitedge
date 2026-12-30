@@ -104,7 +104,7 @@ async def events(
     user: CurrentUser,
     agents: AgentServiceDep,
     streams: AgentStreamsStoreDep,
-    last_event_id: Annotated[str, Header()] = "0-0",
+    last_event_id: Annotated[str, Header(pattern=r"^[0-9]{1,20}-[0-9]{1,20}$")] = "0-0",
 ) -> StreamingResponse:
     """Replay stored AG-UI protocol events from Last-Event-ID."""
     await status(run_id, user, agents)

@@ -18,12 +18,16 @@ if TYPE_CHECKING:
     from tests.unit.utils.fakes import FakeStores
 
 
-async def test_submit_rejects_models_that_are_not_available(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+@pytest.mark.parametrize("model", ["openai:gpt-4.1-mini", "opencode-zen:missing"])
+async def test_submit_rejects_models_that_are_not_available(
+    mocker: MockerFixture, fake_stores: FakeStores, model: str
+) -> None:
     mocker.patch(
         "app.services.agents.available_models",
         new=mocker.AsyncMock(return_value=["ollama:test"]),
     )
     user = User(id=uuid.uuid4())
+    await fake_stores.agent_credentials.save(user.id, "opencode-zen", "Zen", "test-key")
     conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title="Hello")
     fake_stores.agent_conversations.seed(conversation)
     service = AgentService(
@@ -37,7 +41,7 @@ async def test_submit_rejects_models_that_are_not_available(mocker: MockerFixtur
     with pytest.raises(InvalidInputError, match="Model is not configured"):
         await service.submit(
             conversation.id,
-            RunCreate(request_id=uuid.uuid4(), prompt="Hello", model="openai:gpt-4.1"),
+            RunCreate(request_id=uuid.uuid4(), prompt="Hello", model=model),
             user,
         )
 

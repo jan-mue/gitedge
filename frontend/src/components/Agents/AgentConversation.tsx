@@ -291,7 +291,7 @@ export const AgentComposer = ({
   reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
   onReasoningEffortChange: (value: ReasoningEffort) => void
-  onSend: (prompt: string) => Promise<unknown>
+  onSend: (prompt: string) => Promise<boolean>
   pending: boolean
   onStop?: () => void
   placeholder?: string
@@ -301,11 +301,11 @@ export const AgentComposer = ({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   const send = async (values: { prompt: string }) => {
+    if (!model || sending || pending) return
     setSending(true)
     setError("")
     try {
-      await onSend(values.prompt)
-      form.reset()
+      if (await onSend(values.prompt)) form.reset()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to send message")
     } finally {
@@ -426,7 +426,7 @@ const UserMessage = ({ text }: { text: string }) => {
     setTimeout(() => setCopied(false), 1500)
   }
   return (
-    <ChatMessage align="end">
+    <ChatMessage align="end" role="article" aria-label="user message">
       <MessageContent>
         <Bubble>
           <BubbleContent>{text}</BubbleContent>
@@ -694,6 +694,7 @@ export const AgentConversation = memo(function AgentConversation({
       await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
       await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     }
+    return true
   }
   const cancel = useMutation({
     ...agentsCancelRunMutation(),

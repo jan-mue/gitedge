@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import uuid
 from dataclasses import dataclass
@@ -18,12 +17,14 @@ from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 from pydantic_ai.workspaces import Workspace
 from pydantic_ai_harness.shell import Shell
-from uncalled_for import FailedDependency, resolved_dependencies
+from uncalled_for import FailedDependency, Provided
 
 from app.agents.coding import CodingAgentDeps
-from app.agents.dependencies import get_workspace_conversation_deps
+from app.agents.dependencies import AgentConversationStoreDep, RunnerSandboxDep, inject
 from app.agents.setup import SetupAgentDeps
+from app.config import Settings, settings
 from app.services.agent_runner import AgentRunnerService
+from tests.integration.agents.containers import ollama_container
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -33,7 +34,6 @@ if TYPE_CHECKING:
     from pydantic_ai.settings import ModelSettings
     from pydantic_ai.toolsets import AbstractToolset
     from pydantic_ai.workspaces import WorkspaceBackend
-    from testcontainers.community.ollama import OllamaContainer
 
     from app.schemas.agents import ReasoningEffort
 
@@ -50,27 +50,32 @@ type GitState = Callable[[uuid.UUID, str], tuple[str, str]]
 def git_state() -> Generator[GitState]:
     """Inspect a real checkpoint fork on a separate loop without changing the saved workspace."""
 
-    async def inspect(conversation_id: uuid.UUID, repository_id: str) -> tuple[str, str]:
-        async with resolved_dependencies(get_workspace_conversation_deps) as arguments:
-            for value in arguments.values():
-                if isinstance(value, FailedDependency):
-                    raise value.error
-            resources = get_workspace_conversation_deps(**arguments)
-            conversation = await resources.conversations.get(conversation_id)
-            assert conversation.snapshot_id is not None
-            machine = await AgentRunnerService.workspace_backend(
-                resources.agent.sandbox, f"verify-{uuid.uuid4()}", snapshot_id=conversation.snapshot_id
-            )
-            try:
-                workspace = Workspace(machine)
-                values = []
-                for command in (("branch", "--show-current"), ("rev-parse", "HEAD")):
-                    result = await workspace.run(["git", "-C", f"/workspace/{repository_id}", *command])
-                    assert result.exit_code == 0, result.stderr
-                    values.append(result.stdout.strip())
-                return values[0], values[1]
-            finally:
-                await AgentRunnerService.stop_workspace(machine)
+    @inject
+    async def inspect(
+        conversation_id: uuid.UUID,
+        repository_id: str,
+        conversations: AgentConversationStoreDep = Provided,
+        sandbox: RunnerSandboxDep = Provided,
+    ) -> tuple[str, str]:
+        if isinstance(conversations, FailedDependency):
+            raise conversations.error
+        if isinstance(sandbox, FailedDependency):
+            raise sandbox.error
+        conversation = await conversations.get(conversation_id)
+        assert conversation.snapshot_id is not None
+        machine = await AgentRunnerService.workspace_backend(
+            sandbox, f"verify-{uuid.uuid4()}", snapshot_id=conversation.snapshot_id
+        )
+        try:
+            workspace = Workspace(machine)
+            values = []
+            for command in (("branch", "--show-current"), ("rev-parse", "HEAD")):
+                result = await workspace.run(["git", "-C", f"/workspace/{repository_id}", *command])
+                assert result.exit_code == 0, result.stderr
+                values.append(result.stdout.strip())
+            return values[0], values[1]
+        finally:
+            await AgentRunnerService.stop_workspace(machine)
 
     with start_blocking_portal() as portal:
         yield lambda conversation_id, repository_id: portal.call(inspect, conversation_id, repository_id)
@@ -174,7 +179,7 @@ def agent_ollama_model() -> str:
 
 
 @pytest.fixture(scope="session")
-def agent_model_endpoint(request: pytest.FixtureRequest, agent_ollama_model: str) -> str:
+def agent_model_endpoint(agent_ollama_model: str) -> Generator[str]:
     """Reuse the real Ollama fixture, or an explicitly configured external model server."""
     smol = pytest.importorskip("smol")
     available, _code, reason = smol.local_availability()
@@ -188,16 +193,17 @@ def agent_model_endpoint(request: pytest.FixtureRequest, agent_ollama_model: str
             assert any(item["name"] == agent_ollama_model for item in response.json()["models"]), (
                 f"Ollama model {agent_ollama_model} is not installed"
             )
-        return endpoint.rstrip("/")
-    container: OllamaContainer = request.getfixturevalue("agent_ollama")
-    return container.get_endpoint()
+        yield endpoint.rstrip("/")
+        return
+    with ollama_container() as container:
+        container.pull_model(agent_ollama_model)
+        yield container.get_endpoint()
 
 
 @pytest.fixture(scope="session")
 def infrastructure(
-    infrastructure: dict[str, str],
     agent_model_endpoint: str,
-    agent_ollama_model: str,
+    infrastructure: dict[str, str],
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Generator[dict[str, str]]:
     """Configure real coding resources without replacing the shared backend or infrastructure."""
@@ -209,16 +215,21 @@ def infrastructure(
             await smol.AsyncMachine.delete_checkpoint(str(checkpoint), smol.ConnectOptions(target="local"))
 
     try:
-        yield {
+        env = {
             **infrastructure,
             "AGENTS_SANDBOX": "smol",
             "AGENTS_SMOL_IMAGE": os.environ.get("AGENTS_E2E_SMOL_IMAGE", "node:22.18.0-bookworm"),
             "AGENTS_SMOL_MEMORY_MB": os.environ.get("AGENTS_E2E_SMOL_MEMORY_MB", "512"),
             "AGENTS_SMOL_ALLOW_INTERNET_ACCESS": "false",
             "AGENTS_SMOL_CHECKPOINT_DIR": str(checkpoint_dir),
-            "AGENTS_OPENAI_ENDPOINTS": json.dumps({"ollama": f"{agent_model_endpoint}/v1"}),
-            "AGENTS_MODELS": json.dumps([f"ollama:{agent_ollama_model}"]),
+            "AGENTS_OLLAMA_BASE_URL": f"{agent_model_endpoint}/v1",
             "AGENTS_MAX_REQUESTS": "20",
         }
+        # The Restate handler runs in the test process, while FastAPI runs in a subprocess.
+        with pytest.MonkeyPatch.context() as patch:
+            configured = Settings.model_validate(env)
+            for name in env.keys() & Settings.model_fields.keys():
+                patch.setattr(settings, name, getattr(configured, name))
+            yield env
     finally:
         run(delete_checkpoints)

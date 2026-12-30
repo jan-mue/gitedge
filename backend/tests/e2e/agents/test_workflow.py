@@ -65,7 +65,6 @@ def failure_details(run: RunPublic) -> str:
 
 def send(page: Page, prompt: str) -> RunPublic:
     """Submit through the actual composer and retain the accepted durable run."""
-    expect(page.get_by_role("combobox", name="Model", exact=True)).not_to_have_value("")
     page.get_by_label("Message agent", exact=True).fill(prompt)
     with page.expect_response(
         lambda response: (
@@ -104,7 +103,12 @@ def finish(page: Page, app_url: str, run: RunPublic) -> RunPublic:
 
 @pytest.mark.usefixtures("logged_in_superuser")
 def test_tiny_agent_change_creates_a_gitedge_pull_request(
-    page: Page, app_url: str, backend_url: str, publication_tools: PublicationTools, git_state: GitState
+    page: Page,
+    app_url: str,
+    backend_url: str,
+    publication_tools: PublicationTools,
+    git_state: GitState,
+    agent_ollama_model: str,
 ) -> None:
     """Use real models, native compute, Git storage, and the browser; never synthesize agent results."""
     api = f"{app_url}/api/v1"
@@ -126,51 +130,37 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     catalog = page.request.get(f"{api}/agents/models", headers=headers)
     assert catalog.status == 200
     models = catalog.json()
-    expect(page.locator("#agent-model-options option")).to_have_count(len(models))
-    assert (
-        page.locator("#agent-model-options option").evaluate_all("options => options.map(option => option.value)")
-        == models
-    )
-    assert len([model for model in models if model.startswith("opencode-zen:")]) == 83
-    assert len([model for model in models if model.startswith("opencode-go:")]) == 31
-    page.get_by_role("button", name="AI credentials", exact=True).click()
-    credentials = page.get_by_role("dialog", name="AI credentials")
-    credentials.get_by_label("Provider", exact=True).click()
-    page.get_by_role("option", name="ollama", exact=True).click()
-    credentials.get_by_label("Connection label").fill("CI Ollama")
-    credentials.get_by_label("API key", exact=True).fill("ollama")
-    credentials.get_by_role("button", name="Save connection").click()
-    expect(credentials.get_by_role("button", name="Remove CI Ollama")).to_be_visible()
-    credentials.locator("form").get_by_role("button", name="Close", exact=True).click()
+    model = f"ollama:{agent_ollama_model}"
+    assert model in models
+    page.evaluate("(model) => localStorage.setItem('gitedge:agents:model', model)", model)
+    page.reload()
+    expect(page.get_by_role("button", name="Model and reasoning")).not_to_contain_text("Select model")
 
     page.get_by_role("button", name="New environment", exact=True).first.click()
-    environment = page.get_by_role("dialog", name="New environment")
-    environment.get_by_label("Name", exact=True).fill("Tiny CI environment")
+    environment = page.get_by_role("dialog", name="Create an environment")
+    environment.get_by_label("Environment name", exact=True).fill("Tiny CI environment")
     environment.get_by_role("checkbox", name=repository, exact=True).check()
     environment.get_by_label("Setup script").fill(SETUP_SCRIPT)
-    environment.get_by_label("Instructions").fill(
+    environment.get_by_label("Environment instructions").fill(
         "The supplied setup script is sufficient. No dependencies, builds, or tests are needed. "
         "If asked to edit files in a coding chat, only README.md may change."
     )
-    environment.get_by_role("button", name="Create environment").click()
-    expect(environment).not_to_be_visible()
-
-    setup_command = f"cd /workspace/{repository_id} && bash .gitedge/agents/setup.sh"
-    setup_prompt = (
-        "Verify this tiny environment by calling run_command with "
-        + json.dumps({"command": setup_command})
-        + ". After it exits with code 0 and prints AGENT_SETUP_READY, reply Ready. Do not call other tools. "
-        "This is the complete setup task. Do not inspect other files or edit anything."
-    )
-    setup = finish(page, app_url, send(page, setup_prompt))
+    with page.expect_response(
+        lambda response: response.url.endswith("/runs") and response.request.method == "POST"
+    ) as accepted:
+        environment.get_by_role("button", name="Get started").click()
+    assert accepted.value.status == 202
+    initial = RunPublic.model_validate(accepted.value.json())
+    page.wait_for_url(re.compile(rf"/agents\?conversation={initial.conversation_id}$"))
+    setup = finish(page, app_url, initial)
     environments = page.request.get(f"{api}/agents/environments", headers=headers)
     assert environments.status == 200
     ready = next(item for item in environments.json() if item["name"] == "Tiny CI environment")
     assert ready["snapshot_id"] is not None
 
     page.get_by_role("button", name="New chat", exact=True).click()
-    page.get_by_role("combobox", name="Environment", exact=True).click()
-    page.get_by_role("option", name="Tiny CI environment", exact=True).click()
+    expect(page.get_by_role("button", name="Tiny CI environment", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"{repository} · Ready")).to_be_visible()
     edit_prompt = (
         "Update README in this tiny repository. Use run_command to create AND switch to a NEW feature branch, "
         "with a descriptive name you choose yourself. Then write README.md with the heading '# Test Repository' "
@@ -278,14 +268,19 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     page.reload()
     expect(page.locator('article[aria-label="user message"]')).to_have_count(4)
 
+    chats = page.request.get(f"{api}/agents/conversations", headers=headers).json()
+    title = next(chat["title"] for chat in chats if chat["id"] == str(coding.conversation_id))
     page.get_by_role("button", name="Pin chat", exact=True).click()
+    expect(page.get_by_role("button", name="Unpin chat", exact=True)).to_be_visible()
     page.reload()
     expect(page.get_by_role("button", name="Unpin chat", exact=True)).to_be_visible()
-    page.get_by_role("textbox", name="Search chats").fill("Update README")
-    expect(page.get_by_role("button", name=re.compile("^Update README in this tiny repository"))).to_have_count(1)
-    page.get_by_role("textbox", name="Search chats").fill("not-a-chat")
-    expect(page.get_by_role("button", name=re.compile("^Update README in this tiny repository"))).to_have_count(0)
-    page.get_by_role("textbox", name="Search chats").fill("")
+    page.get_by_role("button", name="Search chats").click()
+    search = page.get_by_role("textbox", name="Search chats")
+    search.fill(title)
+    expect(page.get_by_role("button", name=title, exact=True)).to_have_count(1)
+    search.fill("not-a-chat")
+    expect(page.get_by_role("button", name=title, exact=True)).to_have_count(0)
+    search.fill("")
 
     page.goto(f"{app_url}/{repository}/pulls/{pull['number']}")
     expect(page.get_by_role("heading", name=re.compile(r"^Update README #\d+$"))).to_be_visible()
@@ -294,19 +289,11 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     expect(page.get_by_text("Agent changed this README.", exact=False).first).to_be_visible()
     expect(page.get_by_text("A second committed update.", exact=False).first).to_be_visible()
 
-    page.get_by_role("button", name=re.compile(r"^\d+ completed or failed agent runs$")).click()
-    completion = page.get_by_role("menuitem", name=re.compile("^Completed: Call the update_pull_request tool directly"))
-    expect(completion).to_be_visible(timeout=30000)
-    with page.expect_response(
-        lambda response: response.url.endswith(f"/agents/runs/{updated.id}/read") and response.request.method == "POST"
-    ) as read:
-        completion.click()
-    assert read.value.status == 204
+    # Watched runs suppress inbox notifications. Reopen through the saved conversation.
+    page.goto(f"{app_url}/agents")
+    page.get_by_role("button", name=title, exact=True).click()
     page.wait_for_url(re.compile(rf"/agents\?conversation={coding.conversation_id}$"))
     expect(page.locator('article[aria-label="user message"]')).to_have_count(4)
-    notifications = page.request.get(f"{api}/agents/notifications", headers=headers)
-    assert notifications.status == 200
-    assert str(updated.id) not in {item["id"] for item in notifications.json()}
 
     with page.expect_response(
         lambda response: (
@@ -319,7 +306,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     assert archived.value.json()["archived"] is True
     page.wait_for_url(re.compile(r"/agents$"))
     page.reload()
-    expect(page.get_by_role("button", name=re.compile("^Update README in this tiny repository"))).to_have_count(0)
+    expect(page.get_by_role("button", name=title, exact=True)).to_have_count(0)
     remaining = page.request.get(f"{api}/agents/conversations", headers=headers)
     assert remaining.status == 200
     assert str(coding.conversation_id) not in {item["id"] for item in remaining.json()}

@@ -15,7 +15,6 @@ from sqlalchemy import select
 
 from app.agents.main import restate_app, run
 from app.clients.agent_conversations import PostgresConversationStore
-from app.clients.agent_credentials import SQLAgentCredentialStore
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import SQLAgentConversationStore, SQLAgentEnvironmentStore, SQLAgentRunStore
 from app.clients.database import create_db_engine, create_session_factory
@@ -69,7 +68,7 @@ async def test_turn_status_survives_cleanup_replay(
     configured = Settings()
     for name in infrastructure.keys() & Settings.model_fields.keys():
         monkeypatch.setattr(settings, name, getattr(configured, name))
-    monkeypatch.setattr(settings, "AGENTS_OPENAI_ENDPOINTS", {"ollama": f"{agent_ollama.get_endpoint()}/v1"})
+    monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", f"{agent_ollama.get_endpoint()}/v1")
     monkeypatch.setattr(settings, "AGENTS_SMOL_CHECKPOINT_DIR", tmp_path)
     monkeypatch.setattr(settings, "AGENTS_SANDBOX", "smol")
     monkeypatch.setattr(settings, "AGENTS_SMOL_IMAGE", smol_sandbox_capability.image)
@@ -84,8 +83,6 @@ async def test_turn_status_survives_cleanup_replay(
             agent_streams = AgentStreamStore(client)
             user = await db.scalar(select(User).where(User.email == "admin@example.com"))
             assert user is not None
-            credentials = SQLAgentCredentialStore(db)
-            await credentials.save_secret(user.id, "ollama", "Replay integration", "ollama")
             conversation_store = SQLAgentConversationStore(db)
             conversations = PostgresConversationStore(conversation_store)
             environments = SQLAgentEnvironmentStore(db)
@@ -148,7 +145,7 @@ async def test_turn_status_survives_cleanup_replay(
                 assert conversation is not None
                 assert len(conversation.messages) >= 2
             else:
-                assert turn.error == "AgentRunCancelledError"
+                assert turn.error == "RunCancelled"
                 assert await runs.active_run(conversation_row.id) is None
             assert checkpoint is not None
             if outcome == "completed":

@@ -176,7 +176,7 @@ const EmptyWorkspace = ({
   onSelectEnvironment: () => void
   onCreateEnvironment: () => void
   onEditEnvironment: () => void
-  onSend: (prompt: string) => Promise<unknown>
+  onSend: (prompt: string) => Promise<boolean>
 }) => (
   <>
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-6 text-center">
@@ -264,11 +264,7 @@ export const AgentWorkspace = () => {
   const environments = useQuery(agentsEnvironmentsOptions())
   const notificationBanner = search.from === "notifications"
   const selected = conversations.data?.find((chat) => chat.id === search.conversation)
-  const currentModel = models.data?.length
-    ? models.data.includes(model ?? "")
-      ? (model as string)
-      : models.data[0]
-    : (model ?? "")
+  const currentModel = model && models.data?.includes(model) ? model : (models.data?.[0] ?? "")
   const changeModel = useCallback((value: string) => {
     setModel(value)
     localStorage.setItem("gitedge:agents:model", value)
@@ -310,7 +306,7 @@ export const AgentWorkspace = () => {
     setEnvironmentPickerOpen(true)
   }
   const startConversation = async (environment: EnvironmentPublic, kind: "setup" | "coding", prompt: string) => {
-    const title = kind === "setup" ? `Set up ${environment.name}` : prompt.slice(0, 200)
+    const title = (kind === "setup" ? `Set up ${environment.name}` : prompt).slice(0, 200)
     const chat = await createConversation.mutateAsync({
       body: { title, environment_id: environment.id, kind },
     })
@@ -330,10 +326,10 @@ export const AgentWorkspace = () => {
     }
     select(chat.id)
   }
-  const create = async (prompt: string) => {
+  const create = async (prompt: string): Promise<boolean> => {
     if (!selectedEnvironment) {
       openEnvironmentPicker()
-      return
+      return false
     }
     if (!selectedEnvironment.snapshot_id) {
       await startConversation(
@@ -341,9 +337,10 @@ export const AgentWorkspace = () => {
         "setup",
         `Set up this environment for coding. Install dependencies, run the setup script, and save reproducible setup instructions in .gitedge/agents. The user asked: ${prompt}`,
       )
-      return
+    } else {
+      await startConversation(selectedEnvironment, "coding", prompt)
     }
-    await startConversation(selectedEnvironment, "coding", prompt)
+    return true
   }
   const sidebar = (
     <ChatSidebar
@@ -421,6 +418,7 @@ export const AgentWorkspace = () => {
           error={
             conversations.error ??
             models.error ??
+            environments.error ??
             patch.error ??
             remove.error ??
             createConversation.error ??
@@ -538,11 +536,14 @@ export const AgentWorkspace = () => {
         environment={editingEnvironment}
         onCreated={(environment) => {
           chooseEnvironment(environment.id)
+          if (!currentModel) return
           void startConversation(
             environment,
             "setup",
             "Set up this environment for coding. Install dependencies, run the setup script, and save reproducible setup instructions in .gitedge/agents.",
-          )
+          ).catch(() => {
+            // WorkspaceError displays the failed mutation.
+          })
         }}
       />
       <CredentialDialog open={credentialsOpen} onOpenChange={setCredentialsOpen} />

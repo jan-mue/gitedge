@@ -2,25 +2,19 @@
 
 import inspect
 import uuid
-from collections.abc import AsyncGenerator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator  # noqa: TC003 - injector inspects provider annotations
+from contextlib import asynccontextmanager
 from functools import wraps
 from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import BackgroundTasks
-from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability
-from pydantic_ai.models import Model
 from pydantic_ai_harness.docker_container import DockerContainer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from uncalled_for import (
-    CallArgument,
     Depends,
-    FailedDependency,
     get_dependency_parameters,
-    resolved_dependencies,
     without_dependencies,
 )
 from upstash_redis.asyncio import Redis as UpstashRedis
@@ -67,10 +61,9 @@ from app.clients.stars import SQLStarStore, StarStore
 from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
-from app.schemas.agent_runs import AgentRunRequest
 from app.services.activity import ActivityService
 from app.services.agent_forge import AgentForgeService
-from app.services.agent_runner import AgentRunnerService
+from app.services.agent_runner import AgentFactory, AgentRunnerService
 from app.services.authorization import AuthorizationService
 from app.services.issues import IssueService
 from app.services.notifications import NotificationService
@@ -78,7 +71,12 @@ from app.services.pull_requests import PullRequestService
 from app.services.repositories import RepositoryService
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Callable
+
+    from pydantic_ai import Agent
+    from pydantic_ai.models import Model
+
+    from app.schemas.agent_runs import AgentRunRequest
 
 
 def inject[**P, R](function: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
@@ -228,41 +226,6 @@ def get_agent_environment_store(session: SessionDep) -> AgentEnvironmentStore:
 AgentEnvironmentStoreDep = Annotated[AgentEnvironmentStore, Depends(get_agent_environment_store)]
 
 
-def get_agent_runner_service(
-    conversations: AgentConversationStoreDep,
-    runs: AgentRunStoreDep,
-    conversation_store: ConversationStoreDep,
-    environments: AgentEnvironmentStoreDep,
-    users: UserStoreDep,
-    repositories: RepositoryStoreDep,
-    authorization: AuthorizationDep,
-    activities: ActivityStoreDep,
-    notifications: AgentNotificationServiceDep,
-    streams: StreamsDep,
-    blobs: BlobsDep,
-    sandbox: RunnerSandboxDep,
-) -> AgentRunnerService:
-    """Construct the durable run service with its call-scoped dependencies."""
-    return AgentRunnerService(
-        conversations=conversations,
-        runs=runs,
-        conversation_store=conversation_store,
-        environments=environments,
-        users=users,
-        repositories=repositories,
-        authorization=authorization,
-        activities=activities,
-        notifications=notifications,
-        streams=streams,
-        blobs=blobs,
-        sandbox=sandbox,
-    )
-
-
-AgentRunnerServiceDep = Annotated[AgentRunnerService, Depends(get_agent_runner_service)]
-
-
-AgentCredentialsDep = AgentCredentialStoreDep
 RepositoryStoreDep = Annotated[RepositoryStore, Depends(SQLRepositoryStore, db=Depends(get_session))]
 OrganizationStoreDep = Annotated[OrganizationStore, Depends(SQLOrganizationStore, db=Depends(get_session))]
 AuthorizationStoreDep = Annotated[AuthorizationStore, Depends(SQLAuthorizationStore, db=Depends(get_session))]
@@ -501,25 +464,7 @@ def get_setup_deps(blobs: BlobsDep, sandbox: SetupSandboxDep) -> SetupAgentDeps:
 SetupDepsDep = Annotated[SetupAgentDeps, Depends(get_setup_deps)]
 
 
-@dataclass(kw_only=True)
-class WorkspaceConversationDeps:
-    """Stored conversation metadata plus sandbox resources for verification tooling."""
-
-    conversations: AgentConversationStore
-    agent: SetupAgentDeps
-
-
-def get_workspace_conversation_deps(
-    conversations: AgentConversationStoreDep, agent: SetupDepsDep
-) -> WorkspaceConversationDeps:
-    """Recreate the resources needed to inspect a saved workspace image."""
-    return WorkspaceConversationDeps(conversations=conversations, agent=agent)
-
-
-RunRequestDep = Annotated[AgentRunRequest, CallArgument("request")]
-
-
-def get_forge_scope(request: RunRequestDep) -> AgentForgeScope:
+def get_forge_scope(request: AgentRunRequest) -> AgentForgeScope:
     """Construct immutable forge scope from the server-authorized turn input."""
     return AgentForgeScope(
         user_id=request.user_id,
@@ -528,62 +473,65 @@ def get_forge_scope(request: RunRequestDep) -> AgentForgeScope:
     )
 
 
-ForgeScopeDep = Annotated[AgentForgeScope, Depends(get_forge_scope)]
+def get_agent_factory(
+    credentials: AgentCredentialStoreDep,
+    setup: SetupDepsDep,
+    sandbox: CodingSandboxDep,
+    forge: ForgeDep,
+) -> AgentFactory:
+    """Share handler resources, binding identity and model only after authorization."""
+
+    @asynccontextmanager
+    async def create(request: AgentRunRequest) -> AsyncGenerator[tuple[Agent, object, Model]]:
+        async with account_model(
+            request.model, request.user_id, credentials, conversation_id=request.conversation_id
+        ) as model:
+            if request.coding:
+                coding = CodingAgentDeps(
+                    blobs=setup.blobs, sandbox=sandbox, forge=forge, forge_scope=get_forge_scope(request)
+                )
+                agent = create_coding_agent(coding, model, request.instructions)
+                yield cast("Agent", agent), coding, model
+            else:
+                yield cast("Agent", create_setup_agent(setup, model, request.instructions)), setup, model
+
+    return create
 
 
-def get_coding_deps(
-    blobs: BlobsDep, sandbox: CodingSandboxDep, forge: ForgeDep, scope: ForgeScopeDep
-) -> CodingAgentDeps:
-    """Resolve complete coding resources without creating a partially initialized run."""
-    return CodingAgentDeps(blobs=blobs, sandbox=sandbox, forge=forge, forge_scope=scope)
+AgentFactoryDep = Annotated[AgentFactory, Depends(get_agent_factory)]
 
 
-@asynccontextmanager
-async def get_run_deps(request: RunRequestDep) -> AsyncGenerator[SetupAgentDeps | CodingAgentDeps]:
-    """Resolve only the selected agent's dependency chain for the full handler lifetime."""
-    factory = get_coding_deps if request.coding else get_setup_deps
-    async with resolved_dependencies(factory, {"request": request}) as arguments:
-        for value in arguments.values():
-            if isinstance(value, FailedDependency):
-                raise value.error
-        yield factory(**arguments)
+def get_agent_runner_service(
+    conversations: AgentConversationStoreDep,
+    runs: AgentRunStoreDep,
+    conversation_store: ConversationStoreDep,
+    environments: AgentEnvironmentStoreDep,
+    users: UserStoreDep,
+    repositories: RepositoryStoreDep,
+    authorization: AuthorizationDep,
+    activities: ActivityStoreDep,
+    notifications: AgentNotificationServiceDep,
+    streams: StreamsDep,
+    blobs: BlobsDep,
+    sandbox: RunnerSandboxDep,
+    agent_factory: AgentFactoryDep,
+) -> AgentRunnerService:
+    """Construct the durable run service with its call-scoped dependencies."""
+    return AgentRunnerService(
+        conversations=conversations,
+        runs=runs,
+        conversation_store=conversation_store,
+        environments=environments,
+        users=users,
+        repositories=repositories,
+        authorization=authorization,
+        activities=activities,
+        notifications=notifications,
+        streams=streams,
+        blobs=blobs,
+        sandbox=sandbox,
+        agent_factory=agent_factory,
+    )
 
 
-@asynccontextmanager
-async def get_account_model(request: RunRequestDep, credentials: AgentCredentialStore) -> AsyncGenerator[Model]:
-    """Resolve account credentials from the trusted turn input outside the durable journal."""
-    async with account_model(
-        request.model, request.user_id, credentials, conversation_id=request.conversation_id
-    ) as model:
-        yield model
-
-
-@asynccontextmanager
-async def get_run_agent(
-    request: RunRequestDep, credentials: AgentCredentialStore
-) -> AsyncGenerator[tuple[Agent, object, Model]]:
-    """Build the selected setup or coding agent with its authorized dependencies and model."""
-    async with get_run_deps(request) as deps, get_account_model(request, credentials) as model:
-        agent = (
-            create_coding_agent(deps, model, request.instructions)
-            if isinstance(deps, CodingAgentDeps)
-            else create_setup_agent(deps, model, request.instructions)
-        )
-        yield cast("tuple[Agent, object, Model]", (agent, deps, model))
-
-
-def get_run_agent_provider(
-    credentials: AgentCredentialsDep,
-) -> Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]]:
-    """Bind credentials once for a request-scoped agent context manager."""
-
-    def provide(request: AgentRunRequest) -> AbstractAsyncContextManager[tuple[Agent, object, Model]]:
-        return get_run_agent(request, credentials)
-
-    return provide
-
-
-RunAgentDep = Annotated[
-    Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]],
-    Depends(get_run_agent_provider),
-]
+AgentRunnerServiceDep = Annotated[AgentRunnerService, Depends(get_agent_runner_service)]

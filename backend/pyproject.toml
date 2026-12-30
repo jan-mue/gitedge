@@ -187,12 +187,8 @@ ignore_names = [
     # Group: Agent session field serialized through the API
     "pinned",
     # Group: Agent and workspace serialized fields
-    "AGENT_NATIVE_PROVIDERS",
-    "AGENTS_OPENAI_ENDPOINTS",
-    "get_workspace_conversation_deps",
     "mark_read",
     "request_context",
-    "save_secret",
     "turnstile",
     # Group: RepositoryChanges TypedDict keys
     "pack_deletes",

@@ -203,3 +203,14 @@ def test_provider_and_credential_settings(
     removed = client.delete(f"{settings.API_V1_STR}/agents/credentials/opencode-zen", headers=superuser_token_headers)
     assert removed.status_code == 204
     assert fake_stores.agent_credentials.items == {}
+
+
+@pytest.mark.parametrize("cursor", ["1-", "1-2-3", "9" * 1000 + "-0"])
+def test_invalid_cursor_is_rejected_before_streaming(
+    client: TestClient, superuser_token_headers: dict[str, str], cursor: str
+) -> None:
+    response = client.get(
+        f"{settings.API_V1_STR}/agents/runs/{uuid.uuid4()}/events",
+        headers={**superuser_token_headers, "Last-Event-ID": cursor},
+    )
+    assert response.status_code == 422

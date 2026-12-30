@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path  # noqa: TC003 - Restate evaluates run_typed callback annotations
@@ -24,12 +26,12 @@ from ag_ui.core import (
 )
 from anyio import Path as AsyncPath
 from pydantic import TypeAdapter
-from pydantic_ai import AgentRunResult, AgentRunResultEvent, CancellationToken, RunContext
+from pydantic_ai import Agent, AgentRunResult, AgentRunResultEvent, CancellationToken, RunCancelled, RunContext
 from pydantic_ai.conversation import Conversation, ConversationTypeAdapter
 from pydantic_ai.conversation_store import ConversationConflict
 from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded, UserError
 from pydantic_ai.messages import AgentStreamEvent
-from pydantic_ai.models import StreamedResponse
+from pydantic_ai.models import Model, StreamedResponse
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
@@ -43,7 +45,6 @@ from restate.ext.pydantic import RestateAgent
 from app.agents.titles import generate_conversation_title
 from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates callback annotations
 from app.clients.agent_repositories import configure_git, prepare_environment
-from app.clients.agent_streams import AgentRunCancelledError
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
 from app.exceptions import ApplicationError
@@ -51,12 +52,9 @@ from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable, AsyncIterator, Callable
-    from contextlib import AbstractAsyncContextManager
+    from collections.abc import AsyncIterable, AsyncIterator
 
-    from pydantic_ai import Agent
     from pydantic_ai.messages import CapabilityEvent
-    from pydantic_ai.models import Model
 
     from app.clients.activity import ActivityStore
     from app.clients.agent_streams import AgentEventStore
@@ -68,6 +66,8 @@ if TYPE_CHECKING:
     from app.schemas.agents import ReasoningEffort
     from app.services.authorization import AuthorizationService
     from app.services.notifications import NotificationService
+
+AgentFactory = Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]]
 
 logger = logging.getLogger(__name__)
 STEP_RETRIES = restate.RunOptions(max_attempts=3)
@@ -81,7 +81,7 @@ WORKSPACE_AGENT_ERRORS = (
     NameError,
     TypeError,
     ValueError,
-    AgentRunCancelledError,
+    RunCancelled,
 )
 WORKSPACE_ERROR_CODES = {error.__name__ for error in WORKSPACE_AGENT_ERRORS}
 
@@ -166,6 +166,7 @@ class AgentRunnerService:
         streams: AgentEventStore,
         blobs: BlobStorageClient,
         sandbox: object,
+        agent_factory: AgentFactory,
     ) -> None:
         """Bind the persistence, authorization, event stream, sandbox, and notification dependencies."""
         self.conversations = conversations
@@ -180,17 +181,17 @@ class AgentRunnerService:
         self.streams = streams
         self.blobs = blobs
         self.sandbox = sandbox
+        self.agent_factory = agent_factory
 
     async def notify_terminal_run(
         self,
-        streams: AgentEventStore,
         agent_run: AgentRun,
         conversation: AgentConversation,
         *,
         failed: bool,
     ) -> None:
         """Notify only when no browser is attached to the live run."""
-        if await streams.watching(str(agent_run.id)):
+        if await self.streams.watching(str(agent_run.id)):
             return
         user = await self.users.find(conversation.user_id)
         if user is None:
@@ -214,7 +215,6 @@ class AgentRunnerService:
         self,
         ctx: restate.Context,
         run_id: str,
-        run_agent: Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]],
     ) -> str:
         """Authorize and execute one setup or coding workspace run."""
         agent_run = await self.runs.find(uuid.UUID(run_id))
@@ -255,7 +255,11 @@ class AgentRunnerService:
                 "repositories": [str(item) for item in members],
             }
 
-        data = await ctx.run_typed("load authorized run", load_input, STEP_RETRIES)
+        try:
+            data = await ctx.run_typed("load authorized run", load_input, STEP_RETRIES)
+        except restate.TerminalError as error:
+            await self._record_failure(ctx, agent_run, failure_code(error))
+            return run_id
         if data["status"] in {"completed", "failed", "cancelled"}:
             return run_id
         conversation = ConversationTypeAdapter.validate_json(data["conversation"])
@@ -277,16 +281,25 @@ class AgentRunnerService:
             agent_run=agent_run,
             conversation_row=conversation_row,
             environment_id=uuid.UUID(data["environment_id"]),
-            members=members,
             request=request,
             conversation=conversation,
             snapshot=data["snapshot"],
             setup=data["setup"],
             script=data["script"],
-            instructions=data["instructions"],
             author_name=data["author_name"],
             author_email=data["author_email"],
-            run_agent=run_agent,
+        )
+
+    async def _record_failure(self, ctx: restate.Context, agent_run: AgentRun, code: str) -> None:
+        """End both the database run and the browser stream, including preflight failures."""
+        run_id = str(agent_run.id)
+        await ctx.run_typed("save failed run", partial(self.runs.fail, agent_run, code), STEP_RETRIES)
+        message = "Agent run cancelled" if code == "RunCancelled" else "Agent run failed"
+        failure = RunErrorEvent(message=message, code=code)
+        await ctx.run_typed(
+            "publish failed run",
+            partial(self.streams.append, run_id, "terminal", failure.model_dump_json(by_alias=True)),
+            STEP_RETRIES,
         )
 
     async def run_workspace(
@@ -297,29 +310,22 @@ class AgentRunnerService:
         agent_run: AgentRun,
         conversation_row: AgentConversation,
         environment_id: uuid.UUID,
-        members: list[uuid.UUID],
         request: AgentRunRequest,
         conversation: Conversation,
         snapshot: str | None,
         setup: bool,
         script: str,
-        instructions: str,
         author_name: str,
         author_email: str,
-        run_agent: Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]],
     ) -> str:
         """Prepare a sandbox, execute setup/coding, and durably publish its lifecycle."""
         machine: WorkspaceBackend | None = None
-
-        async def notify_completed_run() -> None:
-            await self.notify_terminal_run(self.streams, agent_run, conversation_row, failed=False)
-
-        async def notify_failed_run() -> None:
-            await self.notify_terminal_run(self.streams, agent_run, conversation_row, failed=True)
+        members = request.repository_ids
+        instructions = request.instructions
 
         try:
-            if await self.streams.cancelled(run_id):
-                raise AgentRunCancelledError("Run stopped")
+            if await ctx.run_typed("check cancellation", partial(self.streams.cancelled, run_id), STEP_RETRIES):
+                raise RunCancelled("Run stopped")
             started = RunStartedEvent(thread_id=str(conversation_row.id), run_id=run_id)
             await ctx.run_typed(
                 "publish started run",
@@ -352,13 +358,12 @@ class AgentRunnerService:
                     try:
                         done, _ = await asyncio.wait({command_task, stop_task}, return_when=asyncio.FIRST_COMPLETED)
                         if stop_task in done and stop_task.result():
-                            command_task.cancel()
-                            await asyncio.gather(command_task, return_exceptions=True)
-                            raise AgentRunCancelledError("Run stopped")
+                            raise restate.TerminalError("RunCancelled")
                         result = await command_task
                     finally:
+                        command_task.cancel()
                         stop_task.cancel()
-                        await asyncio.gather(stop_task, return_exceptions=True)
+                        await asyncio.gather(command_task, stop_task, return_exceptions=True)
                     command_id = str(uuid.uuid5(NAMESPACE_URL, f"setup:{run_id}:{command}"))
                     for stream, chunk in (("stdout", result.stdout), ("stderr", result.stderr)):
                         if chunk:
@@ -403,7 +408,7 @@ class AgentRunnerService:
                 + ". Before changing a repository, read its AGENTS.md and .gitedge/agents/instructions.md."
             )
             agent_request = request.model_copy(update={"instructions": final_instructions})
-            async with run_agent(agent_request) as (agent, deps, model):
+            async with self.agent_factory(agent_request) as (agent, deps, model):
                 result = await self.run_agent(
                     agent,
                     deps,
@@ -446,33 +451,12 @@ class AgentRunnerService:
                     await self.runs.finish(agent_run)
 
                 await ctx.run_typed("save completed run", save_completed_run, STEP_RETRIES)
-            await ctx.run_typed("stop sandbox", partial(self.stop_workspace, machine), STEP_RETRIES)
-            event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
-            await ctx.run_typed(
-                "publish completed run",
-                partial(self.streams.append, run_id, "terminal", event.model_dump_json(by_alias=True)),
-                STEP_RETRIES,
-            )
-            try:
-                await ctx.run_typed("notify completed run", notify_completed_run, STEP_RETRIES)
-            except restate.TerminalError as notify_error:
-                logger.warning("Unable to notify completed run %s: %s", run_id, notify_error)
-            return run_id
         except WORKSPACE_AGENT_ERRORS as error:
             logger.warning("Workspace run %s failed (%s)", run_id, type(error).__name__)
             code = failure_code(error)
-            await ctx.run_typed("save failed run", partial(self.runs.fail, agent_run, code), STEP_RETRIES)
-            failure = RunErrorEvent(message="Agent run failed", code=code)
-            await ctx.run_typed(
-                "publish failed run",
-                partial(self.streams.append, run_id, "terminal", failure.model_dump_json(by_alias=True)),
-                STEP_RETRIES,
-            )
-            if not isinstance(error, AgentRunCancelledError):
-                try:
-                    await ctx.run_typed("notify failed run", notify_failed_run, STEP_RETRIES)
-                except restate.TerminalError as notify_error:
-                    logger.warning("Unable to notify failed run %s: %s", run_id, notify_error)
+            await self._record_failure(ctx, agent_run, code)
+            if code != "RunCancelled":
+                await self._notify(ctx, agent_run, conversation_row, failed=True)
             if machine is not None:
                 try:
                     checkpoint = await ctx.run_typed(
@@ -490,6 +474,33 @@ class AgentRunnerService:
                 except WORKSPACE_AGENT_ERRORS as cleanup_error:
                     logger.warning("Unable to stop failed sandbox for %s (%s)", run_id, type(cleanup_error).__name__)
             return run_id
+
+        try:
+            await ctx.run_typed("stop sandbox", partial(self.stop_workspace, machine), STEP_RETRIES)
+        except WORKSPACE_AGENT_ERRORS as cleanup_error:
+            logger.warning("Unable to stop completed sandbox for %s (%s)", run_id, type(cleanup_error).__name__)
+        event = RunFinishedEvent(thread_id=str(conversation_row.id), run_id=run_id)
+        await ctx.run_typed(
+            "publish completed run",
+            partial(self.streams.append, run_id, "terminal", event.model_dump_json(by_alias=True)),
+            STEP_RETRIES,
+        )
+        await self._notify(ctx, agent_run, conversation_row, failed=False)
+        return run_id
+
+    async def _notify(
+        self, ctx: restate.Context, agent_run: AgentRun, conversation: AgentConversation, *, failed: bool
+    ) -> None:
+        """A notification failure must not change an already committed outcome."""
+
+        async def notify() -> None:
+            await self.notify_terminal_run(agent_run, conversation, failed=failed)
+
+        outcome = "failed" if failed else "completed"
+        try:
+            await ctx.run_typed(f"notify {outcome} run", notify, STEP_RETRIES)
+        except restate.TerminalError as error:
+            logger.warning("Unable to notify %s run %s: %s", outcome, agent_run.id, error)
 
     @staticmethod
     async def workspace_backend(
