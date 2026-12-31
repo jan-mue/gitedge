@@ -18,7 +18,7 @@ interface PostAction {
   state: Environment
 }
 
-export interface ActionRequest {
+interface ActionRequest {
   step: ActionStep
   scope: ExecutionScope
   environment: Environment
