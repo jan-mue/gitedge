@@ -11,7 +11,7 @@ const metadataSchema = z.object({
   size: z.string(),
   createdAt: z.string(),
 })
-export type ArtifactMetadata = z.infer<typeof metadataSchema>
+type ArtifactMetadata = z.infer<typeof metadataSchema>
 
 export class ArtifactStore {
   private restoration: Promise<void> | undefined

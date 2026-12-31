@@ -38,7 +38,6 @@ const preview: Preview = {
     backgrounds: { disable: true },
     docs: { container: ThemedDocsContainer },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
-    options: { storySort: { order: ["Foundations", "Components", "Patterns"] } },
   },
 }
 export default preview

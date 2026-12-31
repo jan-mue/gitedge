@@ -1,8 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"
-import { useState } from "react"
-import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { usersCreateUserMutation, usersReadUsersQueryKey } from "@/client/@tanstack/react-query.gen"
 import { UserFormFields } from "@/components/Admin/UserFormFields"
@@ -18,6 +16,7 @@ import {
   Form,
 } from "@/components/design-system"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useDialogForm } from "@/hooks/useDialogForm"
 import { handleError, passwordSchema } from "@/utils"
 
 const formSchema = z
@@ -37,14 +36,11 @@ const formSchema = z
 type FormData = z.infer<typeof formSchema>
 
 const AddUser = () => {
-  const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
 
-  const form = useForm<FormData>({
+  const { form, isOpen, setIsOpen } = useDialogForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
-    criteriaMode: "all",
     defaultValues: {
       email: "",
       display_name: "",
