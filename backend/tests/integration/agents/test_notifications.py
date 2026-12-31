@@ -101,8 +101,8 @@ async def test_restate_agent_only_notifies_background_runs(
         runs = {
             run.id: run for run in await db.scalars(select(AgentRun).where(AgentRun.conversation_id == conversation_id))
         }
-        assert runs[watched_run_id].status == "completed"
-        assert runs[background_run_id].status == "completed"
+        for run_id in (watched_run_id, background_run_id):
+            assert runs[run_id].status == "completed", runs[run_id].error
         notifications = list(
             await db.scalars(
                 select(Notification)
