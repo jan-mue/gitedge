@@ -6,11 +6,17 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 from pydantic_ai.capabilities import AbstractCapability
-from pydantic_ai.workspaces import CommandResult, SupportsCommands, WorkspaceBackend, WorkspaceRef
+from pydantic_ai.workspaces import (
+    CommandResult,
+    SupportsCommands,
+    SupportsRunInDirectory,
+    WorkspaceBackend,
+    WorkspaceRef,
+)
 from vercel.sandbox import SnapshotSource
 
 from app.config import settings
-from app.sandboxes import shell_command, validate_timeout
+from app.sandboxes import command_argv, validate_timeout
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -20,7 +26,7 @@ if TYPE_CHECKING:
     from vercel.sandbox import Sandbox, SandboxClient
 
 
-class VercelSandboxBackend(WorkspaceBackend, SupportsCommands):
+class VercelSandboxBackend(WorkspaceBackend, SupportsCommands, SupportsRunInDirectory):
     """Use an injected standalone SDK client for native sandbox operations."""
 
     def __init__(
@@ -60,7 +66,7 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands):
                         execution_time_limit=settings.AGENTS_SANDBOX_TIMEOUT,
                     )
                     self._ref = WorkspaceRef(provider="vercel", id=self.name)
-                result = await self.machine.run_process(
+                result = await self.machine.run_command(
                     "mkdir", ["-p", "/workspace", "/opt/gitedge"], capture_output=True, sudo=True
                 )
                 if result.returncode:
@@ -81,11 +87,23 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands):
         env: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> CommandResult:
+        return await self.run_in_directory(command, cwd="/workspace", shell=shell, env=env, timeout=timeout)
+
+    @override
+    async def run_in_directory(
+        self,
+        command: WorkspaceCommand,
+        *,
+        cwd: str,
+        shell: bool = False,
+        env: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> CommandResult:
         validate_timeout(timeout)
-        script = shell_command(command, shell=shell, env=env)
+        program, *args = command_argv(command, shell=shell, env=env)
         machine = await self.get_sandbox()
-        result = await machine.run_process(
-            "/bin/sh", ["-c", script], capture_output=True, kill_after=timeout, sudo=True
+        result = await machine.run_command(
+            program, args, cwd=cwd, env=env, capture_output=True, kill_after=timeout, sudo=True
         )
         return CommandResult(
             exit_code=result.returncode,

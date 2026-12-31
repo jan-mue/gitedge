@@ -252,12 +252,21 @@ async def test_handler_without_dependencies_retains_normal_defaults() -> None:
     assert inspect.signature(handler).return_annotation is str
 
 
-async def test_vercel_command_decodes_binary_output(mocker: MockerFixture) -> None:
+@pytest.mark.parametrize("cwd", [None, "/workspace/repo with spaces"])
+async def test_vercel_command_decodes_binary_output(mocker: MockerFixture, cwd: str | None) -> None:
     client = mocker.create_autospec(SandboxClient, instance=True)
     machine = client.get_sandbox.return_value
-    machine.run_process = mocker.AsyncMock(
+    machine.run_command = mocker.AsyncMock(
         side_effect=[mocker.Mock(returncode=0), mocker.Mock(returncode=7, stdout=b"ok\n", stderr=b"error\xff")]
     )
     backend = VercelSandboxBackend(client, ref=WorkspaceRef(provider="vercel", id="test"))
-    result = await backend.run(["command"])
+    env = {"GREETING": "hello world"}
+    command = ["printf", "%s", "$GREETING"]
+    if cwd is None:
+        result = await backend.run(command, env=env, timeout=5)
+    else:
+        result = await backend.run_in_directory(command, cwd=cwd, env=env, timeout=5)
+    machine.run_command.assert_awaited_with(
+        "printf", ["%s", "$GREETING"], cwd=cwd or "/workspace", env=env, capture_output=True, kill_after=5, sudo=True
+    )
     assert (result.exit_code, result.stdout, result.stderr) == (7, "ok\n", "error\ufffd")

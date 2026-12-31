@@ -44,7 +44,7 @@ from restate.ext.pydantic import RestateAgent
 
 from app.agents.titles import generate_conversation_title
 from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates callback annotations
-from app.clients.agent_repositories import configure_git, prepare_environment
+from app.clients.agent_repositories import configure_git, prepare_environment, run_setup_script
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
 from app.exceptions import ApplicationError
@@ -348,12 +348,9 @@ class AgentRunnerService:
                 machine = await self.workspace_backend(self.sandbox, f"gitedge-{run_id}", ref=WorkspaceRef(**saved_ref))
             setup_results: list[dict[str, str | int]] = []
             if setup:
-                setup_workspace = Workspace(machine)
 
-                async def setup_command(command: str) -> CommandResult:
-                    command_task = asyncio.create_task(
-                        setup_workspace.run(command, shell=True, timeout=900)  # noqa: S604 - isolated setup script
-                    )
+                async def setup_command(workspace: Workspace, root: str) -> CommandResult:
+                    command_task = asyncio.create_task(run_setup_script(workspace, root))
                     stop_task = asyncio.create_task(self.streams.wait_cancelled(run_id))
                     try:
                         done, _ = await asyncio.wait({command_task, stop_task}, return_when=asyncio.FIRST_COMPLETED)
@@ -364,7 +361,7 @@ class AgentRunnerService:
                         command_task.cancel()
                         stop_task.cancel()
                         await asyncio.gather(command_task, stop_task, return_exceptions=True)
-                    command_id = str(uuid.uuid5(NAMESPACE_URL, f"setup:{run_id}:{command}"))
+                    command_id = str(uuid.uuid5(NAMESPACE_URL, f"setup:{run_id}:{root}"))
                     for stream, chunk in (("stdout", result.stdout), ("stderr", result.stderr)):
                         if chunk:
                             event = CustomEvent(

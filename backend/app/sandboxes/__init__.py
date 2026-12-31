@@ -2,7 +2,6 @@
 
 import math
 import re
-import shlex
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -11,8 +10,8 @@ if TYPE_CHECKING:
     from pydantic_ai.workspaces import WorkspaceCommand
 
 
-def shell_command(command: WorkspaceCommand, *, shell: bool, env: Mapping[str, str] | None) -> str:
-    """Quote argv and explicit environment values for provider shell APIs."""
+def command_argv(command: WorkspaceCommand, *, shell: bool, env: Mapping[str, str] | None) -> list[str]:
+    """Use a shell only for explicit shell commands."""
     if isinstance(command, str) != shell:
         raise TypeError("String commands require shell=True; argv commands require shell=False")
     if not isinstance(command, str) and not command:
@@ -20,9 +19,7 @@ def shell_command(command: WorkspaceCommand, *, shell: bool, env: Mapping[str, s
     environment = env or {}
     if any(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) is None for key in environment):
         raise ValueError("Invalid environment variable name")
-    script = command if isinstance(command, str) else shlex.join(command)
-    assignments = shlex.join([f"{key}={value}" for key, value in environment.items()])
-    return f"cd /workspace && exec env {assignments} /bin/sh -c {shlex.quote(script)} </dev/null"
+    return ["/bin/sh", "-c", command] if isinstance(command, str) else list(command)
 
 
 def validate_timeout(timeout: float | None) -> None:
