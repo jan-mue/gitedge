@@ -118,6 +118,22 @@ class PostgresConversationStore(ConversationStore):
         entity = await self.conversations.find_message(key)
         if entity is None:
             raise LookupError(entry_id)
+        return self._entry(entity)
+
+    @override
+    async def read_history(self, head_id: str | None, *, limit: int | None = None) -> list[ConversationEntry]:
+        """Read the selected branch in one query, including any shared fork ancestors."""
+        if head_id is None or (limit is not None and limit <= 0):
+            return []
+        messages = await self.conversations.find_message_history(conversation_uuid(head_id), limit=limit)
+        if not messages:
+            raise LookupError(head_id)
+        if (limit is None or len(messages) < limit) and messages[0].parent_id is not None:
+            raise LookupError(str(messages[0].parent_id))
+        return [self._entry(message) for message in messages]
+
+    @staticmethod
+    def _entry(entity: AgentConversationMessage) -> ConversationEntry:
         return ConversationEntry(
             id=str(entity.id),
             parent_id=str(entity.parent_id) if entity.parent_id is not None else None,

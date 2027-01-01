@@ -5,7 +5,7 @@ from abc import abstractmethod
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast, override
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
@@ -79,6 +79,30 @@ class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversati
             select(AgentConversationMessage)
             .where(AgentConversationMessage.id == key)
             .execution_options(populate_existing=True)
+        )
+
+    async def find_message_history(
+        self, head_id: uuid.UUID, *, limit: int | None = None
+    ) -> list[AgentConversationMessage]:
+        """Read the head's ancestor chain in chronological order with one query."""
+        history = (
+            select(AgentConversationMessage.id, AgentConversationMessage.parent_id, literal(0).label("depth"))
+            .where(AgentConversationMessage.id == head_id)
+            .cte(recursive=True)
+        )
+        parents = select(
+            AgentConversationMessage.id, AgentConversationMessage.parent_id, (history.c.depth + 1).label("depth")
+        ).join(history, AgentConversationMessage.id == history.c.parent_id)
+        if limit is not None:
+            parents = parents.where(history.c.depth < limit - 1)
+        history = history.union_all(parents)
+        return list(
+            await self.db.scalars(
+                select(AgentConversationMessage)
+                .join(history, AgentConversationMessage.id == history.c.id)
+                .order_by(history.c.depth.desc())
+                .execution_options(populate_existing=True)
+            )
         )
 
     async def write_record(
