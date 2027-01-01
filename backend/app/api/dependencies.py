@@ -22,7 +22,6 @@ from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
 from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
-from app.clients.agent_repositories import AgentRepositoryClient
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
     AgentConversationStore,
@@ -63,6 +62,7 @@ from app.config import settings
 from app.entities.users import User
 from app.exceptions import AuthenticationError, InvalidPersonalAccessTokenError, PermissionDeniedError
 from app.permissions import account_can
+from app.schemas import agent_git
 from app.schemas.token import TokenPayload
 from app.services.activity import ActivityService
 from app.services.agents import AgentService
@@ -170,7 +170,6 @@ def get_agent_service(
     workspaces: AgentEnvironmentStoreDep,
     repositories: RepositoryStoreDep,
     authorization: AuthorizationServiceDep,
-    sources: AgentSourcesDep,
 ) -> AgentService:
     """Wire agent stores using request-scoped dependencies."""
     return AgentService(
@@ -183,7 +182,6 @@ def get_agent_service(
         workspaces=workspaces,
         repositories=repositories,
         authorization=authorization,
-        sources=sources,
     )
 
 
@@ -481,16 +479,6 @@ def get_git_client(
 
 
 GitClientDep = Annotated[GitClient, Depends(get_git_client)]
-
-
-def get_agent_sources(
-    git: GitClientDep, repositories: RepositoryStoreDep, blobs: BlobStorageClientDep
-) -> AgentRepositoryClient:
-    """Publish credential-free repository bundles for workspace runs."""
-    return AgentRepositoryClient(git, repositories, blobs)
-
-
-AgentSourcesDep = Annotated[AgentRepositoryClient, Depends(get_agent_sources)]
 
 
 def get_repository_service(
@@ -944,15 +932,20 @@ async def get_git_user(
     """Authenticate Git credentials; the permission dependency enforces the operation."""
     if sum(value is not None for value in (presented_key, bearer, basic)) > 1:
         raise InvalidPersonalAccessTokenError()
+    if bearer is not None and bearer.startswith("gitedge_pat_"):
+        presented_key = bearer
     if presented_key is not None:
         authenticated = await tokens.authenticate(presented_key)
         request.state.personal_access_token = authenticated
         return authenticated.user
     if bearer is not None:
-        if bearer.startswith("gitedge_pat_"):
-            authenticated = await tokens.authenticate(bearer)
-            request.state.personal_access_token = authenticated
-            return authenticated.user
+        if bearer.startswith(agent_git.PREFIX):
+            grant = agent_git.AgentGitToken.decode(bearer)
+            user = await users.find(grant.user_id)
+            if user is None or not user.is_active:
+                raise InvalidPersonalAccessTokenError()
+            request.state.agent_git = grant
+            return user
         return await get_current_user(users, bearer)
     if basic is not None:
         if basic.password.startswith("gitedge_pat_"):

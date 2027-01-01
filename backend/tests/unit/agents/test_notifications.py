@@ -31,7 +31,6 @@ def runner(fake_stores: FakeStores, notifications: NotificationService, mocker: 
         activities=fake_stores.activity,
         notifications=notifications,
         streams=fake_stores.agent_events,
-        blobs=fake_stores.blob,
         sandbox=mocker.Mock(),
         agent_factory=mocker.Mock(),
     )

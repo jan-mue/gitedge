@@ -69,9 +69,7 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands, SupportsRunInDire
                         execution_time_limit=settings.AGENTS_SANDBOX_TIMEOUT,
                     )
                     self._ref = WorkspaceRef(provider="vercel", id=self.name)
-                result = await self.machine.run_command(
-                    "mkdir", ["-p", "/workspace", "/opt/gitedge"], capture_output=True, sudo=True
-                )
+                result = await self.machine.run_command("mkdir", ["-p", "/workspace"], capture_output=True, sudo=True)
                 if result.returncode:
                     raise RuntimeError(result.stderr)
             return self.machine

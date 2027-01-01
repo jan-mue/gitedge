@@ -1,15 +1,19 @@
 """Exercise workspace operations in temporary Git repositories without a sandbox service."""
 
+import uuid
 from typing import TYPE_CHECKING
 
 import pytest
 from pydantic_ai.workspaces import LocalWorkspaceBackend, Workspace
 
-from app.clients.agent_repositories import create_branch_bundle, prepare_repository, run_setup_script
+from app.clients.agent_repositories import SandboxGit, run_setup_script
+from app.entities.repositories import Repository
 from app.exceptions import ConflictError, InvalidInputError
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 
 @pytest.fixture
@@ -25,60 +29,74 @@ async def git(workspace: Workspace, root: str, *args: str) -> str:
     return result.stdout.strip()
 
 
-async def test_prepare_empty_repository_preserves_work_on_retry(workspace: Workspace) -> None:
-    root = "new repo"
-    await prepare_repository(workspace, root, default_branch="release/$version")
-    assert await git(workspace, root, "branch", "--show-current") == "release/$version"
-    initial = await git(workspace, root, "rev-parse", "HEAD")
-    await workspace.write_text(f"{root}/work", "unfinished")
-    await prepare_repository(workspace, root, default_branch="release/$version")
-    assert await git(workspace, root, "rev-parse", "HEAD") == initial
-    assert await workspace.read_text(f"{root}/work") == "unfinished"
+@pytest.fixture
+async def repo(workspace: Workspace, tmp_path: Path, mocker: MockerFixture) -> SandboxGit:
+    remote = tmp_path / "remote.git"
+    await git(workspace, ".", "init", "--bare", "-b", "main", str(remote))
+    mocker.patch.object(SandboxGit, "root", str(tmp_path / "working tree"))
+    mocker.patch.object(SandboxGit, "url", remote.as_uri())
+    repository = Repository(id=uuid.uuid4(), name="repo", owner_id=uuid.uuid4(), default_branch="main")
+    return SandboxGit(workspace, repository, repository.owner_id)
 
 
-async def test_prepare_and_publish_only_committed_changes(workspace: Workspace, tmp_path: Path) -> None:
-    await prepare_repository(workspace, "source")
-    bundle = str(tmp_path / "source bundle")
-    await git(workspace, "source", "bundle", "create", bundle, "--all")
-    root = "clone with spaces"
-    await workspace.write_text(f"{bundle}.clone/partial", "interrupted clone")
-    await prepare_repository(workspace, root, bundle=bundle)
+async def test_prepare_empty_repository_preserves_work_on_retry(repo: SandboxGit) -> None:
+    repo.repository.default_branch = "release/$version"
+    await repo.clone()
+    assert await repo.git("branch", "--show-current") == "release/$version"
+    initial = await repo.git("rev-parse", "HEAD")
+    await repo.workspace.write_text(f"{repo.root}/work", "unfinished")
+    await repo.clone()
+    assert await repo.git("rev-parse", "HEAD") == initial
+    assert await repo.workspace.read_text(f"{repo.root}/work") == "unfinished"
 
+
+async def test_clone_push_pull_and_preserve_uncommitted_work(repo: SandboxGit, workspace: Workspace) -> None:
+    root = repo.root
+    await workspace.write_text(f"{root}.clone/partial", "interrupted clone")
+    await repo.clone()
+    await repo.git("push", "origin", "main")
+    assert await repo.git("remote", "get-url", "origin") == repo.url
+    assert "gitedge_git_" not in await workspace.read_text(f"{root}/.git/config")
     branch = "feature/$change"
-    artifact = str(tmp_path / "published bundle")
-    await git(workspace, root, "switch", "-c", branch)
+    await repo.git("switch", "-c", branch)
     with pytest.raises(ConflictError, match="no coding changes"):
-        await create_branch_bundle(workspace, root, "main", branch, artifact)
-    assert not await workspace.exists(artifact)
-
+        await repo.push(branch, "main")
     await workspace.write_text(f"{root}/file", "committed")
-    await git(workspace, root, "add", "file")
+    await repo.git("add", "file")
     await git(workspace, root, "commit", "-m", "Change")
     await workspace.write_text(f"{root}/file", "unfinished")
-    contents = await create_branch_bundle(workspace, root, "main", branch, artifact)
-    assert contents == await workspace.read_bytes(artifact)
-    head = await git(workspace, root, "rev-parse", "HEAD")
-    assert await git(workspace, root, "bundle", "list-heads", artifact) == f"{head} refs/heads/{branch}"
+    await repo.push(branch, "main")
+    await repo.push(branch, "main")
+    head = await repo.git("rev-parse", "HEAD")
     assert await workspace.read_text(f"{root}/file") == "unfinished"
+    await repo.git("restore", "file")
+    await repo.git("switch", "main")
+    await repo.pull(branch)
+    assert await repo.git("rev-parse", "HEAD") == head
+    assert await workspace.read_text(f"{root}/file") == "committed"
 
 
-async def test_publication_rejects_setup_metadata_even_after_removal(workspace: Workspace, tmp_path: Path) -> None:
-    root = "repo"
-    artifact = str(tmp_path / "bundle")
-    await prepare_repository(workspace, root)
-    await git(workspace, root, "update-ref", "refs/remotes/origin/main", "HEAD")
-    await git(workspace, root, "switch", "-c", "feature")
+@pytest.mark.parametrize("branch", ["", "-option", "agents/../main", "invalid branch", "main", "base", "a:b"])
+async def test_reject_invalid_or_protected_branches(repo: SandboxGit, branch: str) -> None:
+    with pytest.raises(InvalidInputError):
+        await repo.push(branch, "base")
+
+
+async def test_publication_rejects_setup_metadata_even_after_removal(repo: SandboxGit, workspace: Workspace) -> None:
+    root = repo.root
+    await repo.clone()
+    await repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    await repo.git("switch", "-c", "feature")
     await workspace.write_text(f"{root}/.gitedge/agents/instructions.md", "private setup")
     await git(workspace, root, "add", ".gitedge")
     await git(workspace, root, "commit", "-m", "Include setup metadata")
     with pytest.raises(InvalidInputError, match="Setup metadata"):
-        await create_branch_bundle(workspace, root, "main", "feature", artifact)
+        await repo.push("feature", "main")
 
     await git(workspace, root, "rm", "-r", ".gitedge")
     await git(workspace, root, "commit", "-m", "Remove setup metadata")
     with pytest.raises(InvalidInputError, match="Setup metadata"):
-        await create_branch_bundle(workspace, root, "main", "feature", artifact)
-    assert not await workspace.exists(artifact)
+        await repo.push("feature", "main")
 
 
 async def test_optional_setup_runs_from_repository_root(workspace: Workspace, tmp_path: Path) -> None:

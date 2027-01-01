@@ -10,14 +10,11 @@ from app.sandboxes.vercel import VercelSandbox
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from tests.unit.utils.fakes import FakeStores
 
-
-def test_coding_agent_uses_coding_deps_and_required_forge_scope(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+def test_coding_agent_uses_coding_deps_and_required_forge_scope(mocker: MockerFixture) -> None:
     client = mocker.create_autospec(SandboxClient, instance=True)
     scope = AgentForgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
     deps = CodingAgentDeps(
-        blobs=fake_stores.blob,
         sandbox=VercelSandbox(client=client),
         forge=mocker.Mock(),
         forge_scope=scope,

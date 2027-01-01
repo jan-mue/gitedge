@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from pydantic_ai.capabilities import AbstractCapability
     from pydantic_ai.models import Model
 
-    from app.clients.blob_storage import BlobStorageClient
     from app.services.agent_forge import AgentForgeService
 
 
@@ -34,7 +33,6 @@ class AgentForgeScope:
 class CodingAgentDeps:
     """Coding-only dependencies always include authorized forge access."""
 
-    blobs: BlobStorageClient
     sandbox: AbstractCapability[CodingAgentDeps]
     forge: AgentForgeService
     forge_scope: AgentForgeScope

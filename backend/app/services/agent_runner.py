@@ -59,7 +59,6 @@ if TYPE_CHECKING:
     from app.clients.activity import ActivityStore
     from app.clients.agent_streams import AgentEventStore
     from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
-    from app.clients.blob_storage import BlobStorageClient
     from app.clients.repositories import RepositoryStore
     from app.clients.users import UserStore
     from app.entities.agents import AgentConversation, AgentRun
@@ -164,7 +163,6 @@ class AgentRunnerService:
         activities: ActivityStore,
         notifications: NotificationService,
         streams: AgentEventStore,
-        blobs: BlobStorageClient,
         sandbox: object,
         agent_factory: AgentFactory,
     ) -> None:
@@ -179,7 +177,6 @@ class AgentRunnerService:
         self.activities = activities
         self.notifications = notifications
         self.streams = streams
-        self.blobs = blobs
         self.sandbox = sandbox
         self.agent_factory = agent_factory
 
@@ -246,7 +243,6 @@ class AgentRunnerService:
                 "user_id": str(user.id),
                 "author_name": user.display_name or user.name,
                 "author_email": str(user.email),
-                "environment_id": str(environment.id),
                 "snapshot": conversation_row.snapshot_id or environment.snapshot_id,
                 "setup": conversation_row.kind == "setup" and not conversation.messages,
                 "script": environment.setup_script,
@@ -280,7 +276,6 @@ class AgentRunnerService:
             run_id,
             agent_run=agent_run,
             conversation_row=conversation_row,
-            environment_id=uuid.UUID(data["environment_id"]),
             request=request,
             conversation=conversation,
             snapshot=data["snapshot"],
@@ -309,7 +304,6 @@ class AgentRunnerService:
         *,
         agent_run: AgentRun,
         conversation_row: AgentConversation,
-        environment_id: uuid.UUID,
         request: AgentRunRequest,
         conversation: Conversation,
         snapshot: str | None,
@@ -378,8 +372,8 @@ class AgentRunnerService:
                     partial(
                         prepare_environment,
                         machine,
-                        self.blobs,
-                        environment_id,
+                        self.repositories,
+                        request.user_id,
                         members,
                         script,
                         instructions,

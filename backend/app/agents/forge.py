@@ -30,6 +30,15 @@ tools = FunctionToolset[ForgeDeps](id="gitedge_forge")
 
 
 @tools.tool
+async def pull_branch(ctx: RunContext[ForgeDeps], repository: str, branch: str) -> str:
+    """Fast-forward the current checkout from a branch of a selected owner/name repository."""
+    try:
+        return await ctx.deps.forge.pull_branch(ctx.deps.forge_scope, ctx.workspace, repository, branch)
+    except ApplicationError as error:
+        raise ModelRetry(str(error.detail)) from error
+
+
+@tools.tool
 async def create_pull_request(
     ctx: RunContext[ForgeDeps],
     repository: str,
@@ -137,7 +146,7 @@ async def update_issue(
 
 @dataclass(kw_only=True)
 class GitEdgeForge(AbstractCapability[ForgeDeps]):
-    """Publish changes and collaborate through backend services, never sandbox credentials."""
+    """Publish changes and collaborate through authorized GitEdge tools."""
 
     id: str | None = "gitedge_forge"
 
@@ -155,7 +164,7 @@ class GitEdgeForge(AbstractCapability[ForgeDeps]):
             "Do not commit .gitedge/agents setup metadata. Git identity is already configured. "
             "When asked to open a PR, use create_pull_request with your chosen head_branch to publish the existing commits. "
             "The tool never stages files, creates commits, or rewrites the branch. "
-            "Do not git push or put forge credentials in the workspace. Keep the base branch unchanged. "
+            "Use pull_branch to fast-forward a checkout. Leave pushes and authentication to the forge tools. "
             "Include only actual validation results. Use update_pull_request, create_issue and update_issue for "
             "follow-up collaboration. Repositories use owner/name and must belong to this environment. "
             "Return the tool's PR/issue URL to the user."

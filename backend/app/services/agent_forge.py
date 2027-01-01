@@ -3,6 +3,7 @@
 import uuid
 from typing import TYPE_CHECKING
 
+from app.clients.agent_repositories import SandboxGit
 from app.exceptions import InvalidInputError, PermissionDeniedError
 from app.schemas.repositories import (
     IssueCreate,
@@ -17,7 +18,6 @@ if TYPE_CHECKING:
     from pydantic_ai.workspaces import Workspace
 
     from app.agents.coding import AgentForgeScope
-    from app.clients.agent_repositories import AgentRepositoryClient
     from app.clients.repositories import RepositoryStore
     from app.clients.users import UserStore
     from app.entities.repositories import Repository
@@ -32,7 +32,6 @@ class AgentForgeService:
 
     def __init__(
         self,
-        sources: AgentRepositoryClient,
         repositories: RepositoryStore,
         users: UserStore,
         authorization: AuthorizationService,
@@ -40,7 +39,6 @@ class AgentForgeService:
         issues: IssueService,
     ) -> None:
         """Use the normal GitEdge stores, authorization and repository services."""
-        self.sources = sources
         self.repositories = repositories
         self.users = users
         self.authorization = authorization
@@ -59,6 +57,11 @@ class AgentForgeService:
         await self.authorization.require(repo, user, permission)
         return repo, user
 
+    async def pull_branch(self, scope: AgentForgeScope, workspace: Workspace, repository: str, branch: str) -> str:
+        """Pull only from a selected repository the user can still read."""
+        repo, user = await self.authorize(scope, repository, "git:read")
+        return await SandboxGit(workspace, repo, user.id).pull(branch)
+
     async def create_pull_request(
         self,
         scope: AgentForgeScope,
@@ -73,13 +76,13 @@ class AgentForgeService:
         repo, user = await self.authorize(scope, repository, "pull_requests:write")
         await self.authorization.require(repo, user, "git:write")
         base_branch = base or repo.default_branch
-        branch = await self.sources.publish_branch(workspace, repo.id, scope.conversation_id, base_branch, head)
+        await SandboxGit(workspace, repo, user.id).push(head, base_branch)
         return await self.pulls.create_pull_request(
             repo.owner.name,
             repo.name,
-            PullRequestCreate(title=title, body=body, head_branch=branch, base_branch=base_branch),
+            PullRequestCreate(title=title, body=body, head_branch=head, base_branch=base_branch),
             user,
-            pull_id=uuid.uuid5(scope.conversation_id, f"pull:{repo.id}:{branch}:{base_branch}"),
+            pull_id=uuid.uuid5(scope.conversation_id, f"pull:{repo.id}:{head}:{base_branch}"),
         )
 
     async def update_pull_request(
@@ -96,13 +99,7 @@ class AgentForgeService:
         publication_id = uuid.uuid5(scope.conversation_id, f"pull:{repo.id}:{pull.head_branch}:{pull.base_branch}")
         if pull.id == publication_id:
             await self.authorization.require(repo, user, "git:write")
-            await self.sources.publish_branch(
-                workspace,
-                repo.id,
-                scope.conversation_id,
-                pull.base_branch,
-                pull.head_branch,
-            )
+            await SandboxGit(workspace, repo, user.id).push(pull.head_branch, pull.base_branch)
         return await self.pulls.update_pull_request(repo.owner.name, repo.name, number, body, user)
 
     async def create_issue(

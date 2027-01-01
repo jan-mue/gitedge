@@ -12,16 +12,12 @@ from app.services.agent_forge import AgentForgeService
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from tests.unit.utils.fakes import FakeStores
 
-
-async def test_issue_tool_uses_required_coding_dependencies_directly(
-    mocker: MockerFixture, fake_stores: FakeStores
-) -> None:
+async def test_issue_tool_uses_required_coding_dependencies_directly(mocker: MockerFixture) -> None:
     forge = mocker.create_autospec(AgentForgeService, instance=True)
     forge.create_issue.return_value = mocker.Mock(number=1, repo_owner="owner", repo_name="repo", title="Issue")
     scope = AgentForgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(blobs=fake_stores.blob, sandbox=mocker.Mock(), forge=forge, forge_scope=scope)
+    deps = CodingAgentDeps(sandbox=mocker.Mock(), forge=forge, forge_scope=scope)
     ctx = RunContext(deps=deps, model=TestModel(), usage=RunUsage(), tool_call_id="issue-call")
     assert await create_issue(ctx, "owner/repo", "Issue", "Details") == {
         "number": 1,

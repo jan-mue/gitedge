@@ -94,6 +94,7 @@ class Settings(BaseSettings):
     )
     AGENTS_SANDBOX: Literal["vercel", "smol", "docker"] = Field(default_factory=default_sandbox)
     AGENTS_SANDBOX_IMAGE: str | None = None
+    AGENTS_GIT_BASE_URL: HttpUrl | None = None
     AGENTS_SMOL_IMAGE: str = "node:22.18.0-bookworm"
     AGENTS_SMOL_CPUS: int = Field(default=2, gt=0)
     AGENTS_SMOL_MEMORY_MB: int = Field(default=2048, gt=0)
@@ -142,6 +143,15 @@ class Settings(BaseSettings):
     def smol_image(self) -> str:
         """Smol pulls from a registry and cannot use a local Docker tag."""
         return self.AGENTS_SANDBOX_IMAGE or self.AGENTS_SMOL_IMAGE
+
+    @model_validator(mode="after")
+    def _validate_agent_git_url(self) -> Self:
+        url = self.AGENTS_GIT_BASE_URL
+        if url and (url.username or url.password or url.query or url.fragment):
+            raise ValueError("AGENTS_GIT_BASE_URL must not include credentials, a query or a fragment")
+        if url and self.VERCEL_ENV != "development" and url.scheme != "https":
+            raise ValueError("AGENTS_GIT_BASE_URL must use HTTPS outside development")
+        return self
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

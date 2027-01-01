@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.agents.coding import AgentForgeScope
-from app.clients.agent_repositories import AgentRepositoryClient
+from app.clients.agent_repositories import SandboxGit
 from app.clients.git.merges import GitMergeClient
 from app.entities.repositories import Repository
 from app.entities.users import User
@@ -52,9 +52,7 @@ def forge(fake_stores: FakeStores, mocker: MockerFixture) -> AgentForgeService:
         authorization,
     )
     issues = IssueService(fake_stores.issues, fake_stores.repository, activity, authorization)
-    sources = mocker.create_autospec(AgentRepositoryClient, instance=True)
-    sources.publish_branch.return_value = BRANCH
-    return AgentForgeService(sources, fake_stores.repository, fake_stores.users, authorization, pulls, issues)
+    return AgentForgeService(fake_stores.repository, fake_stores.users, authorization, pulls, issues)
 
 
 @pytest.mark.parametrize("repository", ["repo", "/repo", "owner/", "owner/repo/extra"])
@@ -65,10 +63,21 @@ async def test_repository_names_must_have_exactly_one_owner_and_name(
         await forge.authorize(forge_scope, repository, "issues:write")
 
 
+async def test_pull_uses_only_selected_repositories(
+    forge: AgentForgeService, forge_scope: AgentForgeScope, fake_stores: FakeStores, mocker: MockerFixture
+) -> None:
+    pull = mocker.patch.object(SandboxGit, "pull", return_value="Already up to date.")
+    fake_stores.repository.persist(Repository(name="other", owner_id=forge_scope.user_id))
+    with pytest.raises(PermissionDeniedError, match="not selected"):
+        await forge.pull_branch(forge_scope, mocker.Mock(), "owner/other", "main")
+    assert await forge.pull_branch(forge_scope, mocker.Mock(), "owner/repo", "main") == "Already up to date."
+    pull.assert_awaited_once_with("main")
+
+
 async def test_owned_but_unselected_repository_is_rejected_before_publication(
     forge: AgentForgeService, forge_scope: AgentForgeScope, fake_stores: FakeStores, mocker: MockerFixture
 ) -> None:
-    publication = mocker.patch.object(forge.sources, "publish_branch")
+    publication = mocker.patch.object(SandboxGit, "push")
     fake_stores.repository.persist(Repository(name="other", owner_id=forge_scope.user_id))
     with pytest.raises(PermissionDeniedError, match="not selected"):
         await forge.create_pull_request(forge_scope, mocker.Mock(), "owner/other", "Change", "Details", None, BRANCH)
@@ -89,7 +98,7 @@ async def test_inactive_account_cannot_create_an_issue(
 async def test_read_access_does_not_allow_publishing_git_changes(
     forge: AgentForgeService, forge_scope: AgentForgeScope, fake_stores: FakeStores, mocker: MockerFixture
 ) -> None:
-    publication = mocker.patch.object(forge.sources, "publish_branch")
+    publication = mocker.patch.object(SandboxGit, "push")
     reader = User(name="reader", lower_name="reader", email="reader@example.com", hashed_password="unused")
     fake_stores.users.persist(reader)
     scope = AgentForgeScope(
@@ -105,7 +114,7 @@ async def test_read_access_does_not_allow_publishing_git_changes(
 async def test_repeated_publication_reuses_the_pr_and_preserves_its_metadata(
     forge: AgentForgeService, forge_scope: AgentForgeScope, fake_stores: FakeStores, mocker: MockerFixture
 ) -> None:
-    publication = mocker.patch.object(forge.sources, "publish_branch", return_value=BRANCH)
+    publication = mocker.patch.object(SandboxGit, "push")
     activity = mocker.patch.object(forge.pulls.activity_service, "record")
     workspace = mocker.Mock()
     branch = BRANCH
@@ -121,13 +130,7 @@ async def test_repeated_publication_reuses_the_pr_and_preserves_its_metadata(
     assert repeated.base_branch == "main"
     assert len(fake_stores.pull_requests.items) == 1
     activity.assert_awaited_once()
-    publication.assert_awaited_with(
-        workspace,
-        forge_scope.repository_ids[0],
-        forge_scope.conversation_id,
-        "main",
-        branch,
-    )
+    publication.assert_awaited_with(branch, "main")
 
 
 async def test_different_bases_have_distinct_pr_identities(
@@ -153,7 +156,7 @@ async def test_only_the_conversations_own_pr_receives_workspace_changes(
     *,
     own_branch: bool,
 ) -> None:
-    publication = mocker.patch.object(forge.sources, "publish_branch", return_value=BRANCH)
+    publication = mocker.patch.object(SandboxGit, "push")
     user = await fake_stores.users.get(forge_scope.user_id)
     branch = BRANCH if own_branch else "someone-elses-branch"
     pull = await forge.pulls.create_pull_request(
@@ -176,7 +179,7 @@ async def test_only_the_conversations_own_pr_receives_workspace_changes(
 async def test_issue_creation_is_idempotent_per_tool_call_and_updates_normally(
     forge: AgentForgeService, forge_scope: AgentForgeScope, fake_stores: FakeStores, mocker: MockerFixture
 ) -> None:
-    publication = mocker.patch.object(forge.sources, "publish_branch")
+    publication = mocker.patch.object(SandboxGit, "push")
     body = IssueCreate(title="Issue", body="Original")
     first = await forge.create_issue(forge_scope, "owner/repo", body, "first-call")
     repeated = await forge.create_issue(forge_scope, "owner/repo", body, "first-call")

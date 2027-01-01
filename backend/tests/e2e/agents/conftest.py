@@ -12,6 +12,7 @@ import pytest
 from anyio import Path as AsyncPath
 from anyio import run
 from anyio.from_thread import start_blocking_portal
+from pydantic import HttpUrl
 from pydantic_ai import AgentRunResult, ModelRetry, RunContext
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModelSettings
@@ -220,7 +221,7 @@ def infrastructure(
             "AGENTS_SANDBOX": "smol",
             "AGENTS_SMOL_IMAGE": os.environ.get("AGENTS_E2E_SMOL_IMAGE", "node:22.18.0-bookworm"),
             "AGENTS_SMOL_MEMORY_MB": os.environ.get("AGENTS_E2E_SMOL_MEMORY_MB", "512"),
-            "AGENTS_SMOL_ALLOW_INTERNET_ACCESS": "false",
+            "AGENTS_SMOL_ALLOW_INTERNET_ACCESS": "true",
             "AGENTS_SMOL_CHECKPOINT_DIR": str(checkpoint_dir),
             "AGENTS_OLLAMA_BASE_URL": f"{agent_model_endpoint}/v1",
             "AGENTS_MAX_REQUESTS": "20",
@@ -233,3 +234,11 @@ def infrastructure(
             yield env
     finally:
         run(delete_checkpoints)
+
+
+@pytest.fixture(autouse=True)
+def sandbox_git_url(backend_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Smol's host gateway reaches the loopback-bound GitEdge test server."""
+    monkeypatch.setattr(
+        settings, "AGENTS_GIT_BASE_URL", HttpUrl(backend_url.replace("127.0.0.1", "host.docker.internal"))
+    )

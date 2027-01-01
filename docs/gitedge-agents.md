@@ -21,6 +21,12 @@ infrastructure and configuration:
 - `RESTATE_INGRESS_URL`, `RESTATE_AUTH_TOKEN`, and
   `RESTATE_IDENTITY_PUBLIC_KEY` for Restate Cloud. Identity verification is
   mandatory outside development.
+- Set `AGENTS_GIT_BASE_URL` to the GitEdge backend reachable from inside the
+  sandbox. Use HTTPS for deployed environments and share the same persistent
+  `SECRET_KEY` between the runner and the Git HTTP server. For local development,
+  use `http://host.docker.internal:8000` with the backend listening on an
+  interface reachable from the sandbox. Enable the network option below for
+  your provider. This also exposes other reachable services to repository code.
 - `AGENTS_SANDBOX_IMAGE` selects a [shared image](#shared-sandbox-image) for
   new workspaces on all three providers. It takes precedence over the local
   Docker and Smol image settings. Existing workspaces and snapshots keep their
@@ -31,7 +37,7 @@ infrastructure and configuration:
   `DockerContainer`. This is the default on Intel Macs, where Smol's virtualization
   is unavailable. Configure `AGENTS_DOCKER_IMAGE` (development default
   `gitedge-agent-runtime:dev`), `AGENTS_DOCKER_CPUS` (default 2), and
-  `AGENTS_DOCKER_MEMORY_MB` (default 2048). Networking is disabled unless
+  `AGENTS_DOCKER_MEMORY_MB` (default 2048). Git requires
   `AGENTS_DOCKER_ALLOW_INTERNET_ACCESS=true`. A container shares the host kernel,
   which is a weaker boundary than a VM. Docker keeps the container running
   between turns. Find leftover containers with
@@ -39,9 +45,8 @@ infrastructure and configuration:
 - `AGENTS_SANDBOX=smol` (the default elsewhere) for local smolvm microVMs through the upstream
   `SmolSandboxBackend`. The `smol` harness extra is installed on supported
   platforms. Configure `AGENTS_SMOL_IMAGE`, `AGENTS_SMOL_CPUS` (default 2), and
-  `AGENTS_SMOL_MEMORY_MB` (default 2048). Networking is disabled unless
-  `AGENTS_SMOL_ALLOW_INTERNET_ACCESS=true`; enabling it also exposes the host's
-  reachable local network, not just the public internet.
+  `AGENTS_SMOL_MEMORY_MB` (default 2048). Git requires
+  `AGENTS_SMOL_ALLOW_INTERNET_ACCESS=true`.
   The default image is `node:22.18.0-bookworm`. SmolVM pulls its own images
   from the registry and cannot use a tag that exists only in local Docker.
   Smol requires Apple silicon/macOS or Linux x86_64/aarch64 with access to
@@ -126,9 +131,15 @@ dependency's request-scope teardown.
 ## Setup and snapshots
 
 Create a private environment containing one or more authorized repositories,
-then create a setup session. Repository contents and history are transferred as
-Git bundles, without forge access tokens. Each repository is checked out below
-`/workspace/<repository UUID>`. The setup script and instructions are written to
+then create a setup session. Setup runs `git clone` inside the sandbox at
+`/workspace/<repository UUID>` and preserves existing checkouts on retry.
+The coding agent can request a fast-forward with `pull_branch`. PR tools run
+`git push` for the selected branch's committed tip. Each network command gets a
+five-minute Git-only credential scoped to one user and repository via a process
+environment variable. Push credentials also specify the branch and commit.
+Credentials stay out of remote URLs and Git config.
+
+The setup script and instructions are written to
 `.gitedge/agents/setup.sh` and `.gitedge/agents/instructions.md`.
 
 A coding session requires a successful setup snapshot and forks that image.

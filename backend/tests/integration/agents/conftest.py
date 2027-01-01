@@ -87,7 +87,11 @@ def docker_sandbox_capability() -> DockerContainer:
 
 
 @pytest.fixture
-async def agent_sandbox(docker_sandbox_capability: DockerContainer) -> AsyncGenerator[WorkspaceBackend]:
+async def agent_sandbox() -> AsyncGenerator[WorkspaceBackend]:
+    """Reach the test Git server bound to the Linux host's loopback interface."""
+    docker_sandbox_capability = DockerContainer(
+        image=settings.docker_image, allow_internet_access=True, docker_args=("--network=host",)
+    )
     backend = await AgentRunnerService.workspace_backend(docker_sandbox_capability, "publication")
     try:
         yield backend

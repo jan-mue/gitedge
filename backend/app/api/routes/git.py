@@ -79,7 +79,11 @@ async def _handle_git_request(
             port=request.url.port or 80,
         )
     )
-    await repository_service.save_changes(owner, name)
+    grant = getattr(request.state, "agent_git", None)
+    if grant is None:
+        await repository_service.save_changes(owner, name)
+    elif service_path == "/git-receive-pack" and grant.push:
+        await repository_service.git.save_agent_push(owner, name, grant.push)
     headers = dict(result.headers)
     headers["Cache-Control"] = await _git_cache_control(repository_service, owner, name, service_path)
     return Response(content=result.body, status_code=result.status, headers=headers)

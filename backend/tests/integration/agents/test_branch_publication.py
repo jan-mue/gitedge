@@ -1,14 +1,14 @@
 """Publish native Git commits without modifying a branch, index, or dirty worktree."""
 
-import uuid
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic import HttpUrl
 from pydantic_ai.workspaces import Workspace
 from uncalled_for import FailedDependency, Provided
 
-from app.agents.dependencies import SourcesDep, inject
-from app.clients.agent_repositories import configure_git, prepare_environment
+from app.agents.dependencies import RepositoriesDep, inject
+from app.clients.agent_repositories import SandboxGit, configure_git, prepare_environment
 from app.config import Settings, settings
 from app.exceptions import ConflictError, InvalidInputError
 from tests.git import FIRST_SUPERUSER, push_repo
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
     backend_url: str, agent_sandbox: WorkspaceBackend, infrastructure: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(settings, "AGENTS_GIT_BASE_URL", HttpUrl(backend_url))
     configured = Settings.model_validate(infrastructure)
     for name in infrastructure.keys() & Settings.model_fields.keys():
         monkeypatch.setattr(settings, name, getattr(configured, name))
@@ -28,39 +29,42 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
     push_repo(backend_url, f"{owner}/{name}.git")
 
     @inject
-    async def verify(sources: SourcesDep = Provided) -> None:
+    async def verify(sources: RepositoriesDep = Provided) -> None:
         if isinstance(sources, FailedDependency):
             raise sources.error
-        repository = await sources.repositories.get_by_owner_and_name(owner, name)
-        environment_id, conversation_id = uuid.uuid4(), uuid.uuid4()
-        await sources.export(environment_id, [repository.id])
+        repository = await sources.repository_store.get_by_owner_and_name(owner, name)
         await prepare_environment(
-            agent_sandbox, sources.blobs, environment_id, [repository.id], "", "Setup metadata is not a coding change."
+            agent_sandbox,
+            sources.repository_store,
+            repository.owner_id,
+            [repository.id],
+            "",
+            "Setup metadata is not a coding change.",
         )
         await configure_git(agent_sandbox, [repository.id], "Native Git Author", "native@example.com")
         workspace = Workspace(agent_sandbox)
         root = f"/workspace/{repository.id}"
         branch = "docs/native-readme-update"
 
-        async def git(*args: str) -> str:
-            result = await workspace.run(["git", "-C", root, *args])
-            assert result.exit_code == 0, result.stderr
-            return result.stdout.strip()
-
+        repo = SandboxGit(workspace, repository, repository.owner_id)
+        git = repo.git
+        assert await git("remote", "get-url", "origin") == f"{backend_url}/{owner}/{name}.git"
+        assert "gitedge_git_" not in await workspace.read_text(f"{root}/.git/config")
+        await repo.pull("main")
         base = await git("rev-parse", "HEAD")
         with pytest.raises(InvalidInputError):
-            await sources.publish_branch(workspace, repository.id, conversation_id, "main", "not-created")
+            await repo.push("not-created", "main")
         await git("branch", branch)
         await git("switch", branch)
         await workspace.write_text(f"{root}/README.md", "First committed change.\n")
         with pytest.raises(ConflictError, match="no coding changes"):
-            await sources.publish_branch(workspace, repository.id, conversation_id, "main", branch)
+            await repo.push(branch, "main")
         assert await git("rev-parse", "HEAD") == base
         assert await workspace.read_text(f"{root}/README.md") == "First committed change.\n"
         await git("add", "README.md")
         await git("commit", "-m", "First native commit")
         first = await git("rev-parse", "HEAD")
-        assert await sources.publish_branch(workspace, repository.id, conversation_id, "main", branch) == branch
+        await repo.push(branch, "main")
         assert await sources.git.git_refs.branch_heads(owner, name, "main", branch) == (base, first)
         await workspace.write_text(f"{root}/README.md", "Second committed change.\n")
         await git("add", "-A")
@@ -70,7 +74,7 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         await workspace.write_text(f"{root}/README.md", "Uncommitted work stays in the sandbox.\n")
 
         for _ in range(2):
-            assert await sources.publish_branch(workspace, repository.id, conversation_id, "main", branch) == branch
+            await repo.push(branch, "main")
             assert await git("rev-parse", "HEAD") == head
             assert await git("write-tree") == index
             assert await workspace.read_text(f"{root}/README.md") == "Uncommitted work stays in the sandbox.\n"

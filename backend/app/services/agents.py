@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
 
     from app.clients.agent_credentials import AgentCredentialStore
-    from app.clients.agent_repositories import AgentRepositoryClient
     from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
     from app.clients.cache import AbstractCacheClient
     from app.clients.repositories import RepositoryStore
@@ -48,7 +47,6 @@ class AgentService:
         workspaces: AgentEnvironmentStore | None = None,
         repositories: RepositoryStore | None = None,
         authorization: AuthorizationService | None = None,
-        sources: AgentRepositoryClient | None = None,
     ) -> None:
         """Inject storage, credentials, durable submissions, and workspace collaborators."""
         self.invocations = invocations or RestateInvocationClient()
@@ -60,7 +58,6 @@ class AgentService:
         self.workspaces = workspaces
         self.repositories = repositories
         self.authorization = authorization
-        self.sources = sources
 
     async def conversation(self, conversation_id: uuid.UUID, user: User) -> AgentConversation:
         """Authorize history, submissions, and event replay identically."""
@@ -82,7 +79,7 @@ class AgentService:
 
     async def create_environment(self, body: EnvironmentCreate, user: User) -> AgentEnvironment:
         """Create a private repository collection after checking every member."""
-        if self.workspaces is None or self.repositories is None or self.authorization is None or self.sources is None:
+        if self.workspaces is None or self.repositories is None or self.authorization is None:
             raise RuntimeError("Workspace storage is not configured")
         repository_ids: list[uuid.UUID] = []
         for name in body.repositories:
@@ -100,7 +97,6 @@ class AgentService:
             instructions=body.instructions,
         )
         members = list(dict.fromkeys(repository_ids))
-        await self.sources.export(environment.id, members)
         await self.workspaces.create_environment(environment, members)
         return environment
 

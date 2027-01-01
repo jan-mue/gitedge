@@ -32,8 +32,6 @@ from app.services.agent_runner import AgentRunnerService
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from tests.unit.utils.fakes import FakeStores
-
 
 def test_provider_capabilities_use_injected_clients(mocker: MockerFixture) -> None:
     vercel = mocker.create_autospec(SandboxClient, instance=True)
@@ -85,11 +83,17 @@ def test_docker_capability_uses_configured_resources(mocker: MockerFixture, imag
     assert isinstance(capability, DockerContainer)
     assert capability.image == (image or "example/image")
     assert capability.allow_internet_access is True
-    assert capability.docker_args == ("--cpus", "3", "--memory", "1024m")
+    assert capability.docker_args == (
+        "--add-host=host.docker.internal:host-gateway",
+        "--cpus",
+        "3",
+        "--memory",
+        "1024m",
+    )
 
 
 async def test_explicit_deps_bypass_production_graph(mocker: MockerFixture) -> None:
-    deps = SetupAgentDeps(blobs=mocker.Mock(), sandbox=mocker.Mock())
+    deps = SetupAgentDeps(sandbox=mocker.Mock())
 
     @without_dependencies
     async def execute(injected: SetupDepsDep) -> SetupAgentDeps:
@@ -127,12 +131,11 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
     vercel.aclose.assert_awaited_once()
 
 
-def test_forge_composes_with_workspace_resources(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+def test_forge_composes_with_workspace_resources(mocker: MockerFixture) -> None:
     sandbox = mocker.Mock()
     forge = mocker.Mock()
     scope = AgentForgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(blobs=fake_stores.blob, sandbox=sandbox, forge=forge, forge_scope=scope)
-    assert deps.blobs is fake_stores.blob
+    deps = CodingAgentDeps(sandbox=sandbox, forge=forge, forge_scope=scope)
     assert deps.sandbox is sandbox
     assert deps.forge is forge
     assert deps.forge_scope is scope
@@ -183,7 +186,7 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
     context.__aenter__.return_value = model
     account = mocker.patch("app.agents.dependencies.account_model", return_value=context)
     sandbox = VercelSandbox(client=mocker.create_autospec(SandboxClient, instance=True))
-    setup = SetupAgentDeps(blobs=mocker.Mock(), sandbox=sandbox)
+    setup = SetupAgentDeps(sandbox=sandbox)
     forge = mocker.Mock()
     credentials = mocker.Mock()
     factory = get_agent_factory(credentials, setup, sandbox, forge)
@@ -196,7 +199,6 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
             assert deps.forge_scope == get_forge_scope(request)
             assert deps.forge is forge
             assert deps.sandbox is sandbox
-            assert deps.blobs is setup.blobs
         else:
             assert deps is setup
     context.__aexit__.assert_awaited_once()

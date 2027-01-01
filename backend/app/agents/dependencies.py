@@ -26,7 +26,6 @@ from app.agents.setup import SetupAgentDeps, create_setup_agent
 from app.clients.activity import ActivityStore, SQLActivityStore
 from app.clients.agent_conversations import PostgresConversationStore
 from app.clients.agent_credentials import AgentCredentialStore, SQLAgentCredentialStore
-from app.clients.agent_repositories import AgentRepositoryClient
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
     AgentConversationStore,
@@ -387,16 +386,7 @@ def get_issues(
 IssuesDep = Annotated[IssueService, Depends(get_issues)]
 
 
-def get_sources(git: GitDep, repositories: RepositoryStoreDep, blobs: BlobsDep) -> AgentRepositoryClient:
-    """Publish credential-free workspace bundles through backend Git storage."""
-    return AgentRepositoryClient(git, repositories, blobs)
-
-
-SourcesDep = Annotated[AgentRepositoryClient, Depends(get_sources)]
-
-
 def get_forge(
-    sources: SourcesDep,
     repositories: RepositoryStoreDep,
     users: UserStoreDep,
     authorization: AuthorizationDep,
@@ -404,7 +394,7 @@ def get_forge(
     issues: IssuesDep,
 ) -> AgentForgeService:
     """Resolve the server-side forge capability's authorization and domain services."""
-    return AgentForgeService(sources, repositories, users, authorization, pulls, issues)
+    return AgentForgeService(repositories, users, authorization, pulls, issues)
 
 
 ForgeDep = Annotated[AgentForgeService, Depends(get_forge)]
@@ -435,6 +425,7 @@ def get_sandbox[AgentDepsT](vercel: VercelClientDep) -> AbstractCapability[Agent
             image=settings.docker_image,
             allow_internet_access=settings.AGENTS_DOCKER_ALLOW_INTERNET_ACCESS,
             docker_args=(
+                "--add-host=host.docker.internal:host-gateway",
                 "--cpus",
                 str(settings.AGENTS_DOCKER_CPUS),
                 "--memory",
@@ -456,9 +447,9 @@ CodingSandboxDep = Annotated[AbstractCapability[CodingAgentDeps], Depends(get_sa
 RunnerSandboxDep = Annotated[AbstractCapability[object], Depends(get_sandbox)]
 
 
-def get_setup_deps(blobs: BlobsDep, sandbox: SetupSandboxDep) -> SetupAgentDeps:
+def get_setup_deps(sandbox: SetupSandboxDep) -> SetupAgentDeps:
     """Add only the sandbox resources required by environment setup."""
-    return SetupAgentDeps(blobs=blobs, sandbox=sandbox)
+    return SetupAgentDeps(sandbox=sandbox)
 
 
 SetupDepsDep = Annotated[SetupAgentDeps, Depends(get_setup_deps)]
@@ -487,9 +478,7 @@ def get_agent_factory(
             request.model, request.user_id, credentials, conversation_id=request.conversation_id
         ) as model:
             if request.coding:
-                coding = CodingAgentDeps(
-                    blobs=setup.blobs, sandbox=sandbox, forge=forge, forge_scope=get_forge_scope(request)
-                )
+                coding = CodingAgentDeps(sandbox=sandbox, forge=forge, forge_scope=get_forge_scope(request))
                 agent = create_coding_agent(coding, model, request.instructions)
                 yield cast("Agent", agent), coding, model
             else:
@@ -512,7 +501,6 @@ def get_agent_runner_service(
     activities: ActivityStoreDep,
     notifications: AgentNotificationServiceDep,
     streams: StreamsDep,
-    blobs: BlobsDep,
     sandbox: RunnerSandboxDep,
     agent_factory: AgentFactoryDep,
 ) -> AgentRunnerService:
@@ -528,7 +516,6 @@ def get_agent_runner_service(
         activities=activities,
         notifications=notifications,
         streams=streams,
-        blobs=blobs,
         sandbox=sandbox,
         agent_factory=agent_factory,
     )

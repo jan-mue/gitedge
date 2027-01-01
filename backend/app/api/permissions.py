@@ -8,7 +8,7 @@ from fastapi.params import Depends as Dependency
 
 from app.api.dependencies import AuthorizationServiceDep, CommentStoreDep, OptionalUser, RepositoryUser
 from app.entities.users import User
-from app.exceptions import AuthenticationError
+from app.exceptions import AuthenticationError, PermissionDeniedError
 from app.services.personal_access_tokens import AuthenticatedToken
 
 if TYPE_CHECKING:
@@ -42,6 +42,12 @@ def require_permission(
         repository = await authorization.repositories.get_by_owner_and_name(owner, repo)
         action = operation if isinstance(operation, str) else operation(request)
         await require_token_access(request, repository.id, action)
+        if grant := getattr(request.state, "agent_git", None):
+            expected = "git:write" if grant.push else "git:read"
+            if grant.repository_id != repository.id or action != expected:
+                raise PermissionDeniedError("Git credential does not cover this operation")
+            if grant.push and grant.push.branch in {repository.default_branch, grant.push.base}:
+                raise PermissionDeniedError("Cannot push to the base or default branch")
         try:
             await authorization.require(repository, current_user, action)
         except AuthenticationError as error:

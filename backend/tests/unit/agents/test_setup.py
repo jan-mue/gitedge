@@ -9,12 +9,10 @@ from app.sandboxes.vercel import VercelSandbox
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from tests.unit.utils.fakes import FakeStores
 
-
-def test_setup_agent_uses_setup_deps_without_forge_access(mocker: MockerFixture, fake_stores: FakeStores) -> None:
+def test_setup_agent_uses_setup_deps_without_forge_access(mocker: MockerFixture) -> None:
     client = mocker.create_autospec(SandboxClient, instance=True)
-    deps = SetupAgentDeps(blobs=fake_stores.blob, sandbox=VercelSandbox(client=client))
+    deps = SetupAgentDeps(sandbox=VercelSandbox(client=client))
 
     agent = create_setup_agent(deps, TestModel())
 
