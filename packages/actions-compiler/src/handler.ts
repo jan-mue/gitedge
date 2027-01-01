@@ -1,6 +1,8 @@
+import * as Sentry from "@sentry/bun"
 import { verifyVercelOidcToken } from "@vercel/oidc-verify"
 import { CompileError, compileWorkflow, MAX_IR_BYTES } from "./compile"
 import { compileRequestSchema } from "./domain/compiled-workflow"
+import { captureInternalError } from "./telemetry"
 
 const BODY_LIMIT = 2 * 1024 * 1024
 
@@ -67,8 +69,29 @@ export async function handleCompile(
   if (path !== "/api/compile") return new Response("Not found", { status: 404 })
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } })
   const headers = { "Cache-Control": "private, no-store" }
+  return Sentry.withIsolationScope(async () => {
+    try {
+      if (!(await authenticate(request))) return new Response("Unauthorized", { status: 401, headers })
+    } catch (error) {
+      return internalFailure(error, headers)
+    }
+    return Sentry.continueTrace(
+      {
+        sentryTrace: request.headers.get("sentry-trace") ?? undefined,
+        baggage: undefined,
+      },
+      () =>
+        Sentry.startSpan({ name: "POST /api/compile", op: "http.server" }, async (span) => {
+          const response = await compileAuthorized(request, headers)
+          Sentry.setHttpStatus(span, response.status)
+          return response
+        }),
+    )
+  })
+}
+
+async function compileAuthorized(request: Request, headers: HeadersInit): Promise<Response> {
   try {
-    if (!(await authenticate(request))) return new Response("Unauthorized", { status: 401, headers })
     const text = await body(request)
     if (text === undefined) return Response.json({ error: "request_too_large" }, { status: 413, headers })
     let input: unknown
@@ -90,14 +113,23 @@ export async function handleCompile(
         },
         { status: 422, headers },
       )
-    const output = JSON.stringify(await compileWorkflow(validated.data))
+    const output = JSON.stringify(
+      await Sentry.startSpan({ name: "Compile workflow", op: "actions.compile" }, () =>
+        compileWorkflow(validated.data),
+      ),
+    )
     if (new TextEncoder().encode(output).byteLength > MAX_IR_BYTES)
       throw new CompileError([{ filename: validated.data.filename, message: "Compiled workflow exceeds 4 MiB" }])
     return new Response(output, { headers: { ...headers, "Content-Type": "application/json" } })
   } catch (error) {
     if (error instanceof CompileError)
       return Response.json({ error: "invalid_workflow", issues: error.issues }, { status: 422, headers })
-    console.error("Workflow compiler internal failure", error instanceof Error ? error.name : "InternalError")
-    return Response.json({ error: "internal_error" }, { status: 500, headers })
+    return internalFailure(error, headers)
   }
+}
+
+function internalFailure(error: unknown, headers: HeadersInit): Response {
+  captureInternalError(error, "Workflow compiler internal failure")
+  console.error("Workflow compiler internal failure", error instanceof Error ? error.name : "InternalError")
+  return Response.json({ error: "internal_error" }, { status: 500, headers })
 }
