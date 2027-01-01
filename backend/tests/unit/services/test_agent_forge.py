@@ -136,6 +136,7 @@ async def test_repeated_publication_reuses_the_pr_and_preserves_its_metadata(
 async def test_different_bases_have_distinct_pr_identities(
     forge: AgentForgeService, forge_scope: AgentForgeScope, fake_stores: FakeStores, mocker: MockerFixture
 ) -> None:
+    publication = mocker.patch.object(SandboxGit, "push")
     branch = BRANCH
     first = await forge.create_pull_request(
         forge_scope, mocker.Mock(), "owner/repo", "Change", "Details", "main", branch
@@ -143,6 +144,7 @@ async def test_different_bases_have_distinct_pr_identities(
     second = await forge.create_pull_request(
         forge_scope, mocker.Mock(), "owner/repo", "Change", "Details", "other", branch
     )
+    assert publication.await_args_list == [mocker.call(branch, "main"), mocker.call(branch, "other")]
     assert first.id != second.id
     assert len(fake_stores.pull_requests.items) == 2
 
