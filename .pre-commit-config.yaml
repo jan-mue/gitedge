@@ -124,7 +124,7 @@ repos:
         entry: bun run lint
         language: system
         types: [text]
-        files: ^(frontend/|packages/actions-(runner|compiler)/|packages/openapi-codegen/)
+        files: ^(frontend/|packages/actions-(runner|compiler)/)
         pass_filenames: false
 
       - id: fallow
@@ -139,4 +139,4 @@ repos:
         entry: bash ./scripts/generate-client.sh
         pass_filenames: false
         language: unsupported
-        files: ^backend/app/.*\.py$|^backend/pyproject\.toml$|^uv\.lock$|^packages/openapi-codegen/(openapi-ts\.config\.ts|package\.json)$|^scripts/generate-client\.sh$
+        files: ^backend/app/.*\.py$|^backend/pyproject\.toml$|^uv\.lock$|^frontend/openapi-ts\.config\.ts$|^scripts/generate-client\.sh$

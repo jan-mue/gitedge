@@ -1,8 +1,8 @@
 import { defineConfig } from "@hey-api/openapi-ts"
 
 export default defineConfig({
-  input: "../../frontend/openapi.json",
-  output: "../../frontend/src/client",
+  input: "./openapi.json",
+  output: "./src/client",
 
   plugins: [
     { name: "msw", exportFromIndex: false },

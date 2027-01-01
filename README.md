@@ -399,10 +399,7 @@ bash ./scripts/generate-client.sh
 ```
 
 A pre-commit hook runs the same script, so commit the regenerated client along
-with the backend changes. The generator lives in `packages/openapi-codegen/`
-with TypeScript 6 for its JavaScript compiler API dependency; application builds
-continue to use TypeScript 7 from the root workspace. This separation is needed
-until Hey API no longer requires the legacy compiler API.
+with the backend changes.
 
 ## Email templates
 

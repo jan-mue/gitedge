@@ -10,7 +10,7 @@
     "frontend/src/components/Storybook/**/*.{ts,tsx}",
     "frontend/.storybook/**/*.{ts,tsx}",
     "frontend/storybook-tests/**/*.ts",
-    "packages/openapi-codegen/openapi-ts.config.ts",
+    "frontend/openapi-ts.config.ts",
     "frontend/src/components/Repository/diff-fixtures.ts",
     "frontend/src/components/Repository/tracker-story-fixtures.ts",
     "packages/react-email/emails/**/*.tsx"
