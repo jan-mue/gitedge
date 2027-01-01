@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
+import * as Sentry from "@sentry/bun"
 import { errorMessage, type JobInput, type JobResult, jobSchema } from "./domain/job.ts"
 import { writeFile } from "./runtime/files.ts"
 import { FileLog } from "./runtime/logger.ts"
@@ -17,6 +18,14 @@ export async function launch(
   descriptor: JobInput,
   options: LaunchOptions = {},
 ): Promise<{ code: number; result: JobResult }> {
+  return Sentry.startSpan({ name: "Run Actions job", op: "actions.job" }, async (span) => {
+    const outcome = await executeJob(descriptor, options)
+    span.setAttribute("gitedge.job.status", outcome.result.status)
+    return outcome
+  })
+}
+
+async function executeJob(descriptor: JobInput, options: LaunchOptions): Promise<{ code: number; result: JobResult }> {
   const input = jobSchema.parse(descriptor)
   const root = options.root || "/gitedge"
   await mkdir(root, { recursive: true })
@@ -33,7 +42,8 @@ export async function launch(
       actions: options.actionRoot,
       signal,
       log,
-      restoreArtifacts: () => state.restore(),
+      restoreArtifacts: () =>
+        Sentry.startSpan({ name: "Restore artifacts", op: "actions.artifacts.restore" }, () => state.restore()),
     }).run()
     code = result.status === "success" || result.status === "skipped" ? 0 : 1
   } catch (error) {
@@ -50,7 +60,7 @@ export async function launch(
       result = { ...result, status: "failure", error: "Job exceeded timeout-minutes" }
     }
     try {
-      await state.export()
+      await Sentry.startSpan({ name: "Export artifacts", op: "actions.artifacts.export" }, () => state.export())
     } catch (error) {
       code = 1
       result = { ...result, status: "failure", error: errorMessage(error) }
@@ -59,7 +69,11 @@ export async function launch(
     await writeFile(join(root, "result.json"), JSON.stringify(result))
     await log.flush()
     await writeFile(join(root, "exit-code"), String(code))
-    if (input.complete_url) await deliverCompletion(input.complete_url, log)
+    const completionUrl = input.complete_url
+    if (completionUrl)
+      await Sentry.startSpan({ name: "Deliver completion", op: "actions.complete" }, () =>
+        deliverCompletion(completionUrl, log),
+      )
     await log.close()
   }
   return { code, result }

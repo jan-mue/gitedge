@@ -13,7 +13,8 @@ export class JobEnvironment {
     storage: Environment,
   ) {
     for (const [key, value] of Object.entries(Bun.env))
-      if (value !== undefined && !/^GITEDGE_(JOB|JOB_ENCODING|JOB_ROOT|RESTORE_URL)$/.test(key)) this.base[key] = value
+      if (value !== undefined && !/^GITEDGE_(JOB|JOB_ENCODING|JOB_ROOT|RESTORE_URL|RUNNER_SENTRY_.*)$/.test(key))
+        this.base[key] = value
     const env = input.env
     this.protected = {
       ...env,
