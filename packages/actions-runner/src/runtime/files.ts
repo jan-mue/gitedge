@@ -1,7 +1,7 @@
 import { mkdir, realpath } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
-import { Minimatch } from "minimatch"
 import type { z } from "zod"
+import { compileGlobs } from "../domain/glob.ts"
 import type { JsonValue } from "../domain/workflow.ts"
 
 export const TRANSFER_LIMIT = 32 * 1024 * 1024
@@ -66,20 +66,14 @@ export class Workspace {
   async hashFiles(patterns: readonly string[]): Promise<string> {
     const selected = new Set<string>()
     const realRoot = await realpath(this.source)
-    const rules = patterns.map((pattern) => {
-      const exclude = pattern.startsWith("!")
-      const glob = relative(this.source, inside(this.source, exclude ? pattern.slice(1) : pattern))
-      return { exclude, matcher: new Minimatch(glob, { dot: true, nonegate: true, nocomment: true }) }
-    })
+    const matches = compileGlobs(patterns, (pattern) => relative(this.source, inside(this.source, pattern)))
     for await (const path of new Bun.Glob("**/*").scan({
       cwd: this.source,
       onlyFiles: true,
       dot: true,
       followSymlinks: false,
     })) {
-      let included = false
-      for (const rule of rules) if (rule.matcher.match(path)) included = !rule.exclude
-      if (!included) continue
+      if (!matches(path)) continue
       const absolute = inside(this.source, path)
       inside(realRoot, await realpath(absolute))
       selected.add(absolute)
