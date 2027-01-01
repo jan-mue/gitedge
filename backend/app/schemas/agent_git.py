@@ -16,16 +16,16 @@ AUDIENCE = "gitedge:agent-git"
 
 
 class AgentGitToken(BaseModel):
-    """Bind one Git command to the initiating user and repository."""
+    """Bind Git access to the initiating user and one selected repository."""
 
     user_id: uuid.UUID
     repository_id: uuid.UUID
     write: bool = False
 
     def encode(self) -> str:
-        """Keep the signing key on the server and expire alongside the Git command."""
+        """Issue a short-lived credential for a setup clone or coding turn."""
         claims = self.model_dump(mode="json")
-        claims.update(aud=AUDIENCE, exp=datetime.now(UTC) + timedelta(minutes=5))
+        claims.update(aud=AUDIENCE, exp=datetime.now(UTC) + timedelta(minutes=15 if self.write else 5))
         return PREFIX + jwt.encode(claims, settings.SECRET_KEY, algorithm=ALGORITHM)
 
     @classmethod

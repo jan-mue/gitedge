@@ -189,17 +189,21 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
     setup = SetupAgentDeps(sandbox=sandbox)
     forge = mocker.Mock()
     credentials = mocker.Mock()
-    factory = get_agent_factory(credentials, setup, sandbox, forge)
+    repositories = mocker.Mock()
+    repositories.get_by_ids = mocker.AsyncMock(return_value=[])
+    factory = get_agent_factory(credentials, setup, sandbox, forge, repositories)
     account.assert_not_called()
     async with factory(request) as (agent, deps, resolved):
         assert resolved is model
         assert agent.deps_type is type(deps)
         if coding:
             assert isinstance(deps, CodingAgentDeps)
+            repositories.get_by_ids.assert_awaited_once_with(request.repository_ids)
             assert deps.forge_scope == get_forge_scope(request)
             assert deps.forge is forge
             assert deps.sandbox is sandbox
         else:
+            repositories.get_by_ids.assert_not_awaited()
             assert deps is setup
     context.__aexit__.assert_awaited_once()
     account.assert_called_once_with(

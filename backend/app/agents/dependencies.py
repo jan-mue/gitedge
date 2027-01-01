@@ -469,6 +469,7 @@ def get_agent_factory(
     setup: SetupDepsDep,
     sandbox: CodingSandboxDep,
     forge: ForgeDep,
+    repositories: RepositoryStoreDep,
 ) -> AgentFactory:
     """Share handler resources, binding identity and model only after authorization."""
 
@@ -479,7 +480,8 @@ def get_agent_factory(
         ) as model:
             if request.coding:
                 coding = CodingAgentDeps(sandbox=sandbox, forge=forge, forge_scope=get_forge_scope(request))
-                agent = create_coding_agent(coding, model, request.instructions)
+                selected = await repositories.get_by_ids(request.repository_ids)
+                agent = create_coding_agent(coding, model, selected, request.instructions)
                 yield cast("Agent", agent), coding, model
             else:
                 yield cast("Agent", create_setup_agent(setup, model, request.instructions)), setup, model

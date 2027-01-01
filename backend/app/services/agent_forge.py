@@ -3,7 +3,6 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from app.clients.agent_repositories import SandboxGit
 from app.exceptions import InvalidInputError, PermissionDeniedError
 from app.schemas.repositories import (
     IssueCreate,
@@ -15,8 +14,6 @@ from app.schemas.repositories import (
 )
 
 if TYPE_CHECKING:
-    from pydantic_ai.workspaces import Workspace
-
     from app.agents.coding import AgentForgeScope
     from app.clients.repositories import RepositoryStore
     from app.clients.users import UserStore
@@ -56,16 +53,6 @@ class AgentForgeService:
         user = await self.users.get(scope.user_id)
         await self.authorization.require(repo, user, permission)
         return repo, user
-
-    async def pull_branch(self, scope: AgentForgeScope, workspace: Workspace, repository: str, branch: str) -> str:
-        """Pull only from a selected repository the user can still read."""
-        repo, user = await self.authorize(scope, repository, "git:read")
-        return await SandboxGit(workspace, repo, user.id).pull(branch)
-
-    async def push_branch(self, scope: AgentForgeScope, workspace: Workspace, repository: str, branch: str) -> None:
-        """Push the selected branch under the caller's normal Git permissions."""
-        repo, user = await self.authorize(scope, repository, "git:write")
-        await SandboxGit(workspace, repo, user.id).push(branch)
 
     async def create_pull_request(
         self,

@@ -7,6 +7,7 @@ import jwt
 import pytest
 
 from app.config import settings
+from app.entities.users import User
 from app.exceptions import InvalidPersonalAccessTokenError
 from app.schemas.agent_git import AUDIENCE, AgentGitToken
 from app.utils.security import ALGORITHM
@@ -41,7 +42,12 @@ async def test_git_credentials_are_repository_and_operation_scoped(client: TestC
     grant.write = True
     assert discover("repo", "receive") == 200
     assert discover("other", "receive") == 403
-    user.is_active = False
+    reader = User(name="reader", lower_name="reader", email="reader@example.com", hashed_password="unused")
+    fake_stores.users.persist(reader)
+    grant.user_id = reader.id
+    assert discover("repo", "upload") == 200
+    assert discover("repo", "receive") == 403
+    reader.is_active = False
     assert discover("repo", "receive") == 401
 
 

@@ -183,9 +183,8 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     assert committed_head != base_commit, failure_details(coding)
 
     def push_commits() -> None:
-        publication_tools.tool = "push_branch"
-        arguments = json.dumps({"repository": repository, "branch": head_branch})
-        pushed = finish(page, app_url, send(page, f"Call the push_branch tool with {arguments}. Stop once pushed."))
+        arguments = json.dumps({"command": f"git push -u origin {shlex.quote(head_branch)}"})
+        pushed = finish(page, app_url, send(page, f"Call run_command with {arguments}. Stop once pushed."))
         assert pushed.conversation_id == coding.conversation_id
 
     push_commits()

@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class PublicationTools:
-    tool: Literal["push_branch", "create_pull_request", "update_pull_request"] | None = None
+    tool: Literal["create_pull_request", "update_pull_request"] | None = None
 
 
 type GitState = Callable[[uuid.UUID, str], tuple[str, str]]
@@ -125,6 +125,8 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
         ]
         if required == "run_command":
             commands = Shell[DepsT](tools=("run_command",), default_timeout=30, denied_commands=[])
+            shell = next(item for item in agent.root_capability.capabilities if isinstance(item, Shell))
+            commands.env, commands.secret_env = shell.env, shell.secret_env
             commands.id = "e2e_commands"
             toolsets.append(commands.get_toolset())
         history_size = len(conversation.messages) if conversation is not None else 0

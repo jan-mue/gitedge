@@ -158,8 +158,9 @@ class SQLRepositoryStore(RepositoryStore, SQLStore[Repository]):
 
     @override
     async def get_by_ids(self, repository_ids: list[uuid.UUID]) -> list[Repository]:
-        """Resolve a token's explicit repository selection without per-ID queries."""
-        return list(await self.db.scalars(select(Repository).where(Repository.id.in_(repository_ids))))
+        """Resolve selected repositories and their Git remote owners in batches."""
+        stmt = select(Repository).options(selectinload(Repository.owner)).where(Repository.id.in_(repository_ids))
+        return list(await self.db.scalars(stmt))
 
     @override
     async def find_by_owner_and_name(

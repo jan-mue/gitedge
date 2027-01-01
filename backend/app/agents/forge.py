@@ -30,25 +30,6 @@ tools = FunctionToolset[ForgeDeps](id="gitedge_forge")
 
 
 @tools.tool
-async def pull_branch(ctx: RunContext[ForgeDeps], repository: str, branch: str) -> str:
-    """Fast-forward the current checkout from a branch of a selected owner/name repository."""
-    try:
-        return await ctx.deps.forge.pull_branch(ctx.deps.forge_scope, ctx.workspace, repository, branch)
-    except ApplicationError as error:
-        raise ModelRetry(str(error.detail)) from error
-
-
-@tools.tool
-async def push_branch(ctx: RunContext[ForgeDeps], repository: str, branch: str) -> str:
-    """Run git push -u origin for a named local branch in a selected owner/name repository."""
-    try:
-        await ctx.deps.forge.push_branch(ctx.deps.forge_scope, ctx.workspace, repository, branch)
-    except ApplicationError as error:
-        raise ModelRetry(str(error.detail)) from error
-    return f"Pushed {branch} to {repository}"
-
-
-@tools.tool
 async def create_pull_request(
     ctx: RunContext[ForgeDeps],
     repository: str,
@@ -171,8 +152,9 @@ class GitEdgeForge(AbstractCapability[ForgeDeps]):
             "For independent PRs start each branch from the requested base. "
             "Stage intended changes with git add and commit with git commit. Git identity is configured. "
             "Do not commit .gitedge/agents setup metadata. "
-            "Use push_branch for authenticated git push and pull_branch for fast-forward pulls. "
-            "For each requested PR, push its branch, then call create_pull_request with that head_branch. "
+            "Run git pull --ff-only and git push -u origin <branch> directly in the shell. "
+            "Git credentials are temporary. Never print or store them. For each requested PR, push its branch, "
+            "then call create_pull_request with that head_branch. "
             "Push follow-up commits to the same branch. PR tools only manage PR metadata. "
             "Include only actual validation results. Use update_pull_request, create_issue and update_issue for "
             "follow-up collaboration. Repositories use owner/name and must belong to this environment. "

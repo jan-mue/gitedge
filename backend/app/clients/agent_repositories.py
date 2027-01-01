@@ -5,7 +5,6 @@ from collections.abc import Awaitable, Callable  # noqa: TC003 - Restate callbac
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dulwich.refs import Ref, check_ref_format
 from pydantic_ai.workspaces import CommandResult, Workspace, WorkspaceBackend
 
 from app.clients.repositories import RepositoryStore  # noqa: TC001 - Restate callback annotations
@@ -15,6 +14,27 @@ from app.schemas.agent_git import AgentGitToken
 
 if TYPE_CHECKING:
     from app.entities.repositories import Repository
+
+
+def git_url(repository: Repository) -> str:
+    """Return the credential-free URL of the selected GitEdge repository."""
+    if not settings.AGENTS_GIT_BASE_URL:
+        raise InvalidInputError("Configure AGENTS_GIT_BASE_URL with a GitEdge URL reachable from the sandbox")
+    base = str(settings.AGENTS_GIT_BASE_URL).rstrip("/")
+    return f"{base}/{repository.owner.name}/{repository.name}.git"
+
+
+def git_environment(
+    user_id: uuid.UUID, repositories: list[Repository], *, write: bool
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Scope each HTTP header to one remote and keep secrets separate for shell redaction."""
+    env = {"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": str(len(repositories))}
+    secrets = {}
+    for index, repo in enumerate(repositories):
+        grant = AgentGitToken(user_id=user_id, repository_id=repo.id, write=write)
+        env[f"GIT_CONFIG_KEY_{index}"] = f"http.{git_url(repo)}.extraHeader"
+        secrets[f"GIT_CONFIG_VALUE_{index}"] = f"Authorization: Bearer {grant.encode()}"
+    return env, secrets
 
 
 @dataclass
@@ -30,37 +50,10 @@ class SandboxGit:
         """Return the same path across repository renames and sandbox restores."""
         return f"/workspace/{self.repository.id}"
 
-    @property
-    def url(self) -> str:
-        """Use a server-selected remote without embedded credentials."""
-        if not settings.AGENTS_GIT_BASE_URL:
-            raise InvalidInputError("Configure AGENTS_GIT_BASE_URL with a GitEdge URL reachable from the sandbox")
-        base = str(settings.AGENTS_GIT_BASE_URL).rstrip("/")
-        return f"{base}/{self.repository.owner.name}/{self.repository.name}.git"
-
-    async def git(self, command: str, *args: str) -> str:
-        """Run Git directly. Only the network command receives a temporary HTTP header."""
-        argv = ["git"]
-        remote = command in {"clone", "pull", "push"}
-        env = {"GIT_TERMINAL_PROMPT": "0"}
-        if remote:
-            grant = AgentGitToken(user_id=self.user_id, repository_id=self.repository.id, write=command == "push")
-            env["GITEDGE_AUTH"] = f"Authorization: Bearer {grant.encode()}"
-            argv.extend(
-                [
-                    "-c",
-                    "http.followRedirects=false",
-                    "-c",
-                    "core.hooksPath=/dev/null",
-                    f"--config-env=http.{self.url}.extraHeader=GITEDGE_AUTH",
-                ]
-            )
-        if command != "clone":
-            argv.extend(["-C", self.root])
-        result = await self.workspace.run([*argv, command, *args], env=env, timeout=300)
+    async def git(self, *args: str) -> str:
+        """Run local Git commands in this checkout."""
+        result = await self.workspace.run(["git", "-C", self.root, *args], timeout=300)
         if result.exit_code:
-            if remote:
-                raise InvalidInputError(f"Git {command} failed. Check connectivity, permissions and remote history.")
             raise InvalidInputError(result.stderr.strip() or "Git command failed")
         return result.stdout.strip()
 
@@ -70,7 +63,14 @@ class SandboxGit:
             staging = f"{self.root}.clone"
             if await self.workspace.exists(staging):
                 await self.workspace.remove(staging)
-            await self.git("clone", "--", self.url, staging)
+            env, secrets = git_environment(self.user_id, [self.repository], write=False)
+            clone = await self.workspace.run(
+                ["git", "-c", "http.followRedirects=false", "clone", "--", git_url(self.repository), staging],
+                env=env | secrets,
+                timeout=300,
+            )
+            if clone.exit_code:
+                raise InvalidInputError("Git clone failed. Check connectivity and repository permissions.")
             result = await self.workspace.run(["mv", "-T", "--", staging, self.root])
             if result.exit_code:
                 raise InvalidInputError(result.stderr.strip())
@@ -86,28 +86,6 @@ class SandboxGit:
                 "-m",
                 "Initialize agent workspace",
             )
-
-    async def pull(self, branch: str) -> str:
-        """Fast-forward the current checkout without creating merge commits."""
-        validate_branch(branch)
-        refspec = f"refs/heads/{branch}:refs/remotes/origin/{branch}"
-        return await self.git("pull", "--ff-only", "--", self.url, refspec)
-
-    async def push(self, branch: str) -> None:
-        """Publish a named local branch, including one that is not checked out."""
-        validate_branch(branch)
-        ref = f"refs/heads/{branch}"
-        if await self.git(
-            "rev-list", "-1", "--full-history", ref, "--not", "--remotes=origin", "--", ".gitedge/agents"
-        ):
-            raise InvalidInputError("Setup metadata must not be committed to the publication branch.")
-        await self.git("push", "--set-upstream", "--", "origin", ref)
-
-
-def validate_branch(branch: str) -> None:
-    """Accept literal branch names, never options or refspecs."""
-    if branch.startswith("-") or not check_ref_format(Ref(f"refs/heads/{branch}".encode())):
-        raise InvalidInputError("Invalid branch name")
 
 
 async def configure_git(
