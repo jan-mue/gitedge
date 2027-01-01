@@ -429,10 +429,10 @@ VercelClientDep = Annotated[SandboxClient | None, Depends(get_vercel_client)]
 def get_sandbox[AgentDepsT](vercel: VercelClientDep) -> AbstractCapability[AgentDepsT]:
     """Select the configured upstream capability using call-scoped resources."""
     if vercel is not None:
-        return VercelSandbox(client=vercel)
+        return VercelSandbox(client=vercel, image=settings.AGENTS_SANDBOX_IMAGE)
     if settings.AGENTS_SANDBOX == "docker":
         return DockerContainer(
-            image=settings.AGENTS_DOCKER_IMAGE,
+            image=settings.docker_image,
             allow_internet_access=settings.AGENTS_DOCKER_ALLOW_INTERNET_ACCESS,
             docker_args=(
                 "--cpus",
@@ -444,7 +444,7 @@ def get_sandbox[AgentDepsT](vercel: VercelClientDep) -> AbstractCapability[Agent
     from pydantic_ai_harness.smol_sandbox import SmolSandbox  # noqa: PLC0415
 
     return SmolSandbox(
-        image=settings.AGENTS_SMOL_IMAGE,
+        image=settings.smol_image,
         cpus=settings.AGENTS_SMOL_CPUS,
         memory_mb=settings.AGENTS_SMOL_MEMORY_MB,
         allow_internet_access=settings.AGENTS_SMOL_ALLOW_INTERNET_ACCESS,

@@ -21,28 +21,29 @@ infrastructure and configuration:
 - `RESTATE_INGRESS_URL`, `RESTATE_AUTH_TOKEN`, and
   `RESTATE_IDENTITY_PUBLIC_KEY` for Restate Cloud. Identity verification is
   mandatory outside development.
+- `AGENTS_SANDBOX_IMAGE` selects a [shared image](#shared-sandbox-image) for
+  new workspaces on all three providers. It takes precedence over the local
+  Docker and Smol image settings. Existing workspaces and snapshots keep their
+  original filesystems.
 - `AGENTS_SANDBOX=vercel` for native Vercel snapshots and deployment OIDC.
+  Without a shared image, Vercel selects its default image.
 - `AGENTS_SANDBOX=docker` for local Docker containers through the upstream
   `DockerContainer`. This is the default on Intel Macs, where Smol's virtualization
-  is unavailable. Configure `AGENTS_DOCKER_IMAGE` (default
-  `node:22.18.0-bookworm`), `AGENTS_DOCKER_CPUS` (default 2), and
+  is unavailable. Configure `AGENTS_DOCKER_IMAGE` (development default
+  `gitedge-agent-runtime:dev`), `AGENTS_DOCKER_CPUS` (default 2), and
   `AGENTS_DOCKER_MEMORY_MB` (default 2048). Networking is disabled unless
   `AGENTS_DOCKER_ALLOW_INTERNET_ACCESS=true`. A container shares the host kernel,
-  which is a weaker boundary than a VM. For repository agents, use an image with
-  Python, Bash, Git, coreutils, findutils, and util-linux (`flock`/`setsid`), such
-  as a published build of `dev/agents/Dockerfile`. Docker keeps the container
-  running between turns instead of snapshotting it; remove leftover containers
-  with `docker ps --filter label=ai.pydantic.workspace=true`.
+  which is a weaker boundary than a VM. Docker keeps the container running
+  between turns. Find leftover containers with
+  `docker ps --filter label=ai.pydantic.workspace=true`.
 - `AGENTS_SANDBOX=smol` (the default elsewhere) for local smolvm microVMs through the upstream
   `SmolSandboxBackend`. The `smol` harness extra is installed on supported
   platforms. Configure `AGENTS_SMOL_IMAGE`, `AGENTS_SMOL_CPUS` (default 2), and
   `AGENTS_SMOL_MEMORY_MB` (default 2048). Networking is disabled unless
   `AGENTS_SMOL_ALLOW_INTERNET_ACCESS=true`; enabling it also exposes the host's
   reachable local network, not just the public internet.
-  The default image is `node:22.18.0-bookworm`. For repository agents,
-  use an immutable OCI image containing Python, Bash, Git, coreutils, findutils,
-  and util-linux (`flock`/`setsid`), for example a published build of
-  `dev/agents/Dockerfile`. Images are pulled by smolvm, not the Docker daemon.
+  The default image is `node:22.18.0-bookworm`. SmolVM pulls its own images
+  from the registry and cannot use a tag that exists only in local Docker.
   Smol requires Apple silicon/macOS or Linux x86_64/aarch64 with access to
   `/dev/kvm`; local VM reattachment requires the same host/OS user.
   Native checkpoint capture also needs host `e2fsprogs` (`mkfs.ext4` on `PATH`),
@@ -53,6 +54,36 @@ infrastructure and configuration:
   `http://localhost:11434/v1` to enable deployment-managed models.
 - The development `.env` selects Docker. Build the image locally with
   `docker build -t gitedge-agent-runtime:dev dev/agents`.
+
+### Shared sandbox image
+
+The [publish workflow](../.github/workflows/agent-image.yaml) builds
+`dev/agents/Dockerfile` for Linux amd64 and arm64. Pull requests build and
+load the local Docker image for integration tests without registry access.
+
+1. Configure a [Vercel Container Registry OIDC policy](https://vercel.com/docs/container-registry/github-actions)
+   with read-write access limited to the backend project. Restrict the GitHub
+   issuer to your repository, owner audience and `refs/heads/main`.
+2. Set the GitHub Actions repository variables `VERCEL_TEAM_ID` (the `team_…`
+   ID) and `VCR_REPOSITORY` (for example
+   `jan-mue-projects/gitedge-backend/agent-runtime`, without a host or tag).
+   Publishing stays disabled until both are set.
+3. Run **Publish agent sandbox image** on `main`, or push a change to
+   `dev/agents/` on `main`. Wait for the image to be ready in Vercel. The
+   workflow tags the image with the full Git commit SHA.
+4. Set `AGENTS_SANDBOX_IMAGE` locally and in the backend deployment to the
+   same fully qualified reference. For example, replace `COMMIT_SHA` below
+   with the published commit. For immutable releases, use the image index
+   digest (`@sha256:…`) in place of the tag.
+
+   ```dotenv
+   AGENTS_SANDBOX_IMAGE=vcr.vercel.com/jan-mue-projects/gitedge-backend/agent-runtime:COMMIT_SHA
+   ```
+
+For private images, authenticate on the host with `vercel vcr login docker`
+from the linked project. Refresh the login when it expires. Make sure the
+account running SmolVM can read the registry credentials. Keep credentials
+out of the sandbox. To switch providers, change only `AGENTS_SANDBOX`.
 
 ### OpenCode Zen and Go
 

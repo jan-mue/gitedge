@@ -508,7 +508,7 @@ class AgentRunnerService:
     ) -> WorkspaceBackend:
         """Build the selected provider's native workspace without a custom lifecycle."""
         if isinstance(sandbox, VercelSandbox):
-            return VercelSandboxBackend(sandbox.client, name=name, ref=ref, snapshot_id=snapshot_id)
+            return sandbox.backend(name=name, ref=ref, snapshot_id=snapshot_id)
         if isinstance(sandbox, DockerContainer):
             return await AgentRunnerService._docker_workspace(
                 cast("DockerContainer[object]", sandbox), snapshot_id=snapshot_id, ref=ref

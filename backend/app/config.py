@@ -93,6 +93,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
     AGENTS_SANDBOX: Literal["vercel", "smol", "docker"] = Field(default_factory=default_sandbox)
+    AGENTS_SANDBOX_IMAGE: str | None = None
     AGENTS_SMOL_IMAGE: str = "node:22.18.0-bookworm"
     AGENTS_SMOL_CPUS: int = Field(default=2, gt=0)
     AGENTS_SMOL_MEMORY_MB: int = Field(default=2048, gt=0)
@@ -131,6 +132,16 @@ class Settings(BaseSettings):
     SENTRY_DSN: HttpUrl | None = None
     SENTRY_SAMPLE_RATE: float = 1.0
     DATABASE_URL: PostgresDsn
+
+    @property
+    def docker_image(self) -> str:
+        """Use the shared image when configured, otherwise the local Docker image."""
+        return self.AGENTS_SANDBOX_IMAGE or self.AGENTS_DOCKER_IMAGE
+
+    @property
+    def smol_image(self) -> str:
+        """Smol pulls from a registry and cannot use a local Docker tag."""
+        return self.AGENTS_SANDBOX_IMAGE or self.AGENTS_SMOL_IMAGE
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

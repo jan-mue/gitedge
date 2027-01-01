@@ -12,7 +12,7 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai.workspaces import WorkspaceRef
 from pydantic_ai_harness.docker_container import DockerContainer
 from uncalled_for import Depends, FailedDependency, without_dependencies
-from vercel.sandbox import SandboxClient
+from vercel.sandbox import SandboxClient, SnapshotSource
 
 from app.agents.coding import AgentForgeScope, CodingAgentDeps
 from app.agents.dependencies import (
@@ -27,6 +27,7 @@ from app.agents.setup import SetupAgentDeps
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
+from app.services.agent_runner import AgentRunnerService
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -41,7 +42,40 @@ def test_provider_capabilities_use_injected_clients(mocker: MockerFixture) -> No
     assert capability.client is vercel
 
 
-def test_docker_capability_uses_configured_resources(mocker: MockerFixture) -> None:
+SHARED_IMAGE = "vcr.vercel.com/team/project/agent:abc123"
+
+
+@pytest.mark.parametrize("snapshot_id", [None, "snap_saved"])
+async def test_vercel_uses_shared_image_only_for_new_workspaces(mocker: MockerFixture, snapshot_id: str | None) -> None:
+    mocker.patch.object(settings, "AGENTS_SANDBOX_IMAGE", SHARED_IMAGE)
+    client = mocker.create_autospec(SandboxClient, instance=True)
+    machine = mocker.Mock()
+    machine.run_command = mocker.AsyncMock(return_value=mocker.Mock(returncode=0))
+    client.get_or_create_sandbox.return_value = (machine, True)
+
+    backend = await AgentRunnerService.workspace_backend(get_sandbox(client), "test", snapshot_id=snapshot_id)
+    await backend.working_dir()
+    client.get_or_create_sandbox.assert_awaited_once_with(
+        name="test",
+        image=SHARED_IMAGE if snapshot_id is None else None,
+        source=SnapshotSource(snapshot_id=snapshot_id) if snapshot_id else None,
+        persistent=True,
+        execution_time_limit=settings.AGENTS_SANDBOX_TIMEOUT,
+    )
+
+
+def test_smol_uses_shared_image(mocker: MockerFixture) -> None:
+    smol = pytest.importorskip("pydantic_ai_harness.smol_sandbox")
+    mocker.patch.object(settings, "AGENTS_SANDBOX", "smol")
+    mocker.patch.object(settings, "AGENTS_SANDBOX_IMAGE", SHARED_IMAGE)
+    sandbox = get_sandbox(None)
+    assert isinstance(sandbox, smol.SmolSandbox)
+    assert sandbox.image == SHARED_IMAGE
+
+
+@pytest.mark.parametrize("image", [None, SHARED_IMAGE])
+def test_docker_capability_uses_configured_resources(mocker: MockerFixture, image: str | None) -> None:
+    mocker.patch.object(settings, "AGENTS_SANDBOX_IMAGE", image)
     mocker.patch.object(settings, "AGENTS_SANDBOX", "docker")
     mocker.patch.object(settings, "AGENTS_DOCKER_IMAGE", "example/image")
     mocker.patch.object(settings, "AGENTS_DOCKER_CPUS", 3)
@@ -49,7 +83,7 @@ def test_docker_capability_uses_configured_resources(mocker: MockerFixture) -> N
     mocker.patch.object(settings, "AGENTS_DOCKER_ALLOW_INTERNET_ACCESS", True)
     capability = get_sandbox(None)
     assert isinstance(capability, DockerContainer)
-    assert capability.image == "example/image"
+    assert capability.image == (image or "example/image")
     assert capability.allow_internet_access is True
     assert capability.docker_args == ("--cpus", "3", "--memory", "1024m")
 

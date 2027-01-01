@@ -83,7 +83,7 @@ def agent_model_resources(agent_redis: RedisContainer, agent_ollama: OllamaConta
 @pytest.fixture
 def docker_sandbox_capability() -> DockerContainer:
     """Use the configured development image without outbound network access."""
-    return DockerContainer(image=settings.AGENTS_DOCKER_IMAGE, allow_internet_access=False)
+    return DockerContainer(image=settings.docker_image, allow_internet_access=False)
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def smol_sandbox_capability() -> SmolSandbox:
     if not available:
         pytest.skip(reason or "Native virtualization is unavailable")
     sandbox = pytest.importorskip("pydantic_ai_harness.smol_sandbox")
-    return sandbox.SmolSandbox(image=settings.AGENTS_SMOL_IMAGE, allow_internet_access=False)
+    return sandbox.SmolSandbox(image=settings.smol_image, allow_internet_access=False)
 
 
 @pytest.fixture

@@ -33,6 +33,7 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands, SupportsRunInDire
         self,
         client: SandboxClient,
         *,
+        image: str | None = None,
         name: str | None = None,
         ref: WorkspaceRef | None = None,
         snapshot_id: str | None = None,
@@ -41,6 +42,7 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands, SupportsRunInDire
         if ref is not None and ref.provider != "vercel":
             raise ValueError("Expected a Vercel workspace ref")
         self.client = client
+        self.image = image
         self.name = ref.id if ref is not None else name or f"gitedge-{uuid.uuid4()}"
         self._ref = ref
         self.snapshot_id = snapshot_id
@@ -61,6 +63,7 @@ class VercelSandboxBackend(WorkspaceBackend, SupportsCommands, SupportsRunInDire
                 else:
                     self.machine, _created = await self.client.get_or_create_sandbox(
                         name=self.name,
+                        image=None if self.snapshot_id else self.image,
                         source=SnapshotSource(snapshot_id=self.snapshot_id) if self.snapshot_id else None,
                         persistent=True,
                         execution_time_limit=settings.AGENTS_SANDBOX_TIMEOUT,
@@ -127,9 +130,16 @@ class VercelSandbox[AgentDepsT](AbstractCapability[AgentDepsT]):
     """Supply the injected Vercel client as a standard workspace capability."""
 
     client: SandboxClient
+    image: str | None = None
+
+    def backend(
+        self, *, name: str | None = None, ref: WorkspaceRef | None = None, snapshot_id: str | None = None
+    ) -> VercelSandboxBackend:
+        """Provide the same image to runner-created and capability-created workspaces."""
+        return VercelSandboxBackend(self.client, image=self.image, name=name, ref=ref, snapshot_id=snapshot_id)
 
     @override
     def get_workspace(self, ctx: RunContext[AgentDepsT], *, ref: WorkspaceRef | None) -> WorkspaceBackend | None:
         if ref is not None and ref.provider != "vercel":
             return None
-        return VercelSandboxBackend(self.client, ref=ref)
+        return self.backend(ref=ref)
