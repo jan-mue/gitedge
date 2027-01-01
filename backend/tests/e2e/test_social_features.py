@@ -1,4 +1,4 @@
-"""End-to-end tests for the social and forge features.
+"""End-to-end tests for the social and repository features.
 
 Covers the functionality ported from the Gitea-like UI: starring, watching,
 forking, branches and tags, releases, issue comments, pull request comments

@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
 
-def test_setup_agent_uses_setup_deps_without_forge_access(mocker: MockerFixture) -> None:
+def test_setup_agent_uses_setup_deps_without_gitedge_access(mocker: MockerFixture) -> None:
     client = mocker.create_autospec(SandboxClient, instance=True)
     deps = SetupAgentDeps(sandbox=VercelSandbox(client=client))
 

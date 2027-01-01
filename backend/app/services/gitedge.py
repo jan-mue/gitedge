@@ -1,6 +1,7 @@
-"""Authorized forge operations for agent capability tools."""
+"""Authorized GitEdge operations for agent capability tools."""
 
 import uuid
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from app.exceptions import InvalidInputError, PermissionDeniedError
@@ -14,7 +15,6 @@ from app.schemas.repositories import (
 )
 
 if TYPE_CHECKING:
-    from app.agents.coding import AgentForgeScope
     from app.clients.repositories import RepositoryStore
     from app.clients.users import UserStore
     from app.entities.repositories import Repository
@@ -24,7 +24,16 @@ if TYPE_CHECKING:
     from app.services.pull_requests import PullRequestService
 
 
-class AgentForgeService:
+@dataclass(frozen=True, kw_only=True)
+class GitEdgeScope:
+    """Server-selected identity and repositories for one coding conversation."""
+
+    user_id: uuid.UUID
+    conversation_id: uuid.UUID
+    repository_ids: tuple[uuid.UUID, ...]
+
+
+class GitEdgeService:
     """Keep identity checks and domain orchestration out of tool implementations."""
 
     def __init__(
@@ -42,7 +51,7 @@ class AgentForgeService:
         self.pulls = pulls
         self.issues = issues
 
-    async def authorize(self, scope: AgentForgeScope, repository: str, permission: str) -> tuple[Repository, User]:
+    async def authorize(self, scope: GitEdgeScope, repository: str, permission: str) -> tuple[Repository, User]:
         """Restrict every operation to the selected repositories and current account permissions."""
         owner, separator, name = repository.partition("/")
         if not separator or not owner or not name or "/" in name:
@@ -56,7 +65,7 @@ class AgentForgeService:
 
     async def create_pull_request(
         self,
-        scope: AgentForgeScope,
+        scope: GitEdgeScope,
         repository: str,
         title: str,
         body: str,
@@ -81,7 +90,7 @@ class AgentForgeService:
 
     async def update_pull_request(
         self,
-        scope: AgentForgeScope,
+        scope: GitEdgeScope,
         repository: str,
         number: int,
         body: PullRequestUpdate,
@@ -90,18 +99,14 @@ class AgentForgeService:
         repo, user = await self.authorize(scope, repository, "pull_requests:write")
         return await self.pulls.update_pull_request(repo.owner.name, repo.name, number, body, user)
 
-    async def create_issue(
-        self, scope: AgentForgeScope, repository: str, body: IssueCreate, call_id: str
-    ) -> IssuePublic:
+    async def create_issue(self, scope: GitEdgeScope, repository: str, body: IssueCreate, call_id: str) -> IssuePublic:
         """Create an issue with a stable identity for retries of the same tool call."""
         repo, user = await self.authorize(scope, repository, "issues:write")
         return await self.issues.create_issue(
             repo.owner.name, repo.name, body, user, issue_id=uuid.uuid5(scope.conversation_id, f"issue:{call_id}")
         )
 
-    async def update_issue(
-        self, scope: AgentForgeScope, repository: str, number: int, body: IssueUpdate
-    ) -> IssuePublic:
+    async def update_issue(self, scope: GitEdgeScope, repository: str, number: int, body: IssueUpdate) -> IssuePublic:
         """Update an issue using the same author/moderation policy as the repository API."""
         repo, user = await self.authorize(scope, repository, "issues:write")
         return await self.issues.update_issue(repo.owner.name, repo.name, number, body, user)

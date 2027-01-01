@@ -7,10 +7,10 @@ from pydantic import HttpUrl
 from pydantic_ai.workspaces import Workspace
 from uncalled_for import FailedDependency, Provided
 
-from app.agents.coding import AgentForgeScope
-from app.agents.dependencies import ForgeDep, RepositoriesDep, inject
+from app.agents.dependencies import GitEdgeDep, RepositoriesDep, inject
 from app.clients.agent_repositories import configure_git, git_environment, prepare_environment
 from app.config import Settings, settings
+from app.services.gitedge import GitEdgeScope
 from tests.git import FIRST_SUPERUSER, push_repo
 
 if TYPE_CHECKING:
@@ -30,9 +30,9 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
     push_repo(backend_url, f"{owner}/{name}.git")
 
     @inject
-    async def verify(sources: RepositoriesDep = Provided, forge: ForgeDep = Provided) -> None:
-        if isinstance(forge, FailedDependency):
-            raise forge.error
+    async def verify(sources: RepositoriesDep = Provided, gitedge: GitEdgeDep = Provided) -> None:
+        if isinstance(gitedge, FailedDependency):
+            raise gitedge.error
         if isinstance(sources, FailedDependency):
             raise sources.error
         repository = await sources.repository_store.get_by_owner_and_name(owner, name)
@@ -49,9 +49,7 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         root = f"/workspace/{repository.id}"
         branch = "docs/native-readme-update"
 
-        scope = AgentForgeScope(
-            user_id=repository.owner_id, repository_ids=(repository.id,), conversation_id=uuid.uuid4()
-        )
+        scope = GitEdgeScope(user_id=repository.owner_id, repository_ids=(repository.id,), conversation_id=uuid.uuid4())
         selected = f"{owner}/{name}"
         env, secrets = git_environment(scope.user_id, [repository], write=True)
 
@@ -103,8 +101,8 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         assert all(commit.author == "Native Git Author" for commit in commits.data[:2])
         assert all(commit.author_email == "native@example.com" for commit in commits.data[:2])
 
-        readme = await forge.create_pull_request(scope, selected, "README", "Both commits", "main", branch)
-        partial = await forge.create_pull_request(scope, selected, "First", "First commit", "main", "docs/first-only")
+        readme = await gitedge.create_pull_request(scope, selected, "README", "Both commits", "main", branch)
+        partial = await gitedge.create_pull_request(scope, selected, "First", "First commit", "main", "docs/first-only")
         assert readme.number != partial.number
         assert (readme.head_branch, partial.head_branch) == (branch, "docs/first-only")
 

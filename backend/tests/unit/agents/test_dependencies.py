@@ -14,20 +14,22 @@ from pydantic_ai_harness.docker_container import DockerContainer
 from uncalled_for import Depends, FailedDependency, without_dependencies
 from vercel.sandbox import SandboxClient, SnapshotSource
 
-from app.agents.coding import AgentForgeScope, CodingAgentDeps
+from app.agents.coding import CodingAgentDeps
 from app.agents.dependencies import (
     SetupDepsDep,
     get_agent_factory,
-    get_forge_scope,
+    get_gitedge_scope,
     get_sandbox,
     inject,
 )
+from app.agents.gitedge import GitEdge
 from app.agents.main import run
 from app.agents.setup import SetupAgentDeps
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
 from app.services.agent_runner import AgentRunnerService
+from app.services.gitedge import GitEdgeScope
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -131,14 +133,14 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
     vercel.aclose.assert_awaited_once()
 
 
-def test_forge_composes_with_workspace_resources(mocker: MockerFixture) -> None:
+def test_gitedge_composes_with_workspace_resources(mocker: MockerFixture) -> None:
     sandbox = mocker.Mock()
-    forge = mocker.Mock()
-    scope = AgentForgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(sandbox=sandbox, forge=forge, forge_scope=scope)
+    gitedge = mocker.Mock()
+    scope = GitEdgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
+    deps = CodingAgentDeps(sandbox=sandbox, gitedge=GitEdge(service=gitedge, scope=scope))
     assert deps.sandbox is sandbox
-    assert deps.forge is forge
-    assert deps.forge_scope is scope
+    assert deps.gitedge.service is gitedge
+    assert deps.gitedge.scope is scope
 
 
 async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixture) -> None:
@@ -152,7 +154,7 @@ async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixt
         )
 
 
-def test_forge_scope_uses_server_selected_request_identity() -> None:
+def test_gitedge_scope_uses_server_selected_request_identity() -> None:
     request = AgentRunRequest(
         run_id=str(uuid.uuid4()),
         conversation_id=str(uuid.uuid4()),
@@ -163,7 +165,7 @@ def test_forge_scope_uses_server_selected_request_identity() -> None:
         repository_ids=[uuid.uuid4()],
         coding=True,
     )
-    scope = get_forge_scope(request)
+    scope = get_gitedge_scope(request)
     assert scope.user_id == request.user_id
     assert scope.conversation_id == uuid.UUID(request.conversation_id)
     assert scope.repository_ids == tuple(request.repository_ids)
@@ -187,11 +189,11 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
     account = mocker.patch("app.agents.dependencies.account_model", return_value=context)
     sandbox = VercelSandbox(client=mocker.create_autospec(SandboxClient, instance=True))
     setup = SetupAgentDeps(sandbox=sandbox)
-    forge = mocker.Mock()
+    gitedge = mocker.Mock()
     credentials = mocker.Mock()
     repositories = mocker.Mock()
     repositories.get_by_ids = mocker.AsyncMock(return_value=[])
-    factory = get_agent_factory(credentials, setup, sandbox, forge, repositories)
+    factory = get_agent_factory(credentials, setup, sandbox, gitedge, repositories)
     account.assert_not_called()
     async with factory(request) as (agent, deps, resolved):
         assert resolved is model
@@ -199,8 +201,8 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
         if coding:
             assert isinstance(deps, CodingAgentDeps)
             repositories.get_by_ids.assert_awaited_once_with(request.repository_ids)
-            assert deps.forge_scope == get_forge_scope(request)
-            assert deps.forge is forge
+            assert deps.gitedge.scope == get_gitedge_scope(request)
+            assert deps.gitedge.service is gitedge
             assert deps.sandbox is sandbox
         else:
             repositories.get_by_ids.assert_not_awaited()

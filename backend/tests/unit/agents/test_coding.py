@@ -6,11 +6,13 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai_harness.shell import Shell
 from vercel.sandbox import SandboxClient
 
-from app.agents.coding import AgentForgeScope, CodingAgentDeps, create_coding_agent
+from app.agents.coding import CodingAgentDeps, create_coding_agent
+from app.agents.gitedge import GitEdge
 from app.config import settings
 from app.entities.repositories import Repository
 from app.sandboxes.vercel import VercelSandbox
 from app.schemas.agent_git import AgentGitToken
+from app.services.gitedge import GitEdgeScope
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -30,11 +32,10 @@ async def test_coding_agent_configures_a_distinct_git_header_per_repository(
         ids.append(repo.id)
     repositories = await fake_stores.repository.get_by_ids(ids)
     client = mocker.create_autospec(SandboxClient, instance=True)
-    scope = AgentForgeScope(user_id=user.id, conversation_id=uuid.uuid4(), repository_ids=tuple(ids))
+    scope = GitEdgeScope(user_id=user.id, conversation_id=uuid.uuid4(), repository_ids=tuple(ids))
     deps = CodingAgentDeps(
         sandbox=VercelSandbox(client=client),
-        forge=mocker.Mock(),
-        forge_scope=scope,
+        gitedge=GitEdge(service=mocker.Mock(), scope=scope),
     )
 
     agent = create_coding_agent(deps, TestModel(), repositories)
@@ -53,5 +54,5 @@ async def test_coding_agent_configures_a_distinct_git_header_per_repository(
         )
 
     assert agent.deps_type is CodingAgentDeps
-    assert deps.forge_scope is scope
+    assert deps.gitedge.scope is scope
     client.get_or_create_sandbox.assert_not_awaited()

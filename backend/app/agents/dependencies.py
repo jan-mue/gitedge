@@ -20,7 +20,8 @@ from uncalled_for import (
 from upstash_redis.asyncio import Redis as UpstashRedis
 from vercel.sandbox import SandboxClient
 
-from app.agents.coding import AgentForgeScope, CodingAgentDeps, create_coding_agent
+from app.agents.coding import CodingAgentDeps, create_coding_agent
+from app.agents.gitedge import GitEdge
 from app.agents.providers import account_model
 from app.agents.setup import SetupAgentDeps, create_setup_agent
 from app.clients.activity import ActivityStore, SQLActivityStore
@@ -61,9 +62,9 @@ from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
 from app.services.activity import ActivityService
-from app.services.agent_forge import AgentForgeService
 from app.services.agent_runner import AgentFactory, AgentRunnerService
 from app.services.authorization import AuthorizationService
+from app.services.gitedge import GitEdgeScope, GitEdgeService
 from app.services.issues import IssueService
 from app.services.notifications import NotificationService
 from app.services.pull_requests import PullRequestService
@@ -386,18 +387,18 @@ def get_issues(
 IssuesDep = Annotated[IssueService, Depends(get_issues)]
 
 
-def get_forge(
+def get_gitedge(
     repositories: RepositoryStoreDep,
     users: UserStoreDep,
     authorization: AuthorizationDep,
     pulls: PullsDep,
     issues: IssuesDep,
-) -> AgentForgeService:
-    """Resolve the server-side forge capability's authorization and domain services."""
-    return AgentForgeService(repositories, users, authorization, pulls, issues)
+) -> GitEdgeService:
+    """Resolve the server-side GitEdge capability's authorization and domain services."""
+    return GitEdgeService(repositories, users, authorization, pulls, issues)
 
 
-ForgeDep = Annotated[AgentForgeService, Depends(get_forge)]
+GitEdgeDep = Annotated[GitEdgeService, Depends(get_gitedge)]
 
 
 @asynccontextmanager
@@ -455,9 +456,9 @@ def get_setup_deps(sandbox: SetupSandboxDep) -> SetupAgentDeps:
 SetupDepsDep = Annotated[SetupAgentDeps, Depends(get_setup_deps)]
 
 
-def get_forge_scope(request: AgentRunRequest) -> AgentForgeScope:
-    """Construct immutable forge scope from the server-authorized turn input."""
-    return AgentForgeScope(
+def get_gitedge_scope(request: AgentRunRequest) -> GitEdgeScope:
+    """Construct immutable GitEdge scope from the server-authorized turn input."""
+    return GitEdgeScope(
         user_id=request.user_id,
         conversation_id=uuid.UUID(request.conversation_id),
         repository_ids=tuple(request.repository_ids),
@@ -468,7 +469,7 @@ def get_agent_factory(
     credentials: AgentCredentialStoreDep,
     setup: SetupDepsDep,
     sandbox: CodingSandboxDep,
-    forge: ForgeDep,
+    gitedge: GitEdgeDep,
     repositories: RepositoryStoreDep,
 ) -> AgentFactory:
     """Share handler resources, binding identity and model only after authorization."""
@@ -479,7 +480,9 @@ def get_agent_factory(
             request.model, request.user_id, credentials, conversation_id=request.conversation_id
         ) as model:
             if request.coding:
-                coding = CodingAgentDeps(sandbox=sandbox, forge=forge, forge_scope=get_forge_scope(request))
+                coding = CodingAgentDeps(
+                    sandbox=sandbox, gitedge=GitEdge(service=gitedge, scope=get_gitedge_scope(request))
+                )
                 selected = await repositories.get_by_ids(request.repository_ids)
                 agent = create_coding_agent(coding, model, selected, request.instructions)
                 yield cast("Agent", agent), coding, model

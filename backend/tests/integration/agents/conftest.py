@@ -1,4 +1,4 @@
-"""Container fixtures for agent runtime tests independent of the forge server."""
+"""Container fixtures for agent runtime tests independent of the GitEdge server."""
 
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
@@ -29,7 +29,7 @@ type AgentModelResources = Callable[[str | None], AbstractAsyncContextManager[tu
 
 @pytest.fixture(autouse=True)
 def _clean_repositories() -> None:
-    """Agent runtime tests do not need the forge's unrelated database fixtures."""
+    """Agent runtime tests do not need the GitEdge's unrelated database fixtures."""
 
 
 @pytest.fixture(scope="session")

@@ -1,4 +1,4 @@
-"""A setup agent that prepares environments without access to forge publication tools."""
+"""A setup agent that prepares environments without access to GitEdge publication tools."""
 
 from __future__ import annotations
 
@@ -17,13 +17,13 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True)
 class SetupAgentDeps:
-    """Setup agents receive a sandbox without forge operations."""
+    """Setup agents receive a sandbox without GitEdge operations."""
 
     sandbox: AbstractCapability[SetupAgentDeps]
 
 
 def create_setup_agent(deps: SetupAgentDeps, model: Model, instructions: str = "") -> Agent[SetupAgentDeps, str]:
-    """Build only setup capabilities; this agent never has forge credentials or tools."""
+    """Build only setup capabilities; this agent never has GitEdge credentials or tools."""
     return Agent(
         model,
         name="GitEdge Setup",

@@ -1,7 +1,7 @@
 [project]
 name = "gitedge"
 version = "0.1.0"
-description = "Serverless Git forge"
+description = "Serverless Git hosting platform"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 classifiers = [

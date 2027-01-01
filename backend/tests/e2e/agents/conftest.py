@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class PublicationTools:
-    tool: Literal["create_pull_request", "update_pull_request"] | None = None
+    tool: Literal["gitedge_create_pull_request", "gitedge_update_pull_request"] | None = None
 
 
 type GitState = Callable[[uuid.UUID, str], tuple[str, str]]
@@ -84,7 +84,7 @@ def git_state() -> Generator[GitState]:
 
 @pytest.fixture
 def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
-    """Narrow the tiny model's tools per turn, without replacing execution or forge implementations."""
+    """Narrow the tiny model's tools per turn, without replacing execution or GitEdge implementations."""
     access = PublicationTools()
     execute = AgentRunnerService.run_agent
     sandbox_module = pytest.importorskip("pydantic_ai_harness.smol_sandbox")
@@ -117,8 +117,8 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
         selected_workspace = workspace
         directory = "/workspace"
         if isinstance(deps, CodingAgentDeps):
-            assert len(deps.forge_scope.repository_ids) == 1
-            directory = f"/workspace/{deps.forge_scope.repository_ids[0]}"
+            assert len(deps.gitedge.scope.repository_ids) == 1
+            directory = f"/workspace/{deps.gitedge.scope.repository_ids[0]}"
             selected_workspace = sandbox_module.SmolSandboxBackend(ref=workspace.ref, working_dir=directory)
         toolsets: list[AbstractToolset[DepsT]] = [
             toolset.filtered(lambda _ctx, tool: tool.name in allowed) for toolset in agent.toolsets

@@ -196,12 +196,12 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
         "head_branch": head_branch,
     }
     publish_prompt = (
-        "Call the create_pull_request tool directly with these JSON arguments: "
+        "Call the gitedge_create_pull_request tool directly with these JSON arguments: "
         + json.dumps(publication)
         + ". It is an agent tool, NOT a shell command. Do not call shell, curl, or git for this request. "
         "The branch is already pushed. Return its PR URL and stop."
     )
-    publication_tools.tool = "create_pull_request"
+    publication_tools.tool = "gitedge_create_pull_request"
     published = finish(page, app_url, send(page, publish_prompt))
     assert published.conversation_id == coding.conversation_id
     page.reload()
@@ -242,9 +242,9 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     assert second_head not in {committed_head, base_commit}
 
     push_commits()
-    publication_tools.tool = "update_pull_request"
+    publication_tools.tool = "gitedge_update_pull_request"
     update_prompt = (
-        "Call the update_pull_request tool directly with "
+        "Call the gitedge_update_pull_request tool directly with "
         + json.dumps(
             {
                 "repository": repository,
