@@ -33,8 +33,8 @@ class GitEdgeScope:
     repository_ids: tuple[uuid.UUID, ...]
 
 
-class GitEdgeService:
-    """Keep identity checks and domain orchestration out of tool implementations."""
+class AgentCollaborationService:
+    """Authorize agent issue and pull request operations and deduplicate creation on retries."""
 
     def __init__(
         self,

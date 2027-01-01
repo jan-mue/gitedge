@@ -12,7 +12,7 @@ from app.config import settings
 from app.entities.repositories import Repository
 from app.sandboxes.vercel import VercelSandbox
 from app.schemas.agent_git import AgentGitToken
-from app.services.gitedge import GitEdgeScope
+from app.services.agent_collaboration import GitEdgeScope
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

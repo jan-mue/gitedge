@@ -28,8 +28,8 @@ from app.agents.setup import SetupAgentDeps
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
+from app.services.agent_collaboration import GitEdgeScope
 from app.services.agent_runner import AgentRunnerService
-from app.services.gitedge import GitEdgeScope
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -135,11 +135,11 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
 
 def test_gitedge_composes_with_workspace_resources(mocker: MockerFixture) -> None:
     sandbox = mocker.Mock()
-    gitedge = mocker.Mock()
+    collaboration = mocker.Mock()
     scope = GitEdgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(sandbox=sandbox, gitedge=GitEdge(service=gitedge, scope=scope))
+    deps = CodingAgentDeps(sandbox=sandbox, gitedge=GitEdge(service=collaboration, scope=scope))
     assert deps.sandbox is sandbox
-    assert deps.gitedge.service is gitedge
+    assert deps.gitedge.service is collaboration
     assert deps.gitedge.scope is scope
 
 
@@ -189,11 +189,11 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
     account = mocker.patch("app.agents.dependencies.account_model", return_value=context)
     sandbox = VercelSandbox(client=mocker.create_autospec(SandboxClient, instance=True))
     setup = SetupAgentDeps(sandbox=sandbox)
-    gitedge = mocker.Mock()
+    collaboration = mocker.Mock()
     credentials = mocker.Mock()
     repositories = mocker.Mock()
     repositories.get_by_ids = mocker.AsyncMock(return_value=[])
-    factory = get_agent_factory(credentials, setup, sandbox, gitedge, repositories)
+    factory = get_agent_factory(credentials, setup, sandbox, collaboration, repositories)
     account.assert_not_called()
     async with factory(request) as (agent, deps, resolved):
         assert resolved is model
@@ -202,7 +202,7 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
             assert isinstance(deps, CodingAgentDeps)
             repositories.get_by_ids.assert_awaited_once_with(request.repository_ids)
             assert deps.gitedge.scope == get_gitedge_scope(request)
-            assert deps.gitedge.service is gitedge
+            assert deps.gitedge.service is collaboration
             assert deps.sandbox is sandbox
         else:
             repositories.get_by_ids.assert_not_awaited()

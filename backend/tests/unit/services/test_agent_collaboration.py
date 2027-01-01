@@ -11,8 +11,8 @@ from app.entities.users import User
 from app.exceptions import InvalidInputError, PermissionDeniedError
 from app.schemas.repositories import IssueCreate, IssueUpdate, PullRequestUpdate
 from app.services.activity import ActivityService
+from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
 from app.services.authorization import AuthorizationService
-from app.services.gitedge import GitEdgeScope, GitEdgeService
 from app.services.issues import IssueService
 from app.services.pull_requests import PullRequestService
 from app.services.repositories import RepositoryService
@@ -36,7 +36,7 @@ def gitedge_scope(fake_stores: FakeStores) -> GitEdgeScope:
 
 
 @pytest.fixture
-def gitedge(fake_stores: FakeStores, mocker: MockerFixture) -> GitEdgeService:
+def collaboration(fake_stores: FakeStores, mocker: MockerFixture) -> AgentCollaborationService:
     authorization = AuthorizationService(
         fake_stores.authorization, fake_stores.repository, fake_stores.organizations, fake_stores.users
     )
@@ -52,51 +52,54 @@ def gitedge(fake_stores: FakeStores, mocker: MockerFixture) -> GitEdgeService:
         authorization,
     )
     issues = IssueService(fake_stores.issues, fake_stores.repository, activity, authorization)
-    return GitEdgeService(fake_stores.repository, fake_stores.users, authorization, pulls, issues)
+    return AgentCollaborationService(fake_stores.repository, fake_stores.users, authorization, pulls, issues)
 
 
 @pytest.mark.parametrize("repository", ["repo", "/repo", "owner/", "owner/repo/extra"])
 async def test_repository_names_must_have_exactly_one_owner_and_name(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope, repository: str
+    collaboration: AgentCollaborationService, gitedge_scope: GitEdgeScope, repository: str
 ) -> None:
     with pytest.raises(InvalidInputError, match="owner/name"):
-        await gitedge.authorize(gitedge_scope, repository, "issues:write")
+        await collaboration.authorize(gitedge_scope, repository, "issues:write")
 
 
 async def test_owned_but_unselected_repository_is_rejected(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores
+    collaboration: AgentCollaborationService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores
 ) -> None:
     fake_stores.repository.persist(Repository(name="other", owner_id=gitedge_scope.user_id))
     with pytest.raises(PermissionDeniedError, match="not selected"):
-        await gitedge.create_pull_request(gitedge_scope, "owner/other", "Change", "Body", None, BRANCH)
+        await collaboration.create_pull_request(gitedge_scope, "owner/other", "Change", "Body", None, BRANCH)
     assert not fake_stores.pull_requests.items
 
 
 async def test_inactive_account_cannot_create_an_issue(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores
+    collaboration: AgentCollaborationService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores
 ) -> None:
     user = await fake_stores.users.get(gitedge_scope.user_id)
     user.is_active = False
     with pytest.raises(PermissionDeniedError):
-        await gitedge.create_issue(gitedge_scope, "owner/repo", IssueCreate(title="Issue"), "call")
+        await collaboration.create_issue(gitedge_scope, "owner/repo", IssueCreate(title="Issue"), "call")
     assert not fake_stores.issues.items
 
 
 async def test_one_conversation_can_open_and_update_multiple_prs(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores, mocker: MockerFixture
+    collaboration: AgentCollaborationService,
+    gitedge_scope: GitEdgeScope,
+    fake_stores: FakeStores,
+    mocker: MockerFixture,
 ) -> None:
-    activity = mocker.patch.object(gitedge.pulls.activity_service, "record")
-    first = await gitedge.create_pull_request(gitedge_scope, "owner/repo", "README", "Details", None, BRANCH)
-    second = await gitedge.create_pull_request(
+    activity = mocker.patch.object(collaboration.pulls.activity_service, "record")
+    first = await collaboration.create_pull_request(gitedge_scope, "owner/repo", "README", "Details", None, BRANCH)
+    second = await collaboration.create_pull_request(
         gitedge_scope, "owner/repo", "Examples", "Details", None, "docs/examples"
     )
-    repeated = await gitedge.create_pull_request(gitedge_scope, "owner/repo", "Retry", "", "main", BRANCH)
+    repeated = await collaboration.create_pull_request(gitedge_scope, "owner/repo", "Retry", "", "main", BRANCH)
     assert repeated.id == first.id != second.id
     assert repeated.title == "README"
     assert (first.number, second.number) == (1, 2)
     assert len(fake_stores.pull_requests.items) == activity.await_count == 2
 
-    updated = await gitedge.update_pull_request(
+    updated = await collaboration.update_pull_request(
         gitedge_scope, "owner/repo", first.number, PullRequestUpdate(body="New")
     )
     assert updated.body == "New"
@@ -104,34 +107,37 @@ async def test_one_conversation_can_open_and_update_multiple_prs(
 
 
 async def test_different_bases_have_distinct_pr_identities(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope
+    collaboration: AgentCollaborationService, gitedge_scope: GitEdgeScope
 ) -> None:
-    first = await gitedge.create_pull_request(gitedge_scope, "owner/repo", "Change", "Details", "main", BRANCH)
-    second = await gitedge.create_pull_request(gitedge_scope, "owner/repo", "Change", "Details", "other", BRANCH)
+    first = await collaboration.create_pull_request(gitedge_scope, "owner/repo", "Change", "Details", "main", BRANCH)
+    second = await collaboration.create_pull_request(gitedge_scope, "owner/repo", "Change", "Details", "other", BRANCH)
     assert first.id != second.id
 
 
 @pytest.mark.parametrize("heads", [("base", None), (None, "head"), ("same", "same")])
 async def test_pr_needs_published_branches_with_different_tips(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope, mocker: MockerFixture, heads: tuple[str | None, str | None]
+    collaboration: AgentCollaborationService,
+    gitedge_scope: GitEdgeScope,
+    mocker: MockerFixture,
+    heads: tuple[str | None, str | None],
 ) -> None:
-    mocker.patch.object(gitedge.pulls.repository_service, "branch_heads", return_value=heads)
+    mocker.patch.object(collaboration.pulls.repository_service, "branch_heads", return_value=heads)
     with pytest.raises(InvalidInputError):
-        await gitedge.create_pull_request(gitedge_scope, "owner/repo", "Change", "Details", None, BRANCH)
+        await collaboration.create_pull_request(gitedge_scope, "owner/repo", "Change", "Details", None, BRANCH)
 
 
 async def test_issue_creation_is_idempotent_per_tool_call_and_updates_normally(
-    gitedge: GitEdgeService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores
+    collaboration: AgentCollaborationService, gitedge_scope: GitEdgeScope, fake_stores: FakeStores
 ) -> None:
     body = IssueCreate(title="Issue", body="Original")
-    first = await gitedge.create_issue(gitedge_scope, "owner/repo", body, "first-call")
-    repeated = await gitedge.create_issue(gitedge_scope, "owner/repo", body, "first-call")
-    second = await gitedge.create_issue(gitedge_scope, "owner/repo", body, "second-call")
+    first = await collaboration.create_issue(gitedge_scope, "owner/repo", body, "first-call")
+    repeated = await collaboration.create_issue(gitedge_scope, "owner/repo", body, "first-call")
+    second = await collaboration.create_issue(gitedge_scope, "owner/repo", body, "second-call")
     assert first.id == repeated.id
     assert first.number == repeated.number == 1
     assert second.id != first.id
     assert second.number == 2
     assert len(fake_stores.issues.items) == 2
-    updated = await gitedge.update_issue(gitedge_scope, "owner/repo", first.number, IssueUpdate(body="Updated"))
+    updated = await collaboration.update_issue(gitedge_scope, "owner/repo", first.number, IssueUpdate(body="Updated"))
     assert updated.body == "Updated"
     assert updated.id == first.id

@@ -16,7 +16,7 @@ from app.exceptions import ApplicationError
 from app.schemas.repositories import IssueCreate, IssueUpdate, PullRequestUpdate
 
 if TYPE_CHECKING:
-    from app.services.gitedge import GitEdgeScope, GitEdgeService
+    from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
 
 
 class IssueResult(TypedDict):
@@ -43,7 +43,7 @@ class UpdateResult(IssueResult):
 class GitEdge(AbstractCapability[AgentDepsT]):
     """Manage issues and pull requests in the user's selected GitEdge repositories."""
 
-    service: GitEdgeService = field(repr=False)
+    service: AgentCollaborationService = field(repr=False)
     scope: GitEdgeScope
     id: str | None = "gitedge"
     description: str | None = "Manage GitEdge issues and pull requests."

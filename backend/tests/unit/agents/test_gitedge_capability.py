@@ -7,7 +7,7 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
 from app.agents.gitedge import GitEdge
-from app.services.gitedge import GitEdgeScope, GitEdgeService
+from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -17,10 +17,10 @@ if TYPE_CHECKING:
 async def test_capability_binds_scope_and_exposes_matching_tool_names(
     mocker: MockerFixture, prefix: str | None
 ) -> None:
-    gitedge = mocker.create_autospec(GitEdgeService, instance=True)
-    gitedge.create_issue.return_value = mocker.Mock(number=1, repo_owner="owner", repo_name="repo", title="Issue")
+    collaboration = mocker.create_autospec(AgentCollaborationService, instance=True)
+    collaboration.create_issue.return_value = mocker.Mock(number=1, repo_owner="owner", repo_name="repo", title="Issue")
     scope = GitEdgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    capability = GitEdge[None](service=gitedge, scope=scope)
+    capability = GitEdge[None](service=collaboration, scope=scope)
     assert capability.tool_prefix == "gitedge"
     capability.tool_prefix = prefix
     ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(), tool_call_id="issue-call")
@@ -43,9 +43,9 @@ async def test_capability_binds_scope_and_exposes_matching_tool_names(
         "url": "/owner/repo/issues/1",
         "title": "Issue",
     }
-    gitedge.create_issue.assert_awaited_once()
-    assert gitedge.create_issue.await_args is not None
-    supplied_scope, repository, body, call_id = gitedge.create_issue.await_args.args
+    collaboration.create_issue.assert_awaited_once()
+    assert collaboration.create_issue.await_args is not None
+    supplied_scope, repository, body, call_id = collaboration.create_issue.await_args.args
     assert supplied_scope is scope
     assert repository == "owner/repo"
     assert body.title == "Issue"

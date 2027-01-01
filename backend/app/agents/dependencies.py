@@ -62,9 +62,9 @@ from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
 from app.services.activity import ActivityService
+from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
 from app.services.agent_runner import AgentFactory, AgentRunnerService
 from app.services.authorization import AuthorizationService
-from app.services.gitedge import GitEdgeScope, GitEdgeService
 from app.services.issues import IssueService
 from app.services.notifications import NotificationService
 from app.services.pull_requests import PullRequestService
@@ -387,18 +387,18 @@ def get_issues(
 IssuesDep = Annotated[IssueService, Depends(get_issues)]
 
 
-def get_gitedge(
+def get_agent_collaboration(
     repositories: RepositoryStoreDep,
     users: UserStoreDep,
     authorization: AuthorizationDep,
     pulls: PullsDep,
     issues: IssuesDep,
-) -> GitEdgeService:
+) -> AgentCollaborationService:
     """Resolve the server-side GitEdge capability's authorization and domain services."""
-    return GitEdgeService(repositories, users, authorization, pulls, issues)
+    return AgentCollaborationService(repositories, users, authorization, pulls, issues)
 
 
-GitEdgeDep = Annotated[GitEdgeService, Depends(get_gitedge)]
+AgentCollaborationDep = Annotated[AgentCollaborationService, Depends(get_agent_collaboration)]
 
 
 @asynccontextmanager
@@ -469,7 +469,7 @@ def get_agent_factory(
     credentials: AgentCredentialStoreDep,
     setup: SetupDepsDep,
     sandbox: CodingSandboxDep,
-    gitedge: GitEdgeDep,
+    collaboration: AgentCollaborationDep,
     repositories: RepositoryStoreDep,
 ) -> AgentFactory:
     """Share handler resources, binding identity and model only after authorization."""
@@ -481,7 +481,7 @@ def get_agent_factory(
         ) as model:
             if request.coding:
                 coding = CodingAgentDeps(
-                    sandbox=sandbox, gitedge=GitEdge(service=gitedge, scope=get_gitedge_scope(request))
+                    sandbox=sandbox, gitedge=GitEdge(service=collaboration, scope=get_gitedge_scope(request))
                 )
                 selected = await repositories.get_by_ids(request.repository_ids)
                 agent = create_coding_agent(coding, model, selected, request.instructions)
