@@ -393,8 +393,7 @@ class AgentRunnerService:
         token = CancellationToken()
         watcher = asyncio.create_task(AgentRunnerService.watch_cancellation(streams, run_id, token))
         try:
-            # RestateAgent bypasses Agent.run, so Sentry's Pydantic AI integration
-            # captures model requests but not the enclosing agent invocation.
+            # RestateAgent bypasses Sentry's Agent.run instrumentation.
             with sentry_sdk.new_scope() as scope:
                 scope.set_conversation_id(conversation_id)
                 name = agent.name or "GitEdge Chat"
@@ -411,8 +410,7 @@ class AgentRunnerService:
                             thinking_summary=reasoning_effort != "none",
                         ),
                         usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
-                        # Redis already journals/deduplicates events; the SDK's auto-wrap callback
-                        # returns an unawaited coroutine in restate-sdk 1.5.2.
+                        # Redis journals events; Restate 1.5.2's wrapper left a coroutine unawaited.
                         event_stream_handler=events,
                         deps=deps,
                         cancellation_token=token,
