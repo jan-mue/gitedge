@@ -3,11 +3,13 @@
 import logging
 
 import sentry_sdk
+from redis_fastapi import get_settings as get_redis_settings
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 
+from app.clients.cache import uses_redis_cache
 from app.config import settings
 
 
@@ -32,6 +34,8 @@ def init_sentry() -> None:
                 event_level=logging.ERROR,
             ),
             SqlalchemyIntegration(),
-            RedisIntegration(),
+            RedisIntegration(
+                cache_prefixes=[f"{get_redis_settings().pattern_prefix('cache')}:"] if uses_redis_cache() else [],
+            ),
         ],
     )

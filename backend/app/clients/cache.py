@@ -15,6 +15,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Literal, override
 
+import sentry_sdk
 from redis_fastapi import CacheBackend
 from vercel.cache import RuntimeCacheError
 from vercel.functions import AsyncRuntimeCache
@@ -168,11 +169,18 @@ class VercelCacheClient(AbstractCacheClient):
             The cached value, or None on a miss or error.
         """
         try:
-            value = await self._cache.get(f"v2:{group}:{key}")
+            with sentry_sdk.start_span(op="cache.get", name="Vercel Runtime Cache") as span:
+                span.set_data("cache.key", [key.partition(":")[0]])
+                value = await self._cache.get(f"v2:{group}:{key}")
+                if isinstance(value, str):
+                    span.set_data("cache.hit", True)
+                    span.set_data("cache.item_size", len(value.encode()))
+                    return value
+                span.set_data("cache.hit", False)
+                return None
         except (RuntimeCacheError, OSError) as e:
             logger.warning("Vercel cache get failed for %s: %s", key, e)
             return None
-        return value if isinstance(value, str) else None
 
     @override
     async def set(self, key: str, value: str, *, ttl: int, group: str) -> None:
@@ -185,7 +193,10 @@ class VercelCacheClient(AbstractCacheClient):
             group: Group used for bulk invalidation (stored as a cache tag).
         """
         try:
-            await self._cache.set(f"v2:{group}:{key}", value, {"ttl": ttl, "tags": [group]})
+            with sentry_sdk.start_span(op="cache.put", name="Vercel Runtime Cache") as span:
+                span.set_data("cache.key", [key.partition(":")[0]])
+                await self._cache.set(f"v2:{group}:{key}", value, {"ttl": ttl, "tags": [group]})
+                span.set_data("cache.item_size", len(value.encode()))
         except (RuntimeCacheError, OSError) as e:
             logger.warning("Vercel cache set failed for %s: %s", key, e)
 
