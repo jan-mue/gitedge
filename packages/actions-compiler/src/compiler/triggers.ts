@@ -1,17 +1,7 @@
+import { compileGlobs } from "@gitedge/actions-runner/glob"
 import type { JsonValue } from "@gitedge/actions-runner/workflow"
-import { minimatch } from "minimatch"
 import { z } from "zod"
 import type { WorkflowDocument } from "./document"
-
-function matchGlob(input: string, patterns: string[]): boolean {
-  let matched = false
-  for (const pattern of patterns) {
-    const excluded = pattern.startsWith("!")
-    if (minimatch(input, excluded ? pattern.slice(1) : pattern, { dot: true, nonegate: true, nocomment: true }))
-      matched = !excluded
-  }
-  return matched
-}
 
 export class WorkflowTrigger {
   constructor(private readonly document: WorkflowDocument) {
@@ -51,17 +41,13 @@ export class WorkflowTrigger {
       /^refs\/(heads|tags)\//,
       "",
     )
-    if ((other && !included) || (included && !matchGlob(ref, included)) || (ignored && matchGlob(ref, ignored)))
+    if ((other && !included) || (included && !compileGlobs(included)(ref)) || (ignored && compileGlobs(ignored)(ref)))
       return false
+    if (tag) return true
     const paths = event.changedPaths || []
-    if (!tag && !paths.length && (filters.paths || filters["paths-ignore"])) return false
-    return (
-      tag ||
-      ((!filters.paths || paths.some((path) => matchGlob(path, filters.paths || []))) &&
-        (!filters["paths-ignore"] ||
-          !paths.length ||
-          !paths.every((path) => matchGlob(path, filters["paths-ignore"] || []))))
-    )
+    if (filters.paths && !paths.some(compileGlobs(filters.paths))) return false
+    if (filters["paths-ignore"] && paths.every(compileGlobs(filters["paths-ignore"]))) return false
+    return true
   }
 
   inputs(): Record<string, JsonValue> {

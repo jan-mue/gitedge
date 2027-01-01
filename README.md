@@ -273,7 +273,8 @@ snapshot. Prepared runner labels support x64 Linux.
 
 Supported events are push, pull request and manual dispatch. Static matrices
 support include/exclude and require `fail-fast: false` for multiple variants.
-Filters use minimatch with ordered exclusion and re-inclusion. Dynamic matrices,
+Filters and `hashFiles` use [Bun.Glob](https://bun.com/docs/runtime/glob) patterns
+with ordered exclusion and re-inclusion. Dynamic matrices,
 reusable workflows, containers/services, concurrency and deployment environments
 fail explicitly. Permissions are limited to `contents: read`. Compiler requests,
 source and IR are bounded to 2, 1 and 4 MiB respectively; invalid workflows

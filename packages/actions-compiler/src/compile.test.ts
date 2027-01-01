@@ -153,7 +153,7 @@ describe("official parser compiler", () => {
     expect((await compile(paths, { ...event, changedPaths: [] })).matched).toBe(false)
   })
 
-  test("minimatch filters support braces, character classes and ordered re-inclusion", async () => {
+  test("workflow filters support braces, character classes and ordered re-inclusion", async () => {
     const source = workflow(
       "    steps:\n      - run: true\n",
       "\n  push:\n    branches: ['release/{v1,v2}', '!release/v2']\n    paths: ['src/**/[ab].ts', '!src/**/b.ts', 'src/generated/b.ts']",
