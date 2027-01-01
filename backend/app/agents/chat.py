@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import sentry_sdk
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
@@ -47,18 +48,21 @@ class ConversationTitle(BaseModel):
 
 def create_chat_agent(model: Model, instructions: str = "") -> Agent[AgentDeps, str]:
     """Build the default chat agent without tools or compute capabilities."""
-    return Agent(model, deps_type=AgentDeps, instructions=instructions or DEFAULT_INSTRUCTIONS)
+    return Agent(model, name="GitEdge Chat", deps_type=AgentDeps, instructions=instructions or DEFAULT_INSTRUCTIONS)
 
 
-async def generate_conversation_title(model: Model, prompt: str) -> str:
+async def generate_conversation_title(model: Model, prompt: str, *, conversation_id: str) -> str:
     """Generate a short, specific conversation title from its first prompt."""
     agent = Agent(
         model,
+        name="GitEdge Conversation Title",
         output_type=ConversationTitle,
         instructions=(
             "Create a concise, specific title for a conversation that starts with the user's message. "
             "Use at most eight words. Return only a title without quotes or ending punctuation."
         ),
     )
-    result = await agent.run(prompt, model_settings=ModelSettings(thinking=False, max_tokens=1024))
+    with sentry_sdk.new_scope() as scope:
+        scope.set_conversation_id(conversation_id)
+        result = await agent.run(prompt, model_settings=ModelSettings(thinking=False, max_tokens=1024))
     return result.output.title

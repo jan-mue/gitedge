@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -42,15 +43,42 @@ async def test_get_users_normal_user_me(client: TestClient, normal_user_token_he
     assert current_user["email"] == EMAIL_TEST_USER
 
 
-def test_get_users_me_with_unknown_user_returns_401(client: TestClient) -> None:
+def test_get_users_me_with_unknown_user_returns_401(
+    client: TestClient, caplog: pytest.LogCaptureFixture, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(logging.getLogger("app"), "propagate", True)
     token = create_access_token(uuid.uuid4(), expires_delta=timedelta(minutes=5))
     r = client.get(f"{settings.API_V1_STR}/users/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == "Bearer"
+    records = [record for record in caplog.records if record.name == "app.api.dependencies"]
+    assert {record.levelno for record in records} == {logging.WARNING}
+    assert all(record.getMessage().startswith("User not found for id:") for record in records)
 
 
-@pytest.mark.parametrize("token_kind", ["malformed", "expired", "missing_subject", "invalid_subject"])
-def test_get_users_me_with_invalid_token_returns_401(client: TestClient, token_kind: str) -> None:
-    if token_kind == "expired":
+@pytest.mark.parametrize(
+    ("token_kind", "expected_log"),
+    [
+        ("malformed", "Token decode error: DecodeError"),
+        ("signature_mismatch", "Token decode error: InvalidSignatureError"),
+        ("expired", "Token decode error: ExpiredSignatureError"),
+        ("missing_subject", "Token has no sub claim"),
+        ("invalid_subject", "Token decode error: ValidationError"),
+    ],
+)
+def test_get_users_me_with_invalid_token_returns_401(
+    client: TestClient,
+    token_kind: str,
+    expected_log: str,
+    caplog: pytest.LogCaptureFixture,
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(logging.getLogger("app"), "propagate", True)
+    if token_kind == "signature_mismatch":
+        token = jwt.encode(
+            {"sub": str(uuid.uuid4())}, "unrelated-signing-key-only-for-testing", algorithm=security.ALGORITHM
+        )
+    elif token_kind == "expired":
         token = create_access_token(uuid.uuid4(), expires_delta=timedelta(minutes=-5))
     elif token_kind in {"missing_subject", "invalid_subject"}:
         payload = {} if token_kind == "missing_subject" else {"sub": "not-a-uuid"}
@@ -61,6 +89,9 @@ def test_get_users_me_with_invalid_token_returns_401(client: TestClient, token_k
     assert response.status_code == 401
     assert response.json() == {"detail": "Could not validate credentials"}
     assert response.headers["WWW-Authenticate"] == "Bearer"
+    records = [record for record in caplog.records if record.name == "app.api.dependencies"]
+    assert {record.levelno for record in records} == {logging.WARNING}
+    assert {record.getMessage() for record in records} == {expected_log}
 
 
 async def test_create_user_new_email(
