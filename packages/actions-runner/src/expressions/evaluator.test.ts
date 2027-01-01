@@ -39,13 +39,22 @@ describe("asynchronous workflow expressions", () => {
     expect(await workspace.hashFiles(["{a,b}.txt", "!b.txt", "b.txt"])).toBe(expected)
   })
 
-  test("hashFiles includes dotfiles with minimatch patterns", async () => {
+  test("hashFiles includes dotfiles", async () => {
     await writeFile(join(workspace.source, ".config/input.txt"), "hidden")
     const expected = new Bun.CryptoHasher("sha256")
       .update(new Bun.CryptoHasher("sha256").update("hidden").digest())
       .digest("hex")
     expect(await workspace.hashFiles(["**/*.txt"])).toBe(expected)
     expect(await workspace.hashFiles(["**/*.txt", "!.config/**"])).toBe("")
+  })
+
+  test("hashFiles treats a leading bang after path normalization as literal", async () => {
+    await writeFile(join(workspace.source, "!keep.txt"), "keep")
+    await writeFile(join(workspace.source, "other.txt"), "other")
+    const expected = await workspace.hashFiles(["*keep.txt"])
+    expect(expected).not.toBe("")
+    expect(await workspace.hashFiles(["./!keep.txt"])).toBe(expected)
+    expect(await workspace.hashFiles(["*.txt", "!!keep.txt"])).toBe(await workspace.hashFiles(["other.txt"]))
   })
 
   test("hashFiles cannot read outside the checked-out workspace", async () => {
