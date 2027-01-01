@@ -234,7 +234,9 @@ class AgentRunnerService:
                     await self.conversations.refresh(conversation_row)
                     if conversation_row.title != default_title:
                         return
-                    title = await generate_conversation_title(model, request.prompt)
+                    title = await generate_conversation_title(
+                        model, request.prompt, conversation_id=request.conversation_id
+                    )
                     await self.conversations.update(conversation_row, {"title": title})
 
                 try:
