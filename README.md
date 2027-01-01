@@ -443,7 +443,7 @@ production. Set `COMPILER_CALLER_PROJECT_ID` on the compiler to the backend's
 project ID, and `ACTIONS_COMPILER_URL` on the backend to the HTTPS `/api/compile`
 endpoint. The Python SDK obtains the backend's current OIDC identity and
 forwards `x-vercel-trusted-oidc-idp-token`. The compiler verifies its signature,
-expiry, project and matching environment with `@vercel/oidc`; missing identity
+expiry, project and matching environment with `@vercel/oidc-verify`; missing identity
 or configuration fails closed. No shared compiler secret is used.
 
 ## License

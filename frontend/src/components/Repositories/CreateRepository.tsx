@@ -1,8 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"
-import { useState } from "react"
-import { useForm } from "react-hook-form"
 import { z } from "zod"
 import {
   repositoriesCreateRepositoryMutation,
@@ -28,6 +26,7 @@ import {
   LoadingButton,
 } from "@/components/design-system"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useDialogForm } from "@/hooks/useDialogForm"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
@@ -48,14 +47,11 @@ const formSchema = z.object({
 type FormData = z.infer<typeof formSchema>
 
 const CreateRepository = () => {
-  const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
 
-  const form = useForm<FormData>({
+  const { form, isOpen, setIsOpen } = useDialogForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
-    criteriaMode: "all",
     defaultValues: {
       owner: "",
       name: "",

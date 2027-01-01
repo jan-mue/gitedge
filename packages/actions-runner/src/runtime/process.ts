@@ -5,7 +5,7 @@ import type { JobEnvironment } from "./environment.ts"
 import type { Workspace } from "./files.ts"
 import type { JobLogger } from "./logger.ts"
 
-export interface ProcessRequest {
+interface ProcessRequest {
   command: string
   args: string[]
   environment: Environment

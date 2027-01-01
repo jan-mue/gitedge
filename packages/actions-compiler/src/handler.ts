@@ -1,4 +1,4 @@
-import { verifyVercelOidcToken } from "@vercel/oidc"
+import { verifyVercelOidcToken } from "@vercel/oidc-verify"
 import { CompileError, compileWorkflow, MAX_IR_BYTES } from "./compile"
 import { compileRequestSchema } from "./domain/compiled-workflow"
 
