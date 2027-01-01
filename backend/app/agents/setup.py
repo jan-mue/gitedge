@@ -26,6 +26,7 @@ def create_setup_agent(deps: SetupAgentDeps, model: Model, instructions: str = "
     """Build only setup capabilities; this agent never has forge credentials or tools."""
     return Agent(
         model,
+        name="GitEdge Setup",
         deps_type=SetupAgentDeps,
         capabilities=[deps.sandbox, Coder(sub_agents=False), RestateToolOrdering(), RestateWorkspaceErrors()],
         instructions=instructions,

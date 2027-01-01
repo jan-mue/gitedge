@@ -1,43 +1,24 @@
 import json
 import uuid
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
 from app.entities.activity import ActivityKind, ActivityTargetType
 from app.entities.agents import AgentConversation, AgentEnvironment, AgentRun
-from app.services.agent_runner import AgentRunnerService
-from app.services.notifications import NotificationService, activity_url
-from tests.unit.utils.fakes import FakeEmailClient
+from app.services.notifications import activity_url
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from pytest_mock import MockerFixture
 
-    from app.clients.agent_conversations import PostgresConversationStore
+    from app.services.agent_runner import AgentRunnerService
     from tests.unit.utils.fakes import FakeStores
 
 
-def runner(fake_stores: FakeStores, notifications: NotificationService, mocker: MockerFixture) -> AgentRunnerService:
-    return AgentRunnerService(
-        conversations=fake_stores.agent_conversations,
-        runs=fake_stores.agent_runs,
-        conversation_store=cast("PostgresConversationStore", fake_stores.conversations),
-        environments=fake_stores.agent_environments,
-        users=fake_stores.users,
-        repositories=mocker.Mock(),
-        authorization=mocker.Mock(),
-        activities=fake_stores.activity,
-        notifications=notifications,
-        streams=fake_stores.agent_events,
-        sandbox=mocker.Mock(),
-        agent_factory=mocker.Mock(),
-    )
-
-
 async def test_terminal_agent_run_uses_the_shared_notification_inbox(
-    fake_stores: FakeStores, mocker: MockerFixture
+    fake_stores: FakeStores, agent_runner: AgentRunnerService
 ) -> None:
     user = next(iter(fake_stores.users.items.values()))
     conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title="Investigate")
@@ -51,11 +32,9 @@ async def test_terminal_agent_run_uses_the_shared_notification_inbox(
         status="completed",
     )
     await fake_stores.agent_runs.add(run)
-    notifications = NotificationService(fake_stores.notifications, None, FakeEmailClient(), None, None)
 
-    service = runner(fake_stores, notifications, mocker)
-    await service.notify_terminal_run(run, conversation, failed=False)
-    await service.notify_terminal_run(run, conversation, failed=False)
+    await agent_runner.notify_terminal_run(run, conversation, failed=False)
+    await agent_runner.notify_terminal_run(run, conversation, failed=False)
 
     entries = list(fake_stores.notifications.items.values())
     assert len(entries) == 1
@@ -72,7 +51,7 @@ async def test_terminal_agent_run_uses_the_shared_notification_inbox(
     assert activity_url(activity) == f"/agents?conversation={conversation.id}"
 
 
-async def test_watched_agent_run_skips_notification(fake_stores: FakeStores, mocker: MockerFixture) -> None:
+async def test_watched_agent_run_skips_notification(fake_stores: FakeStores, agent_runner: AgentRunnerService) -> None:
     user = next(iter(fake_stores.users.items.values()))
     conversation = AgentConversation(id=uuid.uuid4(), user_id=user.id, title="Watched")
     fake_stores.agent_conversations.seed(conversation)
@@ -86,10 +65,8 @@ async def test_watched_agent_run_skips_notification(fake_stores: FakeStores, moc
     )
     await fake_stores.agent_runs.add(run)
     await fake_stores.agent_events.watch(str(run.id), "browser")
-    notifications = NotificationService(fake_stores.notifications, None, FakeEmailClient(), None, None)
 
-    service = runner(fake_stores, notifications, mocker)
-    await service.notify_terminal_run(run, conversation, failed=False)
+    await agent_runner.notify_terminal_run(run, conversation, failed=False)
 
     assert fake_stores.notifications.items == {}
     assert fake_stores.activity.items == {}
@@ -100,7 +77,12 @@ async def test_watched_agent_run_skips_notification(fake_stores: FakeStores, moc
     ("cancelled", "status", "code"), [(True, "cancelled", "RunCancelled"), (False, "failed", "TerminalError")]
 )
 async def test_preflight_failure_ends_run_and_stream_without_starting_agent(
-    fake_stores: FakeStores, mocker: MockerFixture, cancelled: bool, status: str, code: str
+    fake_stores: FakeStores,
+    agent_runner: AgentRunnerService,
+    mocker: MockerFixture,
+    cancelled: bool,
+    status: str,
+    code: str,
 ) -> None:
     user = next(iter(fake_stores.users.items.values()))
     environment = AgentEnvironment(id=uuid.uuid4(), user_id=user.id, name="Test", instructions="", setup_script="")
@@ -127,8 +109,7 @@ async def test_preflight_failure_ends_run_and_stream_without_starting_agent(
 
     ctx = mocker.Mock()
     ctx.run_typed = mocker.AsyncMock(side_effect=execute)
-    service = runner(fake_stores, mocker.Mock(), mocker)
-    assert await service.run(ctx, str(run.id)) == str(run.id)
+    assert await agent_runner.run(ctx, str(run.id)) == str(run.id)
     assert run.status == status
     assert run.error == code
     assert await fake_stores.agent_runs.active_run(conversation.id) is None

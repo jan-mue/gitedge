@@ -50,6 +50,7 @@ def create_coding_agent(
     shell.env, shell.secret_env = git_environment(deps.forge_scope.user_id, repositories, write=True)
     return Agent(
         model,
+        name="GitEdge Coding",
         deps_type=CodingAgentDeps,
         capabilities=[
             deps.sandbox,

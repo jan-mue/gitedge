@@ -250,14 +250,14 @@ async def get_current_user(user_store: UserStoreDep, token: TokenDep) -> User:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[security.ALGORITHM])
         token_data = TokenPayload(**payload)
     except (InvalidTokenError, ValidationError) as e:
-        logger.error("Token decode error: %s", str(e))
+        logger.warning("Token decode error: %s", type(e).__name__)
         raise AuthenticationError(detail="Could not validate credentials", challenge="Bearer") from e
     if not token_data.sub:
-        logger.error("Token has no sub claim")
+        logger.warning("Token has no sub claim")
         raise AuthenticationError(detail="Could not validate credentials", challenge="Bearer")
     user = await user_store.find(token_data.sub)
     if not user:
-        logger.error("User not found for id: %s", token_data.sub)
+        logger.warning("User not found for id: %s", token_data.sub)
         raise AuthenticationError(detail="Could not validate credentials", challenge="Bearer")
     if not user.is_active:
         raise PermissionDeniedError(detail="Inactive user")

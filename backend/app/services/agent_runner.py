@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, cast, override
 from uuid import NAMESPACE_URL, uuid5
 
 import restate
+import sentry_sdk
 from ag_ui.core import (
     BaseEvent,
     CustomEvent,
@@ -426,7 +427,9 @@ class AgentRunnerService:
                         await self.conversations.refresh(conversation_row)
                         if conversation_row.title != default_title:
                             return
-                        title = await generate_conversation_title(model, request.prompt)
+                        title = await generate_conversation_title(
+                            model, request.prompt, conversation_id=request.conversation_id
+                        )
                         await self.conversations.update(conversation_row, {"title": title})
 
                     try:
@@ -685,23 +688,29 @@ class AgentRunnerService:
         token = CancellationToken()
         watcher = asyncio.create_task(self.watch_cancellation(self.streams, run_id, token))
         try:
-            result = await durable.run(
-                prompt,
-                run_id=run_id,
-                conversation=conversation,
-                model_settings=model_settings
-                or ModelSettings(
-                    thinking=False if reasoning_effort == "none" else reasoning_effort,
-                    thinking_summary=reasoning_effort != "none",
-                ),
-                usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
-                # Redis already journals/deduplicates events; the SDK's auto-wrap callback
-                # returns an unawaited coroutine in restate-sdk 1.5.2.
-                event_stream_handler=events,
-                deps=deps,
-                workspace=workspace,
-                cancellation_token=token,
-            )
+            # RestateAgent bypasses Sentry's Agent.run instrumentation.
+            with sentry_sdk.new_scope() as scope:
+                scope.set_conversation_id(conversation_id)
+                name = agent.name or "GitEdge Agent"
+                with sentry_sdk.start_span(op="gen_ai.invoke_agent", name=f"invoke_agent {name}") as span:
+                    span.set_data("gen_ai.operation.name", "invoke_agent")
+                    span.set_data("gen_ai.agent.name", name)
+                    result = await durable.run(
+                        prompt,
+                        run_id=run_id,
+                        conversation=conversation,
+                        model_settings=model_settings
+                        or ModelSettings(
+                            thinking=False if reasoning_effort == "none" else reasoning_effort,
+                            thinking_summary=reasoning_effort != "none",
+                        ),
+                        usage_limits=UsageLimits(request_limit=settings.AGENTS_MAX_REQUESTS),
+                        # Redis journals events; Restate 1.5.2's wrapper left a coroutine unawaited.
+                        event_stream_handler=events,
+                        deps=deps,
+                        workspace=workspace,
+                        cancellation_token=token,
+                    )
         finally:
             watcher.cancel()
             await asyncio.gather(watcher, return_exceptions=True)
