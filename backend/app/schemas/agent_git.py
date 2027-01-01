@@ -15,20 +15,12 @@ PREFIX = "gitedge_git_"
 AUDIENCE = "gitedge:agent-git"
 
 
-class AgentPush(BaseModel):
-    """The only branch update authorized by one publication."""
-
-    branch: str
-    commit: str
-    base: str
-
-
 class AgentGitToken(BaseModel):
     """Bind one Git command to the initiating user and repository."""
 
     user_id: uuid.UUID
     repository_id: uuid.UUID
-    push: AgentPush | None = None
+    write: bool = False
 
     def encode(self) -> str:
         """Keep the signing key on the server and expire alongside the Git command."""

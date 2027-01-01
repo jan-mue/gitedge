@@ -10,8 +10,8 @@ from pydantic_ai.workspaces import CommandResult, Workspace, WorkspaceBackend
 
 from app.clients.repositories import RepositoryStore  # noqa: TC001 - Restate callback annotations
 from app.config import settings
-from app.exceptions import ConflictError, InvalidInputError
-from app.schemas.agent_git import AgentGitToken, AgentPush
+from app.exceptions import InvalidInputError
+from app.schemas.agent_git import AgentGitToken
 
 if TYPE_CHECKING:
     from app.entities.repositories import Repository
@@ -38,13 +38,13 @@ class SandboxGit:
         base = str(settings.AGENTS_GIT_BASE_URL).rstrip("/")
         return f"{base}/{self.repository.owner.name}/{self.repository.name}.git"
 
-    async def git(self, command: str, *args: str, push: AgentPush | None = None) -> str:
+    async def git(self, command: str, *args: str) -> str:
         """Run Git directly. Only the network command receives a temporary HTTP header."""
         argv = ["git"]
         remote = command in {"clone", "pull", "push"}
         env = {"GIT_TERMINAL_PROMPT": "0"}
         if remote:
-            grant = AgentGitToken(user_id=self.user_id, repository_id=self.repository.id, push=push)
+            grant = AgentGitToken(user_id=self.user_id, repository_id=self.repository.id, write=command == "push")
             env["GITEDGE_AUTH"] = f"Authorization: Bearer {grant.encode()}"
             argv.extend(
                 [
@@ -93,21 +93,15 @@ class SandboxGit:
         refspec = f"refs/heads/{branch}:refs/remotes/origin/{branch}"
         return await self.git("pull", "--ff-only", "--", self.url, refspec)
 
-    async def push(self, branch: str, base_branch: str) -> None:
-        """Publish the checked commit without staging files or rewriting history."""
+    async def push(self, branch: str) -> None:
+        """Publish a named local branch, including one that is not checked out."""
         validate_branch(branch)
-        validate_branch(base_branch)
-        if branch in {base_branch, self.repository.default_branch}:
-            raise InvalidInputError("The publication branch must not replace the base or default branch")
         ref = f"refs/heads/{branch}"
-        base = await self.git("rev-parse", "--verify", f"refs/remotes/origin/{base_branch}^{{commit}}")
-        head = await self.git("rev-parse", "--verify", f"{ref}^{{commit}}")
-        if head == base:
-            raise ConflictError("There are no coding changes to publish")
-        if await self.git("rev-list", "-1", "--full-history", f"{base}..{head}", "--", ".gitedge/agents"):
+        if await self.git(
+            "rev-list", "-1", "--full-history", ref, "--not", "--remotes=origin", "--", ".gitedge/agents"
+        ):
             raise InvalidInputError("Setup metadata must not be committed to the publication branch.")
-        push = AgentPush(branch=branch, commit=head, base=base_branch)
-        await self.git("push", "--no-follow-tags", "--", self.url, f"{head}:{ref}", push=push)
+        await self.git("push", "--set-upstream", "--", "origin", ref)
 
 
 def validate_branch(branch: str) -> None:

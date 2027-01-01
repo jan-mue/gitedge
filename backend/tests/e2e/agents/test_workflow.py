@@ -181,6 +181,14 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     assert check_ref_format(Ref(f"refs/heads/{head_branch}".encode())), head_branch
     assert head_branch != "main", failure_details(coding)
     assert committed_head != base_commit, failure_details(coding)
+
+    def push_commits() -> None:
+        publication_tools.tool = "push_branch"
+        arguments = json.dumps({"repository": repository, "branch": head_branch})
+        pushed = finish(page, app_url, send(page, f"Call the push_branch tool with {arguments}. Stop once pushed."))
+        assert pushed.conversation_id == coding.conversation_id
+
+    push_commits()
     publication = {
         "repository": repository,
         "title": "Update README",
@@ -192,13 +200,13 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
         "Call the create_pull_request tool directly with these JSON arguments: "
         + json.dumps(publication)
         + ". It is an agent tool, NOT a shell command. Do not call shell, curl, or git for this request. "
-        "The tool publishes the already-committed branch through GitEdge. Return its PR URL and stop."
+        "The branch is already pushed. Return its PR URL and stop."
     )
     publication_tools.tool = "create_pull_request"
     published = finish(page, app_url, send(page, publish_prompt))
     assert published.conversation_id == coding.conversation_id
     page.reload()
-    expect(page.locator('article[aria-label="user message"]')).to_have_count(2)
+    expect(page.locator('article[aria-label="user message"]')).to_have_count(3)
     expect(page.locator('article[aria-label="user message"]').first).to_contain_text(
         "Update README in this tiny repository"
     )
@@ -234,6 +242,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     assert second_branch == head_branch
     assert second_head not in {committed_head, base_commit}
 
+    push_commits()
     publication_tools.tool = "update_pull_request"
     update_prompt = (
         "Call the update_pull_request tool directly with "
@@ -246,7 +255,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
                 "state": "open",
             }
         )
-        + ". This publishes the second existing Git commit to the same PR. Do not call shell or create another PR. "
+        + ". The second commit is already pushed. Do not call shell or create another PR. "
         "Keep the PR open with its original title. Return the PR URL."
     )
     updated = finish(page, app_url, send(page, update_prompt))
@@ -266,7 +275,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     assert commits.status == 200
     assert [item["sha"] for item in commits.json()["data"]] == [second_head, committed_head]
     page.reload()
-    expect(page.locator('article[aria-label="user message"]')).to_have_count(4)
+    expect(page.locator('article[aria-label="user message"]')).to_have_count(6)
 
     chats = page.request.get(f"{api}/agents/conversations", headers=headers).json()
     title = next(chat["title"] for chat in chats if chat["id"] == str(coding.conversation_id))
@@ -293,7 +302,7 @@ def test_tiny_agent_change_creates_a_gitedge_pull_request(
     page.goto(f"{app_url}/agents")
     page.get_by_role("button", name=title, exact=True).click()
     page.wait_for_url(re.compile(rf"/agents\?conversation={coding.conversation_id}$"))
-    expect(page.locator('article[aria-label="user message"]')).to_have_count(4)
+    expect(page.locator('article[aria-label="user message"]')).to_have_count(6)
 
     with page.expect_response(
         lambda response: (

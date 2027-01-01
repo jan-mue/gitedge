@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from dulwich.annotate import annotate_lines
 from dulwich.diff_tree import tree_changes
-from dulwich.graph import can_fast_forward
 from dulwich.objects import S_ISGITLINK, Blob, Commit, ObjectID, Tag, Tree
 from dulwich.patch import write_object_diff, write_tree_diff
 from dulwich.refs import SYMREF, Ref, check_ref_format
@@ -30,11 +29,9 @@ from app.clients.git.http import handle_http
 from app.clients.git.refs import GitRefStore
 from app.config import settings
 from app.exceptions import (
-    ConflictError,
     InvalidInputError,
     NotFoundError,
     PayloadTooLargeError,
-    PermissionDeniedError,
     RepositoryNotFoundError,
 )
 from app.schemas.releases import TagInfo, TagsPublic
@@ -77,7 +74,6 @@ if TYPE_CHECKING:
     from app.clients.git.blob_repository import BlobRepository
     from app.clients.git.storage import RepositoryStorage
     from app.clients.git.types import GitHttpRequest, GitHttpResponse
-    from app.schemas.agent_git import AgentPush
 
 logger = logging.getLogger(__name__)
 
@@ -1412,30 +1408,6 @@ class GitClient:
 
         await self.storage.save(key, changes)
         self.backend.clear_repository_changes(key)
-        await self.cache_client.invalidate(self._cache_group(owner, name))
-
-    async def save_agent_push(self, owner: str, name: str, push: AgentPush) -> None:
-        """Persist only the authorized fast-forward, even if a sandbox sends a different refspec."""
-        key = repo_key(owner, name)
-        repo = self.backend.open_repository(key)
-        changes = repo.get_pending_changes()
-        if not any(changes.values()):
-            return
-        expected = {f"refs/heads/{push.branch}".encode(): push.commit.encode()}
-        if changes.get("ref_puts") != expected or changes.get("ref_deletes") or changes.get("pack_deletes"):
-            raise PermissionDeniedError("Push does not match the authorized branch and commit")
-        base, current = await self.git_refs.branch_heads(owner, name, push.base, push.branch)
-        if base is None or base == push.commit:
-            raise ConflictError("The PR needs a base branch and coding changes")
-        head = ObjectID(push.commit.encode())
-        if not isinstance(repo.object_store[head], Commit):
-            raise InvalidInputError("The agent branch must point to a commit")
-        if current and not await run_in_threadpool(can_fast_forward, repo, ObjectID(current.encode()), head):
-            raise ConflictError("The published branch must fast-forward its existing commits")
-        await self.storage.save(key, {"pack_uploads": changes.get("pack_uploads", {})})
-        if not await self.git_refs.publish_branch(owner, name, push.branch, push.commit, current, push.base, base):
-            raise ConflictError("A branch changed during publication")
-        repo.clear_pending_changes()
         await self.cache_client.invalidate(self._cache_group(owner, name))
 
     async def create_repository(self, owner: str, name: str) -> None:

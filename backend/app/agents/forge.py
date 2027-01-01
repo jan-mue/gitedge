@@ -39,6 +39,16 @@ async def pull_branch(ctx: RunContext[ForgeDeps], repository: str, branch: str) 
 
 
 @tools.tool
+async def push_branch(ctx: RunContext[ForgeDeps], repository: str, branch: str) -> str:
+    """Run git push -u origin for a named local branch in a selected owner/name repository."""
+    try:
+        await ctx.deps.forge.push_branch(ctx.deps.forge_scope, ctx.workspace, repository, branch)
+    except ApplicationError as error:
+        raise ModelRetry(str(error.detail)) from error
+    return f"Pushed {branch} to {repository}"
+
+
+@tools.tool
 async def create_pull_request(
     ctx: RunContext[ForgeDeps],
     repository: str,
@@ -47,19 +57,19 @@ async def create_pull_request(
     head_branch: str,
     base_branch: str | None = None,
 ) -> dict[str, str | int]:
-    """Publish an existing committed Git branch and open or reuse its GitEdge PR.
+    """Open or reuse a GitEdge PR between two published branches.
 
     Args:
         ctx: The authorized agent run context.
         repository: Selected repository in owner/name format.
         title: PR title; commit messages are created with Git, not this tool.
         body: Markdown description, including actual validation results.
-        head_branch: The conversation branch already created and committed with Git.
+        head_branch: The branch already pushed to GitEdge.
         base_branch: Base branch; defaults to the repository's default branch.
     """
     try:
         pull = await ctx.deps.forge.create_pull_request(
-            ctx.deps.forge_scope, ctx.workspace, repository, title, body, base_branch, head_branch
+            ctx.deps.forge_scope, repository, title, body, base_branch, head_branch
         )
     except ApplicationError as error:
         raise ModelRetry(str(error.detail)) from error
@@ -80,11 +90,10 @@ async def update_pull_request(
     body: str | None = None,
     state: Literal["open", "closed"] | None = None,
 ) -> dict[str, str | int]:
-    """Update a GitEdge PR; a PR from this conversation also receives its already-committed Git changes."""
+    """Update a GitEdge PR title, body or state. Push commits separately."""
     try:
         pull = await ctx.deps.forge.update_pull_request(
             ctx.deps.forge_scope,
-            ctx.workspace,
             repository,
             number,
             PullRequestUpdate(title=title, body=body, state=IssueState(state) if state else None),
@@ -157,15 +166,15 @@ class GitEdgeForge(AbstractCapability[ForgeDeps]):
     @override
     def get_instructions(self) -> str:
         return (
-            "Choose a descriptive branch name, create it, and switch to it before editing or committing. "
-            "Use real git switch -c commands, or git branch followed by git switch. "
-            "Use git -C with the repository path or cd to that path in every shell call; cd does not persist across calls. "
-            "Stage the intended files with git add and create commits with git commit, including meaningful messages. "
-            "Do not commit .gitedge/agents setup metadata. Git identity is already configured. "
-            "When asked to open a PR, use create_pull_request with your chosen head_branch to publish the existing commits. "
-            "The tool never stages files, creates commits, or rewrites the branch. "
-            "Use pull_branch to fast-forward a checkout. Leave pushes and authentication to the forge tools. "
+            "Use git -C with the repository path or cd to it in every shell call. "
+            "Use git branch <name> <base> and git switch <name>, or git switch -c. "
+            "For independent PRs start each branch from the requested base. "
+            "Stage intended changes with git add and commit with git commit. Git identity is configured. "
+            "Do not commit .gitedge/agents setup metadata. "
+            "Use push_branch for authenticated git push and pull_branch for fast-forward pulls. "
+            "For each requested PR, push its branch, then call create_pull_request with that head_branch. "
+            "Push follow-up commits to the same branch. PR tools only manage PR metadata. "
             "Include only actual validation results. Use update_pull_request, create_issue and update_issue for "
             "follow-up collaboration. Repositories use owner/name and must belong to this environment. "
-            "Return the tool's PR/issue URL to the user."
+            "Return every resulting PR or issue URL to the user."
         )

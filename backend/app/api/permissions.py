@@ -42,12 +42,6 @@ def require_permission(
         repository = await authorization.repositories.get_by_owner_and_name(owner, repo)
         action = operation if isinstance(operation, str) else operation(request)
         await require_token_access(request, repository.id, action)
-        if grant := getattr(request.state, "agent_git", None):
-            expected = "git:write" if grant.push else "git:read"
-            if grant.repository_id != repository.id or action != expected:
-                raise PermissionDeniedError("Git credential does not cover this operation")
-            if grant.push and grant.push.branch in {repository.default_branch, grant.push.base}:
-                raise PermissionDeniedError("Cannot push to the base or default branch")
         try:
             await authorization.require(repository, current_user, action)
         except AuthenticationError as error:
@@ -69,6 +63,9 @@ def token_authentication(request: Request) -> AuthenticatedToken | None:
 
 async def require_token_access(request: Request, repository_id: uuid.UUID, operation: str) -> None:
     """Intersect a token's repository selection and operation permissions."""
+    grant = getattr(request.state, "agent_git", None)
+    if grant and (grant.repository_id != repository_id or (operation == "git:write" and not grant.write)):
+        raise PermissionDeniedError("Git credential does not cover this operation")
     authenticated = token_authentication(request)
     if authenticated is not None:
         await authenticated.require(repository_id, operation)

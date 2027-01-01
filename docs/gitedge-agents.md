@@ -133,11 +133,16 @@ dependency's request-scope teardown.
 Create a private environment containing one or more authorized repositories,
 then create a setup session. Setup runs `git clone` inside the sandbox at
 `/workspace/<repository UUID>` and preserves existing checkouts on retry.
-The coding agent can request a fast-forward with `pull_branch`. PR tools run
-`git push` for the selected branch's committed tip. Each network command gets a
-five-minute Git-only credential scoped to one user and repository via a process
-environment variable. Push credentials also specify the branch and commit.
+The coding agent uses ordinary `git branch`, `git switch` and `git commit`
+commands in the checkout. The `push_branch` tool runs `git push -u origin` for
+a named local branch, and `pull_branch` runs a fast-forward pull. Each network
+command gets a five-minute Git-only credential scoped to one user and repository
+via a process environment variable. GitEdge checks the user's normal Git permissions.
 Credentials stay out of remote URLs and Git config.
+
+A single conversation can publish multiple branches and open a PR for each
+one. PR tools work with published branches. Pushing follow-up commits updates
+the branch independently of edits to the PR title, body or state.
 
 The setup script and instructions are written to
 `.gitedge/agents/setup.sh` and `.gitedge/agents/instructions.md`.

@@ -8,7 +8,7 @@ from pydantic_ai.workspaces import LocalWorkspaceBackend, Workspace
 
 from app.clients.agent_repositories import SandboxGit, run_setup_script
 from app.entities.repositories import Repository
-from app.exceptions import ConflictError, InvalidInputError
+from app.exceptions import InvalidInputError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,19 +54,19 @@ async def test_clone_push_pull_and_preserve_uncommitted_work(repo: SandboxGit, w
     root = repo.root
     await workspace.write_text(f"{root}.clone/partial", "interrupted clone")
     await repo.clone()
-    await repo.git("push", "origin", "main")
+    await repo.push("main")
     assert await repo.git("remote", "get-url", "origin") == repo.url
     assert "gitedge_git_" not in await workspace.read_text(f"{root}/.git/config")
     branch = "feature/$change"
-    await repo.git("switch", "-c", branch)
-    with pytest.raises(ConflictError, match="no coding changes"):
-        await repo.push(branch, "main")
+    await repo.git("branch", branch)
+    await repo.git("switch", branch)
     await workspace.write_text(f"{root}/file", "committed")
     await repo.git("add", "file")
     await git(workspace, root, "commit", "-m", "Change")
     await workspace.write_text(f"{root}/file", "unfinished")
-    await repo.push(branch, "main")
-    await repo.push(branch, "main")
+    await repo.push(branch)
+    assert await repo.git("rev-parse", "--abbrev-ref", "@{upstream}") == f"origin/{branch}"
+    await repo.push(branch)
     head = await repo.git("rev-parse", "HEAD")
     assert await workspace.read_text(f"{root}/file") == "unfinished"
     await repo.git("restore", "file")
@@ -76,10 +76,10 @@ async def test_clone_push_pull_and_preserve_uncommitted_work(repo: SandboxGit, w
     assert await workspace.read_text(f"{root}/file") == "committed"
 
 
-@pytest.mark.parametrize("branch", ["", "-option", "agents/../main", "invalid branch", "main", "base", "a:b"])
-async def test_reject_invalid_or_protected_branches(repo: SandboxGit, branch: str) -> None:
+@pytest.mark.parametrize("branch", ["", "-option", "agents/../main", "invalid branch", "a:b"])
+async def test_reject_invalid_branches(repo: SandboxGit, branch: str) -> None:
     with pytest.raises(InvalidInputError):
-        await repo.push(branch, "base")
+        await repo.push(branch)
 
 
 async def test_publication_rejects_setup_metadata_even_after_removal(repo: SandboxGit, workspace: Workspace) -> None:
@@ -91,12 +91,12 @@ async def test_publication_rejects_setup_metadata_even_after_removal(repo: Sandb
     await git(workspace, root, "add", ".gitedge")
     await git(workspace, root, "commit", "-m", "Include setup metadata")
     with pytest.raises(InvalidInputError, match="Setup metadata"):
-        await repo.push("feature", "main")
+        await repo.push("feature")
 
     await git(workspace, root, "rm", "-r", ".gitedge")
     await git(workspace, root, "commit", "-m", "Remove setup metadata")
     with pytest.raises(InvalidInputError, match="Setup metadata"):
-        await repo.push("feature", "main")
+        await repo.push("feature")
 
 
 async def test_optional_setup_runs_from_repository_root(workspace: Workspace, tmp_path: Path) -> None:

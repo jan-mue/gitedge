@@ -62,21 +62,28 @@ class AgentForgeService:
         repo, user = await self.authorize(scope, repository, "git:read")
         return await SandboxGit(workspace, repo, user.id).pull(branch)
 
+    async def push_branch(self, scope: AgentForgeScope, workspace: Workspace, repository: str, branch: str) -> None:
+        """Push the selected branch under the caller's normal Git permissions."""
+        repo, user = await self.authorize(scope, repository, "git:write")
+        await SandboxGit(workspace, repo, user.id).push(branch)
+
     async def create_pull_request(
         self,
         scope: AgentForgeScope,
-        workspace: Workspace,
         repository: str,
         title: str,
         body: str,
         base: str | None,
         head: str,
     ) -> PullRequestPublic:
-        """Publish the agent's existing Git commits and create or reuse its PR."""
+        """Open a PR between published branches, with a stable identity for retries."""
         repo, user = await self.authorize(scope, repository, "pull_requests:write")
-        await self.authorization.require(repo, user, "git:write")
         base_branch = base or repo.default_branch
-        await SandboxGit(workspace, repo, user.id).push(head, base_branch)
+        before, after = await self.pulls.repository_service.branch_heads(repo.owner.name, repo.name, base_branch, head)
+        if not before or not after:
+            raise InvalidInputError("Push both branches before opening a PR")
+        if before == after:
+            raise InvalidInputError("The branches point to the same commit")
         return await self.pulls.create_pull_request(
             repo.owner.name,
             repo.name,
@@ -88,18 +95,12 @@ class AgentForgeService:
     async def update_pull_request(
         self,
         scope: AgentForgeScope,
-        workspace: Workspace,
         repository: str,
         number: int,
         body: PullRequestUpdate,
     ) -> PullRequestPublic:
-        """Update a PR and publish already-committed changes from its conversation branch."""
+        """Edit PR metadata independently of the current checkout."""
         repo, user = await self.authorize(scope, repository, "pull_requests:write")
-        pull = await self.pulls.get_pull_request(repo.owner.name, repo.name, number)
-        publication_id = uuid.uuid5(scope.conversation_id, f"pull:{repo.id}:{pull.head_branch}:{pull.base_branch}")
-        if pull.id == publication_id:
-            await self.authorization.require(repo, user, "git:write")
-            await SandboxGit(workspace, repo, user.id).push(pull.head_branch, pull.base_branch)
         return await self.pulls.update_pull_request(repo.owner.name, repo.name, number, body, user)
 
     async def create_issue(
