@@ -45,12 +45,52 @@ test("reports compiler spans and unexpected errors without collecting workflow c
         })
       ).status,
     ).toBe(500)
+    const traceId = "12345678901234567890123456789012"
+    const failedRequest = new Request("https://compiler.example.invalid/api/compile", {
+      method: "POST",
+      headers: {
+        "sentry-trace": `${traceId}-1234567890123456-1`,
+        baggage: `sentry-trace_id=${traceId},sentry-user_segment=private-segment,sentry-release=private-release`,
+      },
+      body: new ReadableStream({
+        start(controller) {
+          controller.error(new Error("private-request-body"))
+        },
+      }),
+    })
+    expect((await handleCompile(failedRequest, async () => true)).status).toBe(500)
     expect(await Sentry.flush(2000)).toBe(true)
     const telemetry = envelopes.join("\n")
+    expect(telemetry).toContain(traceId)
     expect(telemetry).toContain('"type":"event"')
     expect(telemetry).toContain("Workflow compiler internal failure")
     expect(telemetry).not.toContain("private-")
   } finally {
     await Sentry.close(2000)
   }
+})
+
+test.each([
+  [undefined, 1],
+  ["", 1],
+  ["   ", 1],
+  ["0", 0],
+  ["0.5", 0.5],
+] as const)("uses the expected sample rate for %s", async (sampleRate, expected) => {
+  initTelemetry("actions-compiler", {
+    dsn: "https://public@example.invalid/1",
+    sampleRate,
+    transport: () => ({ send: async () => ({ statusCode: 200 }), flush: async () => true }),
+  })
+  try {
+    expect(Sentry.getClient()?.getOptions().tracesSampleRate).toBe(expected)
+  } finally {
+    await Sentry.close(2000)
+  }
+})
+
+test.each(["invalid", "-0.1", "1.1", "Infinity", "NaN"])("rejects an invalid sample rate %s", (sampleRate) => {
+  expect(() => initTelemetry("actions-compiler", { dsn: "https://public@example.invalid/1", sampleRate })).toThrow(
+    RangeError,
+  )
 })
