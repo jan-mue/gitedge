@@ -50,3 +50,21 @@ async def test_capability_binds_scope_and_exposes_matching_tool_names(
     assert repository == "owner/repo"
     assert body.title == "Issue"
     assert call_id == "issue-call"
+
+
+async def test_tool_return_schemas_require_the_fields_each_operation_returns(mocker: MockerFixture) -> None:
+    scope = GitEdgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=())
+    capability = GitEdge[None](service=mocker.Mock(), scope=scope)
+    ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage())
+    tools = await capability.get_toolset().get_tools(ctx)
+    common = {"number": "integer", "url": "string", "title": "string"}
+    for name, fields in {
+        "gitedge_create_issue": common,
+        "gitedge_create_pull_request": {**common, "head_branch": "string"},
+        "gitedge_update_issue": {**common, "state": "string"},
+        "gitedge_update_pull_request": {**common, "state": "string"},
+    }.items():
+        schema = tools[name].tool_def.return_schema
+        assert schema is not None
+        assert set(schema["required"]) == set(fields)
+        assert {key: value["type"] for key, value in schema["properties"].items()} == fields

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, override
+from typing import TYPE_CHECKING, Literal, TypedDict, override
 
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
@@ -17,6 +17,26 @@ from app.schemas.repositories import IssueCreate, IssueUpdate, PullRequestUpdate
 
 if TYPE_CHECKING:
     from app.services.gitedge import GitEdgeScope, GitEdgeService
+
+
+class IssueResult(TypedDict):
+    """Fields returned for every GitEdge issue or pull request."""
+
+    number: int
+    url: str
+    title: str
+
+
+class PullRequestResult(IssueResult):
+    """A newly opened or reused pull request."""
+
+    head_branch: str
+
+
+class UpdateResult(IssueResult):
+    """The current state after editing an issue or pull request."""
+
+    state: Literal["open", "closed", "merged"]
 
 
 @dataclass(kw_only=True)
@@ -69,7 +89,7 @@ class GitEdge(AbstractCapability[AgentDepsT]):
         body: str,
         head_branch: str,
         base_branch: str | None = None,
-    ) -> dict[str, str | int]:
+    ) -> PullRequestResult:
         """Open or reuse a GitEdge PR between two published branches.
 
         Args:
@@ -97,7 +117,7 @@ class GitEdge(AbstractCapability[AgentDepsT]):
         title: str | None = None,
         body: str | None = None,
         state: Literal["open", "closed"] | None = None,
-    ) -> dict[str, str | int]:
+    ) -> UpdateResult:
         """Update a GitEdge PR title, body or state. Push commits separately."""
         try:
             pull = await self.service.update_pull_request(
@@ -115,9 +135,7 @@ class GitEdge(AbstractCapability[AgentDepsT]):
             "state": pull.state.value,
         }
 
-    async def create_issue(
-        self, ctx: RunContext[AgentDepsT], repository: str, title: str, body: str
-    ) -> dict[str, str | int]:
+    async def create_issue(self, ctx: RunContext[AgentDepsT], repository: str, title: str, body: str) -> IssueResult:
         """Create a GitEdge issue in a selected repository."""
         if ctx.tool_call_id is None:
             raise UserError("Issue creation needs a stable tool call ID")
@@ -140,7 +158,7 @@ class GitEdge(AbstractCapability[AgentDepsT]):
         title: str | None = None,
         body: str | None = None,
         state: Literal["open", "closed"] | None = None,
-    ) -> dict[str, str | int]:
+    ) -> UpdateResult:
         """Update the title, Markdown description or open/closed state of a GitEdge issue."""
         try:
             issue = await self.service.update_issue(
