@@ -446,21 +446,6 @@ forwards `x-vercel-trusted-oidc-idp-token`. The compiler verifies its signature,
 expiry, project and matching environment with `@vercel/oidc-verify`; missing identity
 or configuration fails closed. No shared compiler secret is used.
 
-### Actions observability
-
-The compiler and runner report only explicitly instrumented operations and
-sanitized internal failures to Sentry. Configure the compiler Function with
-`SENTRY_DSN` and optionally `SENTRY_SAMPLE_RATE` (0–1, default 1); the deployment
-provides the environment and Git commit release. Configure the trusted runner
-launcher (not the workflow environment) with `GITEDGE_RUNNER_SENTRY_DSN` and
-optionally `GITEDGE_RUNNER_SENTRY_ENVIRONMENT`, `GITEDGE_RUNNER_SENTRY_RELEASE`,
-and `GITEDGE_RUNNER_SENTRY_SAMPLE_RATE` (0–1, default 1). Use a dedicated Sentry
-project DSN for each component. These variables are not inherited by workflow
-subprocesses. Without a DSN, or in the development environment, telemetry is
-disabled. Workflow source, token headers, step output, and job secrets are not
-collected; ordinary invalid workflows and failing job steps are not reported
-as Sentry exceptions.
-
 ## License
 
 [MIT](LICENSE)

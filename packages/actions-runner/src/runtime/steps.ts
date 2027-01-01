@@ -1,5 +1,4 @@
 import { join } from "node:path"
-import * as Sentry from "@sentry/bun"
 import type { ActionExecutor } from "../actions/executor.ts"
 import { errorMessage, type JobStatus, type StepResult } from "../domain/job.ts"
 import {
@@ -38,12 +37,7 @@ export class StepExecutor {
     let status: JobStatus = "success"
     for (const [index, step] of steps.entries()) {
       scope.context.job = { status }
-      const result = await Sentry.startSpan({ name: "Execute Actions step", op: "actions.step" }, async (span) => {
-        span.setAttribute("gitedge.step.kind", step.kind)
-        const result = await this.run(step, scope, status, base, String(index), parent)
-        span.setAttribute("gitedge.step.conclusion", result.conclusion)
-        return result
-      })
+      const result = await this.run(step, scope, status, base, String(index), parent)
       if (result.conclusion === "failure" || result.conclusion === "cancelled") status = result.conclusion
     }
     return this.signal.aborted ? "cancelled" : status

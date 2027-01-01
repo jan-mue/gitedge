@@ -1,11 +1,11 @@
-import { initTelemetry } from "@gitedge/actions-runner/telemetry"
 import * as Sentry from "@sentry/bun"
 import { expect, test } from "vitest"
 import { handleCompile } from "./handler"
+import { initTelemetry } from "./telemetry"
 
 test("reports compiler spans and unexpected errors without collecting workflow contents or credentials", async () => {
   const envelopes: string[] = []
-  initTelemetry("actions-compiler", {
+  initTelemetry({
     dsn: "https://public@example.invalid/1",
     environment: "test",
     sampleRate: "1",
@@ -77,7 +77,7 @@ test.each([
   ["0", 0],
   ["0.5", 0.5],
 ] as const)("uses the expected sample rate for %s", async (sampleRate, expected) => {
-  initTelemetry("actions-compiler", {
+  initTelemetry({
     dsn: "https://public@example.invalid/1",
     sampleRate,
     transport: () => ({ send: async () => ({ statusCode: 200 }), flush: async () => true }),
@@ -90,7 +90,5 @@ test.each([
 })
 
 test.each(["invalid", "-0.1", "1.1", "Infinity", "NaN"])("rejects an invalid sample rate %s", (sampleRate) => {
-  expect(() => initTelemetry("actions-compiler", { dsn: "https://public@example.invalid/1", sampleRate })).toThrow(
-    RangeError,
-  )
+  expect(() => initTelemetry({ dsn: "https://public@example.invalid/1", sampleRate })).toThrow(RangeError)
 })

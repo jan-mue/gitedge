@@ -1,8 +1,8 @@
-import { initTelemetry } from "@gitedge/actions-runner/telemetry"
 import * as Sentry from "@sentry/bun"
 import { handleCompile } from "../src/handler.ts"
+import { initTelemetry } from "../src/telemetry.ts"
 
-initTelemetry("actions-compiler", {
+initTelemetry({
   dsn: Bun.env.SENTRY_DSN,
   environment: Bun.env.VERCEL_ENV,
   release: Bun.env.VERCEL_GIT_COMMIT_SHA,

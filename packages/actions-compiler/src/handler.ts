@@ -1,8 +1,8 @@
-import { captureInternalError } from "@gitedge/actions-runner/telemetry"
 import * as Sentry from "@sentry/bun"
 import { verifyVercelOidcToken } from "@vercel/oidc-verify"
 import { CompileError, compileWorkflow, MAX_IR_BYTES } from "./compile"
 import { compileRequestSchema } from "./domain/compiled-workflow"
+import { captureInternalError } from "./telemetry"
 
 const BODY_LIMIT = 2 * 1024 * 1024
 
