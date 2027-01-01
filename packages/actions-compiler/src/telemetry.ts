@@ -7,7 +7,6 @@ export function initTelemetry({ sampleRate, ...options }: TelemetryOptions): voi
   if (!options.dsn || options.environment === "development") return
   const rate = Number(sampleRate?.trim() || "1")
   if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw new RangeError("Sentry sample rate must be between 0 and 1")
-  // Only explicit spans and sanitized errors may leave this process.
   Sentry.initWithoutDefaultIntegrations({
     ...options,
     serverName: "actions-compiler",

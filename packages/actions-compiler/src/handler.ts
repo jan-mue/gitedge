@@ -78,7 +78,6 @@ export async function handleCompile(
     return Sentry.continueTrace(
       {
         sentryTrace: request.headers.get("sentry-trace") ?? undefined,
-        // Do not forward arbitrary caller baggage to Sentry.
         baggage: undefined,
       },
       () =>
