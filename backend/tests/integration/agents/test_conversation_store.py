@@ -102,9 +102,19 @@ async def test_postgres_conversation_history_reads_shared_messages_in_one_query(
         assert await store.read_history(head_id, limit=2) == [entries[19], fork_entries[0]]
         assert await store.read_history(head_id, limit=99) == history
         assert await store.read_history(head_id, limit=0) == []
+        assert await store.load_entries(str(fork_id), scope=scope, limit=0) == []
         assert await store.read_history(None) == []
+        for candidate in (head_id, None):
+            with pytest.raises(ValueError, match="limit must not be negative"):
+                await store.read_history(candidate, limit=-1)
+        for limit in (None, 0, 1):
+            with pytest.raises(LookupError):
+                await store.read_history("invalid UUID", limit=limit)
         with pytest.raises(LookupError):
             await store.read_history(str(uuid.uuid4()))
+        for limit in (-1, 0):
+            with pytest.raises(ValueError, match="query limit must be positive"):
+                await store.conversations.find_message_history(uuid.UUID(head_id), limit=limit)
 
         # A truncated window does not need its oldest entry's missing parent,
         # whereas a full read must report the missing entry rather than truncate.

@@ -123,9 +123,14 @@ class PostgresConversationStore(ConversationStore):
     @override
     async def read_history(self, head_id: str | None, *, limit: int | None = None) -> list[ConversationEntry]:
         """Read the selected branch in one query, including any shared fork ancestors."""
-        if head_id is None or (limit is not None and limit <= 0):
+        if limit is not None and limit < 0:
+            raise ValueError("limit must not be negative")
+        if head_id is None:
             return []
-        messages = await self.conversations.find_message_history(conversation_uuid(head_id), limit=limit)
+        key = conversation_uuid(head_id)
+        if limit == 0:
+            return []
+        messages = await self.conversations.find_message_history(key, limit=limit)
         if not messages:
             raise LookupError(head_id)
         if (limit is None or len(messages) < limit) and messages[0].parent_id is not None:

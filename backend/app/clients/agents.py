@@ -85,6 +85,8 @@ class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversati
         self, head_id: uuid.UUID, *, limit: int | None = None
     ) -> list[AgentConversationMessage]:
         """Read the head's ancestor chain in chronological order with one query."""
+        if limit is not None and limit <= 0:
+            raise ValueError("query limit must be positive")
         history = (
             select(AgentConversationMessage.id, AgentConversationMessage.parent_id, literal(0).label("depth"))
             .where(AgentConversationMessage.id == head_id)
