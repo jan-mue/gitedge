@@ -20,7 +20,7 @@ dependencies = [
     "emails==1.1.3",
     "fastapi==0.168.4",
     "fastapi-redis-sdk==0.10.0",
-    "httpx2==2.18.1",
+    "httpx2==2.18.2",
     "jinja2==3.1.6",
     "markdown-it-py[linkify]==4.4.0",
     "mdit-py-plugins==0.8.0",
@@ -29,8 +29,8 @@ dependencies = [
     "pwdlib[argon2,bcrypt]==0.4.2",
     "pycasbin==2.8.0",
     "pydantic[email]==2.14.4",
-    "pydantic-ai-harness[coder,skills,smol]==0.83.0",
-    "pydantic-ai-slim[ag-ui,anthropic,google,openai]==2.83.0",
+    "pydantic-ai-harness[coder,skills,smol]==1.0.0",
+    "pydantic-ai-slim[ag-ui,anthropic,google,openai]==2.84.0",
     "pydantic-settings==2.16.4",
     "pygments==2.21.1",
     "pyjwt==2.15.1",
@@ -64,7 +64,7 @@ dev = [
     "pytest-socket==0.8.1",
     "pytest-xprocess==1.0.2",
     "restate-sdk[harness]==1.6.0",
-    "testcontainers[mailpit,minio,ollama,postgres,redis]==4.15.0",
+    "testcontainers[mailpit,minio,ollama,postgres,redis]==4.16.0",
     "types-pygments==2.21.0.20261216",
 ]
 

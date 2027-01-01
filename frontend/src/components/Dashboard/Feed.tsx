@@ -1,7 +1,7 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { type InfiniteData, useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Filter, TrendingUp, X } from "lucide-react"
 import { useMemo, useState } from "react"
-import type { Repository } from "@/client"
+import type { ActivitiesPublic, Repository } from "@/client"
 import { activityGetFeedInfiniteOptions, repositoriesListRepositoriesOptions } from "@/client/@tanstack/react-query.gen"
 import ActivityCard, { activityActions as kindAction } from "@/components/Dashboard/ActivityCard"
 import FeedLoading, { FeedListLoading } from "@/components/Dashboard/FeedLoading"
@@ -9,6 +9,8 @@ import { Button, LoadingButton, Link as RouterLink } from "@/components/design-s
 import { RepositoryError } from "@/components/Repository/RepositoryLoading"
 import StarButton from "@/components/Repository/StarButton"
 import useAuth from "@/hooks/useAuth"
+
+const selectActivities = ({ pages }: InfiniteData<ActivitiesPublic>) => pages.flatMap((page) => page.data)
 
 const Feed = () => {
   const { user } = useAuth()
@@ -27,6 +29,7 @@ const Feed = () => {
     ...activityGetFeedInfiniteOptions({ query: { limit: 20 } }),
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) => (lastPage.count === 20 ? pages.length * 20 : undefined),
+    select: selectActivities,
   })
 
   const {
@@ -39,7 +42,7 @@ const Feed = () => {
     enabled: Boolean(feed) || feedError,
   })
 
-  const activities = useMemo(() => feed?.pages.flatMap((page) => page.data) ?? [], [feed])
+  const activities = feed ?? []
   const repos = repositories?.data ?? []
 
   const recentRepos = useMemo(() => repos.slice(0, 5), [repos])
