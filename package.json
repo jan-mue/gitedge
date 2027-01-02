@@ -12,7 +12,7 @@
     "test:ui": "bun run --filter frontend test:ui",
     "email:dev": "bun run --filter emails dev",
     "email:export": "bun run --filter emails export",
-    "fallow": "fallow --fail-on-issues",
+    "fallow": "fallow --fail-on-findings",
     "test:frontend": "vitest run --project frontend",
     "test:actions": "bun --bun vitest run --project actions-runner --project actions-compiler",
     "typecheck:actions": "bun run --filter @gitedge/actions-* typecheck"

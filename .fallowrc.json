@@ -24,11 +24,19 @@
     "css-tree"
   ],
   "rules": {
-    "unused-enum-members": "off",
-    "unused-dev-dependencies": "error",
-    "unused-optional-dependencies": "error",
-    "unused-class-members": "warn",
-    "dev-dependencies-in-production": "warn"
+    "unused-enum-member": "off",
+    "unused-dev-dependency": "error",
+    "unused-optional-dependency": "error",
+    "unused-class-member": "warn",
+    "dev-dependency-in-production": "warn"
+  },
+  "duplication": {
+    "mode": "exact",
+    "ignoreSymlinks": false,
+    "tests": {
+      "ignore": false
+    },
+    "ignore": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/__mocks__/**"]
   },
   "health": {
     "ignore": [

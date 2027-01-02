@@ -92,12 +92,20 @@ describe("PullRequestFiles", () => {
     workspace.draft = {
       base_commit: comparisonFixture.base_commit!,
       head_commit: "c".repeat(40),
-      comments: [],
+      comments: [{ path: "src/config.py", side: "new", line: 1, body: "Old line comment" }],
       body: "Earlier draft",
     }
-    render(<PullRequestFiles {...props} username="reviewer" />)
+    const { user } = render(<PullRequestFiles {...props} username="reviewer" />)
     expect(await screen.findByText("The branches changed since you started this review.")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Review" })).toBeDisabled()
     expect(screen.getByText("Earlier draft")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Start review of current changes" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review" })).toBeEnabled())
+    expect(workspace.draft).toEqual({
+      base_commit: comparisonFixture.base_commit,
+      head_commit: comparisonFixture.head_commit,
+      comments: [],
+      body: "Earlier draft",
+    })
   })
 })

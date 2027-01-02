@@ -100,6 +100,7 @@ class Settings(BaseSettings):
     VERCEL_ENV: Literal["development", "preview", "production"] = "development"
     # Set by Vercel to the Git branch the deployment was created from.
     VERCEL_GIT_COMMIT_REF: str | None = None
+    VERCEL_GIT_COMMIT_SHA: str | None = None
     # Set by Vercel when `relatedProjects` is declared in vercel.json.
     VERCEL_RELATED_PROJECTS: str | None = None
 
@@ -107,6 +108,7 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
+    SENTRY_RELEASE: str | None = None
     SENTRY_SAMPLE_RATE: float = 1.0
     DATABASE_URL: PostgresDsn
 
