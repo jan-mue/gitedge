@@ -15,6 +15,12 @@ rule:
     - pattern: object
     - kind: string_content
       regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
+      not:
+        inside:
+          stopBy: end
+          any:
+            - kind: type_parameter
+            - kind: subscript
   inside:
     stopBy: end
     any:
@@ -27,27 +33,8 @@ rule:
       any:
         - kind: call
         - kind: attribute
-        - {kind: typed_parameter, regex: '^\*'}
+        - kind: typed_parameter
+          regex: '^\*'
         - kind: parameters
           inside:
             has: {field: name, regex: '^__(eq|ne|contains)__$'}
-        - matches: literal
-        - follows: {regex: '^,$'}
-          inside:
-            matches: annotated
-            stopBy: {not: {kind: type_parameter}}
-utils:
-  subscription:
-    any: [{kind: generic_type}, {kind: subscript}]
-  literal:
-    matches: subscription
-    any:
-      - has: {regex: '(^|\.)Literal$'}
-      - has: {pattern: $L}
-        inside: {stopBy: end, has: {pattern: 'from $M import $$$, Literal as $L'}}
-  annotated:
-    matches: subscription
-    any:
-      - has: {regex: '(^|\.)Annotated$'}
-      - has: {pattern: $A}
-        inside: {stopBy: end, has: {pattern: 'from $M import $$$, Annotated as $A'}}

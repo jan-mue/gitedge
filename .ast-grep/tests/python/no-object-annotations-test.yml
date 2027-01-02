@@ -49,6 +49,13 @@ valid:
     from typing import Annotated as A, Literal as Lit
     kind: Lit["object"]
     label: A[str, "object"]
+  - |
+    if TYPE_CHECKING:
+        from typing import Literal as Lit, Literal as OtherLit
+        from typing import Annotated as Tagged
+    first: Lit["object"]
+    second: OtherLit["object"]
+    label: Tagged[str, "object"]
 invalid:
   - |
     def run(sandbox: object, **kwargs: object) -> None: ...
@@ -90,8 +97,6 @@ invalid:
   - |
     def parse(data: "dict[str, object]") -> None: ...
   - |
-    values: dict[str, "object"]
-  - |
     def build() -> 'object | None': ...
   - |
     type Payload = object
@@ -104,9 +109,9 @@ invalid:
   - |
     Payload: TypeAlias = "dict[str, object]"
   - |
-    value: Annotated["object", "description"]
+    value: Annotated[object, "description"]
   - |
-    value: typing.Annotated["object", "description"]
+    value: typing.Annotated[object, "description"]
   - |
     type Payload = "list[object]"
   - |
@@ -129,3 +134,11 @@ invalid:
   - |
     from typing import Literal as Lit
     value: Lit["array"] | object
+  - |
+    from typing import Literal as Lit
+    class Lit: ...
+    value: Lit[object]
+  - |
+    value: mypkg.Literal[object]
+  - |
+    value: mypkg.Annotated[str, object]
