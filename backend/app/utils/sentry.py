@@ -23,6 +23,7 @@ def init_sentry() -> None:
         enable_logs=True,
         traces_sample_rate=settings.SENTRY_SAMPLE_RATE,
         environment=settings.VERCEL_ENV,
+        release=settings.SENTRY_RELEASE or settings.VERCEL_GIT_COMMIT_SHA or None,
         include_local_variables=False,
         max_breadcrumbs=50,
         max_request_body_size="never",

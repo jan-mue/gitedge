@@ -11,6 +11,7 @@ export function initSentry(router: AnyRouter): void {
   Sentry.init({
     dsn,
     environment: import.meta.env.VITE_VERCEL_ENV,
+    release: import.meta.env.VITE_SENTRY_RELEASE || import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA || undefined,
     integrations: [
       Sentry.tanstackRouterBrowserTracingIntegration(router),
       Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] }),

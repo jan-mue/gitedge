@@ -55,6 +55,9 @@ export default defineConfig({
   define: {
     "import.meta.env.VITE_API_URL": JSON.stringify(resolveApiUrl()),
     "import.meta.env.VITE_VERCEL_ENV": JSON.stringify(process.env.VERCEL_ENV ?? "development"),
+    "import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA": JSON.stringify(
+      process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VITE_VERCEL_GIT_COMMIT_SHA ?? "",
+    ),
   },
   plugins: [
     tanstackRouter({

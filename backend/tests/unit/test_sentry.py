@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 import sentry_sdk
 from pydantic import HttpUrl
 from redis.asyncio import Redis
@@ -87,3 +88,28 @@ async def test_redis_cache_instrumentation(mocker: MockerFixture) -> None:
     assert spans[0]["data"]["cache.hit"] is False
     assert spans[2]["data"]["cache.hit"] is True
     assert spans[2]["data"]["cache.item_size"] == len(b'"hit"')
+
+
+@pytest.mark.parametrize(
+    ("explicit_release", "commit_sha", "expected"),
+    [
+        (None, "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"),
+        ("homelab-1.0", "0123456789abcdef0123456789abcdef01234567", "homelab-1.0"),
+        ("homelab-1.0", None, "homelab-1.0"),
+        (None, None, None),
+        ("", "", None),
+    ],
+)
+def test_init_sentry_release(
+    mocker: MockerFixture, explicit_release: str | None, commit_sha: str | None, expected: str | None
+) -> None:
+    mocker.patch.object(settings, "SENTRY_DSN", HttpUrl("https://public@example.invalid/1"))
+    mocker.patch.object(settings, "VERCEL_ENV", "production")
+    mocker.patch.object(settings, "CACHE_KIND", "auto")
+    mocker.patch.object(settings, "SENTRY_RELEASE", explicit_release)
+    mocker.patch.object(settings, "VERCEL_GIT_COMMIT_SHA", commit_sha)
+    init = mocker.patch("app.utils.sentry.sentry_sdk.init")
+
+    init_sentry()
+
+    assert init.call_args.kwargs["release"] == expected
