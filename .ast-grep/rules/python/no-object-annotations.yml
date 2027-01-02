@@ -6,9 +6,9 @@ note: |
   A parameter typed as object accepts every value, so the type checker cannot
   catch callers passing a value that lacks a required method. An object return
   type also hides which operations callers can use. The same applies to values
-  inside containers like dict[str, object]. Prefer an existing type that
-  describes the expected value. Use a type parameter when the result should
-  preserve the input type. Avoid replacing object with Any or adding a cast.
+  inside containers like dict[str, object]. Use a type parameter when the
+  result should preserve the input type. Avoid replacing object with Any
+  or adding a cast.
 ignores:
   - backend/app/_vendor/**/*.py
   - backend/migrations/versions/**/*.py
