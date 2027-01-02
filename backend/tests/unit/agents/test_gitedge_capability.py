@@ -5,7 +5,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
-from app.agents.gitedge import GitEdge, GitEdgeDeps, gitedge_toolset
+from app.agents.gitedge_capability import GitEdge, GitEdgeDeps, gitedge_toolset
 from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
 
 if TYPE_CHECKING:

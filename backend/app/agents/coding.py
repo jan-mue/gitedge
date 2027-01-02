@@ -9,7 +9,7 @@ from pydantic_ai import Agent
 from pydantic_ai_harness.coder import Coder
 from pydantic_ai_harness.shell import Shell
 
-from app.agents.gitedge import GitEdge, GitEdgeDeps
+from app.agents.gitedge_capability import GitEdge, GitEdgeDeps
 from app.agents.restate import RestateToolOrdering, RestateWorkspaceErrors
 from app.clients.agent_repositories import git_environment
 
