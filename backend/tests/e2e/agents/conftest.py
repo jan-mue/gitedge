@@ -124,10 +124,15 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
             toolset.filtered(lambda _ctx, tool: tool.name in allowed) for toolset in agent.toolsets
         ]
         if required == "run_command":
-            commands = Shell[DepsT](tools=("run_command",), default_timeout=30, denied_commands=[])
             shell = next(item for item in agent.root_capability.capabilities if isinstance(item, Shell))
-            commands.env, commands.secret_env = shell.env, shell.secret_env
-            commands.id = "e2e_commands"
+            commands = Shell[DepsT](
+                id="e2e_commands",
+                tools=("run_command",),
+                default_timeout=30,
+                denied_commands=[],
+                env=shell.env,
+                secret_env=shell.secret_env,
+            )
             toolsets.append(commands.get_toolset())
         history_size = len(conversation.messages) if conversation is not None else 0
 
