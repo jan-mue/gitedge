@@ -1,0 +1,33 @@
+id: no-object-annotations
+language: python
+severity: error
+message: Replace the bare object annotation with a specific type, a protocol, or a type parameter.
+ignores:
+  - backend/app/_vendor/**/*.py
+  - backend/migrations/versions/**/*.py
+rule:
+  kind: type
+  regex: ^(object|"object"|'object')$
+  any:
+    - inside:
+        kind: assignment
+        field: type
+    - inside:
+        kind: function_definition
+        field: return_type
+    - inside:
+        any:
+          - kind: typed_parameter
+          - kind: typed_default_parameter
+        field: type
+        # Variadic arguments and intentionally unused callback parameters.
+        not:
+          regex: '^[*_]'
+        inside:
+          kind: parameters
+          not:
+            inside:
+              kind: function_definition
+              has:
+                field: name
+                regex: ^__(eq|ne|contains)__$
