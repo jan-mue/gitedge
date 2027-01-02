@@ -1,0 +1,40 @@
+id: no-object-annotations
+language: python
+severity: error
+message: Replace object in this annotation with a specific type or a type parameter.
+note: |
+  An object parameter accepts every value, so the type checker cannot catch
+  callers passing the wrong type. An object return type hides which operations
+  the caller can use. Use a type parameter when the result preserves the
+  input type. Avoid replacing object with Any or adding a cast.
+ignores:
+  - backend/app/_vendor/**/*.py
+  - backend/migrations/versions/**/*.py
+rule:
+  any:
+    - pattern: object
+    - kind: string_content
+      regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
+      not:
+        inside:
+          stopBy: end
+          any:
+            - kind: type_parameter
+            - kind: subscript
+  inside:
+    stopBy: end
+    any:
+      - kind: type
+      - kind: assignment
+        has: {field: type, regex: '(^|\.)TypeAlias$'}
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: call
+        - kind: attribute
+        - kind: typed_parameter
+          regex: '^\*'
+        - kind: parameters
+          inside:
+            has: {field: name, regex: '^__(eq|ne|contains)__$'}

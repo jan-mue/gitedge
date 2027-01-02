@@ -55,7 +55,7 @@ def handle_http(backend: BlobBackend, request: GitHttpRequest) -> GitHttpRespons
         status: str,
         headers: list[tuple[str, str]],
         _exc_info: tuple[type[BaseException], BaseException, TracebackType] | tuple[None, None, None] | None = None,
-    ) -> Callable[[bytes], object]:
+    ) -> Callable[[bytes], None]:
         nonlocal response_status, response_headers
         response_status, response_headers = status, headers
         return body.append

@@ -18,8 +18,16 @@ from app.exceptions import ConflictError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from typing import NotRequired, TypedDict
 
+    from pydantic import JsonValue
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    class _RecordUpdate(TypedDict):
+        head_id: uuid.UUID | None
+        revision: str | None
+        record: dict[str, JsonValue] | None
+        updated_at: NotRequired[datetime]
 
 
 class AgentConversationStore(CrudStore[AgentConversation]):
@@ -113,12 +121,12 @@ class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversati
         *,
         head_id: uuid.UUID | None,
         revision: str,
-        record: dict[str, object],
+        record: dict[str, JsonValue],
         expected_revision: str | None,
         messages: Sequence[AgentConversationMessage],
     ) -> bool:
         """Commit a revision-guarded record and its new messages atomically."""
-        values = {
+        values: _RecordUpdate = {
             "head_id": head_id,
             "revision": revision,
             "record": record,
@@ -128,13 +136,13 @@ class SQLAgentConversationStore(AgentConversationStore, SQLStore[AgentConversati
 
     async def clear_record(self, key: uuid.UUID, *, expected_revision: str) -> bool:
         """Clear the record only while its revision still matches."""
-        values = {"head_id": None, "revision": None, "record": None}
+        values: _RecordUpdate = {"head_id": None, "revision": None, "record": None}
         return await self._update_record(key, values, expected_revision=expected_revision)
 
     async def _update_record(
         self,
         key: uuid.UUID,
-        values: dict[str, object],
+        values: _RecordUpdate,
         *,
         expected_revision: str | None,
         messages: Sequence[AgentConversationMessage] = (),
