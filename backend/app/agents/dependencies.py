@@ -5,10 +5,9 @@ import uuid
 from collections.abc import AsyncGenerator  # noqa: TC003 - injector inspects provider annotations
 from contextlib import asynccontextmanager
 from functools import wraps
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import BackgroundTasks
-from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai_harness.docker_container import DockerContainer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -61,7 +60,7 @@ from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
 from app.services.activity import ActivityService
-from app.services.agent_runner import AgentFactory, AgentRunnerService
+from app.services.agent_runner import AgentBinding, AgentFactory, AgentRunnerService, Sandbox
 from app.services.authorization import AuthorizationService
 from app.services.issues import IssueService
 from app.services.notifications import NotificationService
@@ -71,10 +70,8 @@ from app.services.repositories import RepositoryService
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from pydantic_ai import Agent
-    from pydantic_ai.models import Model
-
     from app.schemas.agent_runs import AgentRunRequest
+    from app.services.agent_runner import AgentSession
 
 
 def inject[**P, R](function: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
@@ -401,7 +398,7 @@ async def get_vercel_client() -> AsyncGenerator[SandboxClient | None]:
 VercelClientDep = Annotated[SandboxClient | None, Depends(get_vercel_client)]
 
 
-def get_sandbox[AgentDepsT](vercel: VercelClientDep) -> AbstractCapability[AgentDepsT]:
+def get_sandbox(vercel: VercelClientDep) -> Sandbox:
     """Select the configured upstream capability using call-scoped resources."""
     if vercel is not None:
         return VercelSandbox(client=vercel, image=settings.AGENTS_SANDBOX_IMAGE)
@@ -427,12 +424,10 @@ def get_sandbox[AgentDepsT](vercel: VercelClientDep) -> AbstractCapability[Agent
     )
 
 
-SetupSandboxDep = Annotated[AbstractCapability[SetupAgentDeps], Depends(get_sandbox)]
-CodingSandboxDep = Annotated[AbstractCapability[CodingAgentDeps], Depends(get_sandbox)]
-RunnerSandboxDep = Annotated[AbstractCapability[object], Depends(get_sandbox)]
+SandboxDep = Annotated[Sandbox, Depends(get_sandbox)]
 
 
-def get_setup_deps(sandbox: SetupSandboxDep) -> SetupAgentDeps:
+def get_setup_deps(sandbox: SandboxDep) -> SetupAgentDeps:
     """Add only the sandbox resources required by environment setup."""
     return SetupAgentDeps(sandbox=sandbox)
 
@@ -443,7 +438,7 @@ SetupDepsDep = Annotated[SetupAgentDeps, Depends(get_setup_deps)]
 def get_agent_factory(
     credentials: AgentCredentialStoreDep,
     setup: SetupDepsDep,
-    sandbox: CodingSandboxDep,
+    sandbox: SandboxDep,
     users: UserStoreDep,
     pulls: PullsDep,
     issues: IssuesDep,
@@ -452,7 +447,7 @@ def get_agent_factory(
     """Share handler resources, binding identity and model only after authorization."""
 
     @asynccontextmanager
-    async def create(request: AgentRunRequest) -> AsyncGenerator[tuple[Agent, object, Model]]:
+    async def create(request: AgentRunRequest) -> AsyncGenerator[AgentSession]:
         async with account_model(
             request.model, request.user_id, credentials, conversation_id=request.conversation_id
         ) as model:
@@ -466,9 +461,9 @@ def get_agent_factory(
                     repositories=await repositories.get_by_ids(request.repository_ids),
                 )
                 agent = create_coding_agent(coding, model, request.instructions)
-                yield cast("Agent", agent), coding, model
+                yield AgentBinding(agent, coding, model)
             else:
-                yield cast("Agent", create_setup_agent(setup, model, request.instructions)), setup, model
+                yield AgentBinding(create_setup_agent(setup, model, request.instructions), setup, model)
 
     return create
 
@@ -487,7 +482,7 @@ def get_agent_runner_service(
     activities: ActivityStoreDep,
     notifications: AgentNotificationServiceDep,
     streams: StreamsDep,
-    sandbox: RunnerSandboxDep,
+    sandbox: SandboxDep,
     agent_factory: AgentFactoryDep,
 ) -> AgentRunnerService:
     """Construct the durable run service with its call-scoped dependencies."""

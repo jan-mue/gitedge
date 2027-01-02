@@ -50,7 +50,7 @@ async def test_permanent_workspace_failure_is_terminal_inside_journal(
     ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(), tool_call_id="broken-call")
     context = mocker.create_autospec(restate.Context, instance=True)
 
-    async def execute(_name: str, action: Callable[[], Awaitable[object]], _options: restate.RunOptions) -> object:
+    async def execute[T](_name: str, action: Callable[[], Awaitable[T]], _options: restate.RunOptions) -> T:
         return await action()
 
     context.run_typed.side_effect = execute

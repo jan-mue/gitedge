@@ -21,7 +21,7 @@ from pydantic_ai_harness.shell import Shell
 from uncalled_for import FailedDependency, Provided
 
 from app.agents.coding import CodingAgentDeps
-from app.agents.dependencies import AgentConversationStoreDep, RunnerSandboxDep, inject
+from app.agents.dependencies import AgentConversationStoreDep, SandboxDep, inject
 from app.agents.setup import SetupAgentDeps
 from app.config import Settings, settings
 from app.services.agent_runner import AgentRunnerService
@@ -56,7 +56,7 @@ def git_state() -> Generator[GitState]:
         conversation_id: uuid.UUID,
         repository_id: str,
         conversations: AgentConversationStoreDep = Provided,
-        sandbox: RunnerSandboxDep = Provided,
+        sandbox: SandboxDep = Provided,
     ) -> tuple[str, str]:
         if isinstance(conversations, FailedDependency):
             raise conversations.error

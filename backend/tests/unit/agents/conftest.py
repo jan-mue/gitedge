@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -9,7 +9,6 @@ from tests.unit.utils.fakes import FakeEmailClient
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from app.clients.agent_conversations import PostgresConversationStore
     from tests.unit.utils.fakes import FakeStores
 
 
@@ -18,7 +17,7 @@ def agent_runner(fake_stores: FakeStores, mocker: MockerFixture) -> AgentRunnerS
     return AgentRunnerService(
         conversations=fake_stores.agent_conversations,
         runs=fake_stores.agent_runs,
-        conversation_store=cast("PostgresConversationStore", fake_stores.conversations),
+        conversation_store=fake_stores.conversations,
         environments=fake_stores.agent_environments,
         users=fake_stores.users,
         repositories=mocker.Mock(),

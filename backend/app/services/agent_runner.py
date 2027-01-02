@@ -11,7 +11,7 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path  # noqa: TC003 - Restate evaluates run_typed callback annotations
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, override
 from uuid import NAMESPACE_URL, uuid5
 
 import restate
@@ -28,8 +28,9 @@ from ag_ui.core import (
 from anyio import Path as AsyncPath
 from pydantic import TypeAdapter
 from pydantic_ai import Agent, AgentRunResult, AgentRunResultEvent, CancellationToken, RunCancelled, RunContext
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.conversation import Conversation, ConversationTypeAdapter
-from pydantic_ai.conversation_store import ConversationConflict
+from pydantic_ai.conversation_store import ConversationConflict, ConversationStore
 from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded, UserError
 from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.models import Model, StreamedResponse
@@ -44,7 +45,6 @@ from restate import RunOptions
 from restate.ext.pydantic import RestateAgent
 
 from app.agents.titles import generate_conversation_title
-from app.clients.agent_conversations import PostgresConversationStore  # noqa: TC001 - Restate evaluates callback annotations
 from app.clients.agent_repositories import configure_git, prepare_environment, run_setup_script
 from app.config import settings
 from app.entities.activity import Activity, ActivityKind, ActivityTargetType
@@ -57,6 +57,8 @@ if TYPE_CHECKING:
 
     from pydantic_ai.messages import CapabilityEvent
 
+    from app.agents.coding import CodingAgentDeps
+    from app.agents.setup import SetupAgentDeps
     from app.clients.activity import ActivityStore
     from app.clients.agent_streams import AgentEventStore
     from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
@@ -67,7 +69,41 @@ if TYPE_CHECKING:
     from app.services.authorization import AuthorizationService
     from app.services.notifications import NotificationService
 
-AgentFactory = Callable[[AgentRunRequest], AbstractAsyncContextManager[tuple[Agent, object, Model]]]
+type AgentDeps = CodingAgentDeps | SetupAgentDeps
+type Sandbox = AbstractCapability[AgentDeps]
+
+
+@dataclass(frozen=True)
+class AgentBinding[Deps]:
+    """Keep an agent paired with the dependencies it accepts."""
+
+    agent: Agent[Deps, str]
+    deps: Deps
+    model: Model
+
+    async def run(
+        self,
+        runner: AgentRunnerService,
+        request: AgentRunRequest,
+        conversation: Conversation,
+        workspace: WorkspaceBackend,
+    ) -> AgentRunResult:
+        """Run this agent inside the workspace managed by the caller."""
+        return await runner.run_agent(
+            self.agent,
+            self.deps,
+            run_id=request.run_id,
+            conversation_id=request.conversation_id,
+            prompt=request.prompt,
+            model_settings=model_settings_for(self.model, request.reasoning_effort),
+            conversation=conversation,
+            finish_stream=False,
+            workspace=workspace,
+        )
+
+
+type AgentSession = AgentBinding[CodingAgentDeps] | AgentBinding[SetupAgentDeps]
+type AgentFactory = Callable[[AgentRunRequest], AbstractAsyncContextManager[AgentSession]]
 
 logger = logging.getLogger(__name__)
 STEP_RETRIES = restate.RunOptions(max_attempts=3)
@@ -135,7 +171,7 @@ def model_settings_for(model: Model, reasoning_effort: ReasoningEffort) -> Model
 
 
 async def persist_conversation(
-    conversations: PostgresConversationStore,
+    conversations: ConversationStore,
     result: AgentRunResult,
     scope: str,
 ) -> None:
@@ -156,7 +192,7 @@ class AgentRunnerService:
         *,
         conversations: AgentConversationStore,
         runs: AgentRunStore,
-        conversation_store: PostgresConversationStore,
+        conversation_store: ConversationStore,
         environments: AgentEnvironmentStore,
         users: UserStore,
         repositories: RepositoryStore,
@@ -164,7 +200,7 @@ class AgentRunnerService:
         activities: ActivityStore,
         notifications: NotificationService,
         streams: AgentEventStore,
-        sandbox: object,
+        sandbox: Sandbox,
         agent_factory: AgentFactory,
     ) -> None:
         """Bind the persistence, authorization, event stream, sandbox, and notification dependencies."""
@@ -400,18 +436,9 @@ class AgentRunnerService:
                 + ". Before changing a repository, read its AGENTS.md and .gitedge/agents/instructions.md."
             )
             agent_request = request.model_copy(update={"instructions": final_instructions})
-            async with self.agent_factory(agent_request) as (agent, deps, model):
-                result = await self.run_agent(
-                    agent,
-                    deps,
-                    run_id=run_id,
-                    conversation_id=str(conversation_row.id),
-                    prompt=request.prompt,
-                    model_settings=model_settings_for(model, request.reasoning_effort),
-                    conversation=conversation,
-                    finish_stream=False,
-                    workspace=machine,
-                )
+
+            async with self.agent_factory(agent_request) as session:
+                result = await session.run(self, agent_request, conversation, machine)
                 checkpoint = await ctx.run_typed(
                     "snapshot sandbox", partial(self.snapshot_workspace, machine), STEP_RETRIES
                 )
@@ -428,7 +455,7 @@ class AgentRunnerService:
                         if conversation_row.title != default_title:
                             return
                         title = await generate_conversation_title(
-                            model, request.prompt, conversation_id=request.conversation_id
+                            session.model, request.prompt, conversation_id=request.conversation_id
                         )
                         await self.conversations.update(conversation_row, {"title": title})
 
@@ -498,7 +525,7 @@ class AgentRunnerService:
 
     @staticmethod
     async def workspace_backend(
-        sandbox: object,
+        sandbox: Sandbox,
         name: str,
         snapshot_id: str | None = None,
         ref: WorkspaceRef | None = None,
@@ -507,14 +534,12 @@ class AgentRunnerService:
         if isinstance(sandbox, VercelSandbox):
             return sandbox.backend(name=name, ref=ref, snapshot_id=snapshot_id)
         if isinstance(sandbox, DockerContainer):
-            return await AgentRunnerService._docker_workspace(
-                cast("DockerContainer[object]", sandbox), snapshot_id=snapshot_id, ref=ref
-            )
+            return await AgentRunnerService._docker_workspace(sandbox, snapshot_id=snapshot_id, ref=ref)
         return await AgentRunnerService._smol_workspace(sandbox, snapshot_id=snapshot_id, ref=ref)
 
     @staticmethod
     async def _docker_workspace(
-        sandbox: DockerContainer[object], *, snapshot_id: str | None, ref: WorkspaceRef | None
+        sandbox: DockerContainer[AgentDeps], *, snapshot_id: str | None, ref: WorkspaceRef | None
     ) -> WorkspaceBackend:
         """Create or attach to a native Docker workspace without snapshotting."""
         if ref is not None:
@@ -534,7 +559,7 @@ class AgentRunnerService:
 
     @staticmethod
     async def _smol_workspace(
-        sandbox: object, *, snapshot_id: str | None, ref: WorkspaceRef | None
+        sandbox: Sandbox, *, snapshot_id: str | None, ref: WorkspaceRef | None
     ) -> WorkspaceBackend:
         """Create, restore, or attach to an upstream Smol workspace."""
         from pydantic_ai_harness.smol_sandbox import SmolSandbox, SmolSandboxBackend  # noqa: PLC0415

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from pytest_mock import MockerFixture
+    from restate import RunOptions
 
     from app.services.agent_runner import AgentRunnerService
     from tests.unit.utils.fakes import FakeStores
@@ -104,7 +105,7 @@ async def test_preflight_failure_ends_run_and_stream_without_starting_agent(
         fake_stores.agent_environments.seed(environment)
         await fake_stores.agent_events.cancel(str(run.id))
 
-    async def execute(_name: str, callback: Callable[[], Awaitable[object]], _options: object) -> object:
+    async def execute[T](_name: str, callback: Callable[[], Awaitable[T]], _options: RunOptions) -> T:
         return await callback()
 
     ctx = mocker.Mock()

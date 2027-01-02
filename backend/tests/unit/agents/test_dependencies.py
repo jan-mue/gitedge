@@ -26,7 +26,7 @@ from app.agents.setup import SetupAgentDeps
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
-from app.services.agent_runner import AgentRunnerService
+from app.services.agent_runner import AgentRunnerService, Sandbox
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -114,10 +114,12 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
             await vercel.aclose()
             lifecycle.append(("close", id(asyncio.get_running_loop())))
 
+    sandbox_dep = Depends(get_sandbox, vercel=Depends(client))
+
     @inject
     async def dependencies(
-        first: object = Depends(get_sandbox, vercel=Depends(client)),
-        second: object = Depends(get_sandbox, vercel=Depends(client)),
+        first: Sandbox = sandbox_dep,
+        second: Sandbox = sandbox_dep,
     ) -> None:
         assert isinstance(first, VercelSandbox)
         assert first is second
@@ -168,9 +170,16 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
     repositories.get_by_ids = mocker.AsyncMock(return_value=[])
     factory = get_agent_factory(credentials, setup, sandbox, users, pulls, issues, repositories)
     account.assert_not_called()
-    async with factory(request) as (agent, deps, resolved):
-        assert resolved is model
-        assert agent.deps_type is type(deps)
+    async with factory(request) as session:
+        deps = session.deps
+        assert session.model is model
+        assert session.agent.deps_type is type(deps)
+        runner = mocker.create_autospec(AgentRunnerService, instance=True)
+        await session.run(runner, request, mocker.Mock(), mocker.Mock())
+        runner.run_agent.assert_awaited_once()
+        agent, injected = runner.run_agent.await_args.args
+        assert agent is session.agent
+        assert injected is deps
         if coding:
             assert isinstance(deps, CodingAgentDeps)
             repositories.get_by_ids.assert_awaited_once_with(request.repository_ids)
@@ -192,13 +201,15 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
 
 
 async def test_inject_preserves_typed_public_signature_and_positional_calls() -> None:
-    resource = object()
+    resource = uuid.uuid4()
 
-    def provide_resource() -> object:
+    def provide_resource() -> uuid.UUID:
         return resource
 
+    resource_dep = Depends(provide_resource)
+
     @inject
-    async def handler(ctx: object, request: str, dependency: object = Depends(provide_resource)) -> str:
+    async def handler(ctx: str, request: str, dependency: uuid.UUID = resource_dep) -> str:
         assert ctx is not None
         assert dependency is resource
         return request
@@ -207,45 +218,51 @@ async def test_inject_preserves_typed_public_signature_and_positional_calls() ->
     assert list(signature.parameters) == ["ctx", "request"]
     assert signature.parameters["request"].annotation is str
     assert signature.return_annotation is str
-    assert await handler(object(), "positional") == "positional"
-    assert await handler(ctx=object(), request="keyword") == "keyword"
+    assert await handler("context", "positional") == "positional"
+    assert await handler(ctx="context", request="keyword") == "keyword"
 
 
 async def test_explicit_dependency_keywords_bypass_resolution() -> None:
-    def unavailable() -> object:
+    def unavailable() -> uuid.UUID:
         raise AssertionError("An explicit dependency must bypass its provider")
 
+    unavailable_dep = Depends(unavailable)
+
     @inject
-    async def handler(ctx: object, request: str, dependency: object = Depends(unavailable)) -> object:
+    async def handler(ctx: str, request: str, dependency: uuid.UUID = unavailable_dep) -> uuid.UUID:
         del ctx, request
         return dependency
 
-    resource = object()
-    assert await handler(object(), "override", dependency=resource) is resource
+    resource = uuid.uuid4()
+    assert await handler("context", "override", dependency=resource) is resource
 
 
 @pytest.mark.parametrize("failure", [False, True])
 async def test_nested_dependency_lifetime_caching_and_failure_cleanup(*, failure: bool) -> None:
     lifecycle: list[str] = []
-    resource = object()
+    resource = uuid.uuid4()
 
     @asynccontextmanager
-    async def provide_resource() -> AsyncGenerator[object]:
+    async def provide_resource() -> AsyncGenerator[uuid.UUID]:
         lifecycle.append("open")
         try:
             yield resource
         finally:
             lifecycle.append("close")
 
-    def provide_nested(value: object = Depends(provide_resource)) -> object:
+    resource_dep = Depends(provide_resource)
+
+    def provide_nested(value: uuid.UUID = resource_dep) -> uuid.UUID:
         return value
+
+    nested_dep = Depends(provide_nested)
 
     @inject
     async def handler(
-        ctx: object,
+        ctx: str,
         request: str,
-        first: object = Depends(provide_nested),
-        second: object = Depends(provide_nested),
+        first: uuid.UUID = nested_dep,
+        second: uuid.UUID = nested_dep,
     ) -> str:
         del ctx
         assert first is second is resource
@@ -256,19 +273,19 @@ async def test_nested_dependency_lifetime_caching_and_failure_cleanup(*, failure
 
     if failure:
         with pytest.raises(ValueError, match="interrupted"):
-            await handler(object(), "failure")
+            await handler("context", "failure")
     else:
-        assert await handler(object(), "success") == "success"
+        assert await handler("context", "success") == "success"
     assert lifecycle == ["open", "close"]
 
 
 async def test_handler_without_dependencies_retains_normal_defaults() -> None:
     @inject
-    async def handler(ctx: object, request: str = "default") -> str:
+    async def handler(ctx: str, request: str = "default") -> str:
         del ctx
         return request
 
-    assert await handler(object()) == "default"
+    assert await handler("context") == "default"
     assert inspect.signature(handler).return_annotation is str
 
 
