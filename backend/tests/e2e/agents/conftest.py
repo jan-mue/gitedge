@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class PublicationTools:
-    tool: Literal["gitedge_create_pull_request", "gitedge_update_pull_request"] | None = None
+    tool: Literal["create_pull_request", "update_pull_request"] | None = None
 
 
 type GitState = Callable[[uuid.UUID, str], tuple[str, str]]

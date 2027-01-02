@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, TypedDict, override
 
 from pydantic_ai import ModelRetry, RunContext
@@ -46,7 +46,7 @@ class GitEdgeDeps:
     gitedge_scope: GitEdgeScope
 
 
-gitedge_toolset = FunctionToolset[GitEdgeDeps]()
+gitedge_toolset = FunctionToolset[GitEdgeDeps](id="gitedge")
 
 
 @gitedge_toolset.tool
@@ -158,17 +158,11 @@ async def update_issue(
 class GitEdge(AbstractCapability[GitEdgeDeps]):
     """Manage issues and pull requests in the user's selected GitEdge repositories."""
 
-    id: str | None = "gitedge"
+    id: str | None = gitedge_toolset.id
     description: str | None = "Manage GitEdge issues and pull requests."
-    tool_prefix: str | None = "gitedge"
-
-    @property
-    def _prefix(self) -> str:
-        return f"{self.tool_prefix}_" if self.tool_prefix else ""
 
     @override
     def get_instructions(self) -> str:
-        prefix = self._prefix
         return (
             "Use git -C with the repository path or cd to it in every shell call. "
             "Use git branch <name> <base> and git switch <name>, or git switch -c. "
@@ -177,18 +171,14 @@ class GitEdge(AbstractCapability[GitEdgeDeps]):
             "Do not commit .gitedge/agents setup metadata. "
             "Run git pull --ff-only and git push -u origin <branch> directly in the shell. "
             "Git credentials are temporary. Never print or store them. For each requested PR, push its branch, "
-            f"then call {prefix}create_pull_request with that head_branch. "
+            "then call create_pull_request with that head_branch. "
             "Push follow-up commits to the same branch. PR tools only manage PR metadata. "
             "Include only actual validation results. "
-            f"Use {prefix}update_pull_request, {prefix}create_issue and {prefix}update_issue for "
+            "Use update_pull_request, create_issue and update_issue for "
             "follow-up collaboration. Repositories use owner/name and must belong to this environment. "
             "Return every resulting PR or issue URL to the user."
         )
 
     @override
     def get_toolset(self) -> FunctionToolset[GitEdgeDeps]:
-        """Apply this capability's prefix without mutating the shared tool definitions."""
-        return FunctionToolset[GitEdgeDeps](
-            [replace(tool, name=f"{self._prefix}{tool.name}") for tool in gitedge_toolset.tools.values()],
-            id=self.id,
-        )
+        return gitedge_toolset

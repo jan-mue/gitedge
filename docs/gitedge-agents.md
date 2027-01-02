@@ -121,8 +121,8 @@ After authorization and workspace preparation, the factory opens the account
 model and supplies either `SetupAgentDeps` or `CodingAgentDeps`. Only coding
 agents receive the `GitEdge` capability. The tools read the collaboration service, user
 identity and selected repositories from the current run context.
-The default tools are `gitedge_create_pull_request`,
-`gitedge_update_pull_request`, `gitedge_create_issue` and `gitedge_update_issue`.
+The tools are `create_pull_request`,
+`update_pull_request`, `create_issue` and `update_issue`.
 The Vercel capability and workspace adapter
 live in `app/sandboxes/vercel.py`; Smol and Docker use the upstream
 `SmolSandbox`/`SmolSandboxBackend` and `DockerContainer`/`DockerContainerBackend`
