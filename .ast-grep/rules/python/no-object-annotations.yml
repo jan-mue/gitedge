@@ -3,19 +3,16 @@ language: python
 severity: error
 message: Replace object in this annotation with a specific type or a type parameter.
 note: |
-  A parameter typed as object accepts every value, so the type checker cannot
-  catch callers passing a value that lacks a required method. An object return
-  type also hides which operations callers can use. The same applies to values
-  inside containers like dict[str, object]. Use a type parameter when the
-  result should preserve the input type. Avoid replacing object with Any
-  or adding a cast.
+  An object parameter accepts every value, so the type checker cannot catch
+  callers passing the wrong type. An object return type hides which operations
+  the caller can use. Use a type parameter when the result preserves the
+  input type. Avoid replacing object with Any or adding a cast.
 ignores:
   - backend/app/_vendor/**/*.py
   - backend/migrations/versions/**/*.py
 rule:
   any:
-    - kind: identifier
-      pattern: object
+    - pattern: object
     - kind: string_content
       regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
   inside:
@@ -23,33 +20,34 @@ rule:
     any:
       - kind: type
       - kind: assignment
-        has:
-          field: type
-          regex: '^(typing\.|typing_extensions\.)?TypeAlias$'
+        has: {field: type, regex: '(^|\.)TypeAlias$'}
   not:
     inside:
       stopBy: end
       any:
         - kind: call
         - kind: attribute
-        - kind: typed_parameter
-          regex: '^\*'
+        - {kind: typed_parameter, regex: '^\*'}
         - kind: parameters
-          follows:
-            regex: ^__(eq|ne|contains)__$
+          inside:
+            has: {field: name, regex: '^__(eq|ne|contains)__$'}
         - matches: literal
-        - matches: annotation-metadata
+        - follows: {regex: '^,$'}
+          inside:
+            matches: annotated
+            stopBy: {not: {kind: type_parameter}}
 utils:
+  subscription:
+    any: [{kind: generic_type}, {kind: subscript}]
   literal:
-    regex: '^(typing\.|typing_extensions\.)?Literal\s*\['
+    matches: subscription
     any:
-      - kind: generic_type
-      - kind: subscript
-  annotation-metadata:
-    follows:
-      regex: ^,$
-    inside:
-      regex: '^(typing\.|typing_extensions\.)?Annotated\s*\['
-      stopBy:
-        not:
-          kind: type_parameter
+      - has: {regex: '(^|\.)Literal$'}
+      - has: {pattern: $L}
+        inside: {stopBy: end, has: {pattern: 'from $M import $$$, Literal as $L'}}
+  annotated:
+    matches: subscription
+    any:
+      - has: {regex: '(^|\.)Annotated$'}
+      - has: {pattern: $A}
+        inside: {stopBy: end, has: {pattern: 'from $M import $$$, Annotated as $A'}}

@@ -36,6 +36,19 @@ valid:
     value: typing.Annotated[str, "object"]
   - |
     Label: TypeAlias = Annotated[str, "object"]
+  - |
+    class Bag[T]:
+        def __eq__[U](self, other: object) -> bool: ...
+        def __ne__[U](self, other: object) -> bool: ...
+        def __contains__[U](self, item: object) -> bool: ...
+  - |
+    import typing as t
+    kind: t.Literal["object"]
+    label: t.Annotated[str, "object"]
+  - |
+    from typing import Annotated as A, Literal as Lit
+    kind: Lit["object"]
+    label: A[str, "object"]
 invalid:
   - |
     def run(sandbox: object, **kwargs: object) -> None: ...
@@ -102,3 +115,17 @@ invalid:
     def merge(other: object) -> None: ...
   - |
     def convert(coltype: object) -> str: ...
+  - |
+    def __eq__[T](self, other: object) -> object: ...
+  - |
+    def __contains__[T](self, item: object) -> bool:
+        value: object = item
+  - |
+    import typing as t
+    value: t.Annotated[dict[str, object], "label"]
+  - |
+    from typing import Annotated as A
+    value: A[object, "label"]
+  - |
+    from typing import Literal as Lit
+    value: Lit["array"] | object
