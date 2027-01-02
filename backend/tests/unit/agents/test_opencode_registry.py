@@ -10,11 +10,12 @@ from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
 from app._vendor.pydantic_ai_opencode import opencode_model, registry
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
     from pydantic_ai.models import Model
     from respx import Router
 
 
-def catalog() -> dict[str, object]:
+def catalog() -> dict[str, JsonValue]:
     return {
         "object": "list",
         "data": [

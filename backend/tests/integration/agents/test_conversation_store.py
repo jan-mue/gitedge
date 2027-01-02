@@ -13,6 +13,8 @@ from app.entities.agents import AgentConversation, AgentConversationMessage
 from app.entities.users import User
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection, ExecutionContext
+    from sqlalchemy.engine.interfaces import DBAPICursor, _DBAPIAnyExecuteParams
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
@@ -80,11 +82,11 @@ async def test_postgres_conversation_history_reads_shared_messages_in_one_query(
         statements: list[str] = []
 
         def record_statement(
-            _connection: object,
-            _cursor: object,
+            _connection: Connection,
+            _cursor: DBAPICursor,
             statement: str,
-            _parameters: object,
-            _context: object,
+            _parameters: _DBAPIAnyExecuteParams,
+            _context: ExecutionContext | None,
             _executemany: bool,
         ) -> None:
             statements.append(statement)

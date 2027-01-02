@@ -14,14 +14,17 @@ from app.services.personal_access_tokens import AuthenticatedToken
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from typing_extensions import TypeForm
+
 
 PermissionUser = User | None
+type AuthenticationDependency = TypeForm[PermissionUser] | Callable[..., Awaitable[PermissionUser]]
 
 
 def require_permission(
     operation: str | Callable[[Request], str],
     *,
-    user_dep: object = OptionalUser,
+    user_dep: AuthenticationDependency = OptionalUser,
     challenge: str = "Bearer",
 ) -> Callable[..., Awaitable[PermissionUser]]:
     """Authenticate and enforce the central policy for one repository operation."""

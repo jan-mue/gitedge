@@ -21,7 +21,7 @@ class _RedisRestAdapter:
     def __init__(self, client: aioredis.Redis) -> None:
         self._client = client
 
-    async def eval(self, script: str, keys: list[str], args: list[str]) -> object:
+    async def eval(self, script: str, keys: list[str], args: list[str]) -> int:
         return await self._client.eval(script, len(keys), *keys, *args)
 
     async def get(self, key: str) -> bytes | None:

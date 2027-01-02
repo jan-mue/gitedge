@@ -1,0 +1,144 @@
+id: no-object-annotations
+valid:
+  - |
+    def forward(*args: object, **kwargs: object) -> None: ...
+  - |
+    def callback(_context: ExecutionContext | None) -> None: ...
+  - |
+    class Key:
+        def __eq__(self, other: object) -> bool: ...
+        def __ne__(self, other: object) -> bool: ...
+        def __contains__(self, item: object) -> bool: ...
+  - |
+    def parse(data: dict[str, JsonValue]) -> list[str]: ...
+  - |
+    kind: Literal["object"] = "object"
+  - |
+    value: Annotated[str, object()]
+  - |
+    sentinel = object()
+    assert isinstance(sentinel, object)
+  - |
+    def run[T](value: T) -> T: ...
+  - |
+    label: str = "object"
+  - |
+    type Kind = Literal["object", "array"]
+  - |
+    Kind: typing.TypeAlias = typing.Literal["object"]
+  - |
+    value: "dict[str, Myobject]"
+  - |
+    value: Annotated[str, "object"]
+  - |
+    def forward(**kwargs: "dict[str, object]") -> None: ...
+  - |
+    value: typing.Annotated[str, "object"]
+  - |
+    Label: TypeAlias = Annotated[str, "object"]
+  - |
+    class Bag[T]:
+        def __eq__[U](self, other: object) -> bool: ...
+        def __ne__[U](self, other: object) -> bool: ...
+        def __contains__[U](self, item: object) -> bool: ...
+  - |
+    import typing as t
+    kind: t.Literal["object"]
+    label: t.Annotated[str, "object"]
+  - |
+    from typing import Annotated as A, Literal as Lit
+    kind: Lit["object"]
+    label: A[str, "object"]
+  - |
+    if TYPE_CHECKING:
+        from typing import Literal as Lit, Literal as OtherLit
+        from typing import Annotated as Tagged
+    first: Lit["object"]
+    second: OtherLit["object"]
+    label: Tagged[str, "object"]
+invalid:
+  - |
+    def run(sandbox: object, **kwargs: object) -> None: ...
+  - |
+    async def run(*, sandbox: object = None) -> None: ...
+  - |
+    def build() -> object: ...
+  - |
+    class Runner:
+        sandbox: object
+  - |
+    value: object = get_value()
+  - |
+    def run(value: "object") -> None: ...
+  - |
+    def __eq__(self, other: object) -> object: ...
+  - |
+    def __contains__(self, item: object) -> bool:
+        value: object = item
+        return bool(value)
+  - |
+    def forward(kwargs: object) -> None: ...
+  - |
+    async def build() -> 'object': ...
+  - |
+    def callback(_context: object) -> None: ...
+  - |
+    def callback(_unused: object = None) -> None: ...
+  - |
+    def parse(data: dict[str, object]) -> None: ...
+  - |
+    def rows() -> list[dict[str, object]]: ...
+  - |
+    values: dict[str, object] = {}
+  - |
+    def handle(_arg: object | None) -> None: ...
+  - |
+    callback: Callable[[object], None]
+  - |
+    def parse(data: "dict[str, object]") -> None: ...
+  - |
+    def build() -> 'object | None': ...
+  - |
+    type Payload = object
+  - |
+    type Payload = dict[str, object]
+  - |
+    Payload: TypeAlias = object
+  - |
+    Payload: typing.TypeAlias = dict[str, object]
+  - |
+    Payload: TypeAlias = "dict[str, object]"
+  - |
+    value: Annotated[object, "description"]
+  - |
+    value: typing.Annotated[object, "description"]
+  - |
+    type Payload = "list[object]"
+  - |
+    def serialize(obj: object) -> str: ...
+  - |
+    def merge(other: object) -> None: ...
+  - |
+    def convert(coltype: object) -> str: ...
+  - |
+    def __eq__[T](self, other: object) -> object: ...
+  - |
+    def __contains__[T](self, item: object) -> bool:
+        value: object = item
+  - |
+    import typing as t
+    value: t.Annotated[dict[str, object], "label"]
+  - |
+    from typing import Annotated as A
+    value: A[object, "label"]
+  - |
+    from typing import Literal as Lit
+    value: Lit["array"] | object
+  - |
+    from typing import Literal as Lit
+    class Lit: ...
+    value: Lit[object]
+  - |
+    value: mypkg.Literal[object]
+  - |
+    value: mypkg.Annotated[str, object]

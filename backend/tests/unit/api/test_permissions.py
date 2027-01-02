@@ -24,12 +24,13 @@ from app.services.personal_access_tokens import AuthenticatedToken
 from tests.unit.api.routes.test_authorization import add_repository, add_user, service
 
 if TYPE_CHECKING:
+    from app.api.permissions import AuthenticationDependency
     from tests.unit.utils.fakes import FakeStores
 
 
 @pytest.mark.parametrize("user_dep", [OptionalUser, get_optional_user])
 def test_chained_authentication_returns_user_and_uses_dependency_cache(
-    fake_stores: FakeStores, user_dep: object
+    fake_stores: FakeStores, user_dep: AuthenticationDependency
 ) -> None:
     owner = add_user(fake_stores, "owner")
     add_repository(fake_stores, owner)
@@ -122,7 +123,7 @@ async def test_async_enforcers_do_not_retain_request_roles() -> None:
 
 def test_rejects_invalid_authentication_dependency() -> None:
     with pytest.raises(TypeError, match="user_dep"):
-        require_permission("repository:read", user_dep="current_user")
+        require_permission("repository:read", user_dep=User | None)
 
 
 @pytest.mark.parametrize(

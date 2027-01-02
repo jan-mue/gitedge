@@ -16,7 +16,10 @@ from app.entities.issues import Issue
 from app.entities.repositories import Repository
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection, ExecutionContext
+    from sqlalchemy.engine.interfaces import DBAPICursor, _DBAPIAnyExecuteParams
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+    from sqlalchemy.orm import Session
 
 
 @pytest.mark.parametrize("failure", [None, "delete", "commit"])
@@ -53,17 +56,17 @@ async def test_repository_deletion_transaction(
         error = RuntimeError("Deletion failed")
 
         def fail_delete(
-            _connection: object,
-            _cursor: object,
+            _connection: Connection,
+            _cursor: DBAPICursor,
             statement: str,
-            _parameters: object,
-            _context: object,
+            _parameters: _DBAPIAnyExecuteParams,
+            _context: ExecutionContext | None,
             _executemany: bool,
         ) -> None:
             if statement.startswith("DELETE FROM repository"):
                 raise error
 
-        def fail_commit(_session: object) -> None:
+        def fail_commit(_session: Session) -> None:
             raise error
 
         if failure is not None:

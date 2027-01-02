@@ -21,6 +21,8 @@ from app.entities.users import User
 from app.schemas.notifications import NotificationFilter
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection, ExecutionContext
+    from sqlalchemy.engine.interfaces import DBAPICursor, _DBAPIAnyExecuteParams
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 
@@ -66,11 +68,11 @@ async def test_preferences_and_notifications_are_batched(
         commits = []
 
         def record_statement(
-            _connection: object,
-            _cursor: object,
+            _connection: Connection,
+            _cursor: DBAPICursor,
             statement: str,
-            _parameters: object,
-            _context: object,
+            _parameters: _DBAPIAnyExecuteParams,
+            _context: ExecutionContext | None,
             _executemany: bool,
         ) -> None:
             statements.append(statement)

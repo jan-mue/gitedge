@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
     from casbin.persist.adapters.asyncio import AsyncAdapter
 
+    from app.clients.casbin import RelationshipFilter
     from app.entities.users import User
 
 POLICY_DIRECTORY = Path(__file__).resolve().parents[1] / "resources" / "authorization"
@@ -32,7 +33,9 @@ def policy_model() -> casbin.Model:
     return model
 
 
-async def policy_enforcer(adapter: AsyncAdapter | None = None, policy_filter: object = None) -> casbin.AsyncEnforcer:
+async def policy_enforcer(
+    adapter: AsyncAdapter | None = None, policy_filter: RelationshipFilter | None = None
+) -> casbin.AsyncEnforcer:
     """Load current adapter relationships and evaluate them with the sole authorization model."""
     model = policy_model()
     enforcer = casbin.AsyncEnforcer(deepcopy(model), adapter)
