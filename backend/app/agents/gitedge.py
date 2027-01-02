@@ -54,16 +54,6 @@ class GitEdge(AbstractCapability[AgentDepsT]):
         return f"{self.tool_prefix}_" if self.tool_prefix else ""
 
     @override
-    def get_toolset(self) -> FunctionToolset[AgentDepsT]:
-        tools = FunctionToolset[AgentDepsT](id=self.id)
-        prefix = self._prefix
-        tools.add_function(self.create_pull_request, name=f"{prefix}create_pull_request")
-        tools.add_function(self.update_pull_request, name=f"{prefix}update_pull_request")
-        tools.add_function(self.create_issue, name=f"{prefix}create_issue")
-        tools.add_function(self.update_issue, name=f"{prefix}update_issue")
-        return tools
-
-    @override
     def get_instructions(self) -> str:
         prefix = self._prefix
         return (
@@ -82,96 +72,109 @@ class GitEdge(AbstractCapability[AgentDepsT]):
             "Return every resulting PR or issue URL to the user."
         )
 
-    async def create_pull_request(
-        self,
-        repository: str,
-        title: str,
-        body: str,
-        head_branch: str,
-        base_branch: str | None = None,
-    ) -> PullRequestResult:
-        """Open or reuse a GitEdge PR between two published branches.
+    @override
+    def get_toolset(self) -> FunctionToolset[AgentDepsT]:
+        gitedge_toolset = FunctionToolset[AgentDepsT](id=self.id)
+        prefix = self._prefix
 
-        Args:
-            repository: Selected repository in owner/name format.
-            title: PR title; commit messages are created with Git, not this tool.
-            body: Markdown description, including actual validation results.
-            head_branch: The branch already pushed to GitEdge.
-            base_branch: Base branch; defaults to the repository's default branch.
-        """
-        try:
-            pull = await self.service.create_pull_request(self.scope, repository, title, body, base_branch, head_branch)
-        except ApplicationError as error:
-            raise ModelRetry(str(error.detail)) from error
-        return {
-            "number": pull.number,
-            "url": f"/{pull.repo_owner}/{pull.repo_name}/pulls/{pull.number}",
-            "title": pull.title,
-            "head_branch": pull.head_branch,
-        }
+        @gitedge_toolset.tool(name=f"{prefix}create_pull_request")
+        async def create_pull_request(
+            _ctx: RunContext[AgentDepsT],
+            repository: str,
+            title: str,
+            body: str,
+            head_branch: str,
+            base_branch: str | None = None,
+        ) -> PullRequestResult:
+            """Open or reuse a GitEdge PR between two published branches.
 
-    async def update_pull_request(
-        self,
-        repository: str,
-        number: int,
-        title: str | None = None,
-        body: str | None = None,
-        state: Literal["open", "closed"] | None = None,
-    ) -> UpdateResult:
-        """Update a GitEdge PR title, body or state. Push commits separately."""
-        try:
-            pull = await self.service.update_pull_request(
-                self.scope,
-                repository,
-                number,
-                PullRequestUpdate(title=title, body=body, state=IssueState(state) if state else None),
-            )
-        except ApplicationError as error:
-            raise ModelRetry(str(error.detail)) from error
-        return {
-            "number": pull.number,
-            "url": f"/{pull.repo_owner}/{pull.repo_name}/pulls/{pull.number}",
-            "title": pull.title,
-            "state": pull.state.value,
-        }
+            Args:
+                repository: Selected repository in owner/name format.
+                title: PR title; commit messages are created with Git, not this tool.
+                body: Markdown description, including actual validation results.
+                head_branch: The branch already pushed to GitEdge.
+                base_branch: Base branch; defaults to the repository's default branch.
+            """
+            try:
+                pull = await self.service.create_pull_request(
+                    self.scope, repository, title, body, base_branch, head_branch
+                )
+            except ApplicationError as error:
+                raise ModelRetry(str(error.detail)) from error
+            return {
+                "number": pull.number,
+                "url": f"/{pull.repo_owner}/{pull.repo_name}/pulls/{pull.number}",
+                "title": pull.title,
+                "head_branch": pull.head_branch,
+            }
 
-    async def create_issue(self, ctx: RunContext[AgentDepsT], repository: str, title: str, body: str) -> IssueResult:
-        """Create a GitEdge issue in a selected repository."""
-        if ctx.tool_call_id is None:
-            raise UserError("Issue creation needs a stable tool call ID")
-        try:
-            issue = await self.service.create_issue(
-                self.scope, repository, IssueCreate(title=title, body=body), ctx.tool_call_id
-            )
-        except ApplicationError as error:
-            raise ModelRetry(str(error.detail)) from error
-        return {
-            "number": issue.number,
-            "url": f"/{issue.repo_owner}/{issue.repo_name}/issues/{issue.number}",
-            "title": issue.title,
-        }
+        @gitedge_toolset.tool(name=f"{prefix}update_pull_request")
+        async def update_pull_request(
+            _ctx: RunContext[AgentDepsT],
+            repository: str,
+            number: int,
+            title: str | None = None,
+            body: str | None = None,
+            state: Literal["open", "closed"] | None = None,
+        ) -> UpdateResult:
+            """Update a GitEdge PR title, body or state. Push commits separately."""
+            try:
+                pull = await self.service.update_pull_request(
+                    self.scope,
+                    repository,
+                    number,
+                    PullRequestUpdate(title=title, body=body, state=IssueState(state) if state else None),
+                )
+            except ApplicationError as error:
+                raise ModelRetry(str(error.detail)) from error
+            return {
+                "number": pull.number,
+                "url": f"/{pull.repo_owner}/{pull.repo_name}/pulls/{pull.number}",
+                "title": pull.title,
+                "state": pull.state.value,
+            }
 
-    async def update_issue(
-        self,
-        repository: str,
-        number: int,
-        title: str | None = None,
-        body: str | None = None,
-        state: Literal["open", "closed"] | None = None,
-    ) -> UpdateResult:
-        """Update the title, Markdown description or open/closed state of a GitEdge issue."""
-        try:
-            issue = await self.service.update_issue(
-                self.scope,
-                repository,
-                number,
-                IssueUpdate(title=title, body=body, state=IssueState(state) if state else None),
-            )
-        except ApplicationError as error:
-            raise ModelRetry(str(error.detail)) from error
-        return {
-            "number": issue.number,
-            "url": f"/{issue.repo_owner}/{issue.repo_name}/issues/{issue.number}",
-            "title": issue.title,
-            "state": issue.state.value,
-        }
+        @gitedge_toolset.tool(name=f"{prefix}create_issue")
+        async def create_issue(ctx: RunContext[AgentDepsT], repository: str, title: str, body: str) -> IssueResult:
+            """Create a GitEdge issue in a selected repository."""
+            if ctx.tool_call_id is None:
+                raise UserError("Issue creation needs a stable tool call ID")
+            try:
+                issue = await self.service.create_issue(
+                    self.scope, repository, IssueCreate(title=title, body=body), ctx.tool_call_id
+                )
+            except ApplicationError as error:
+                raise ModelRetry(str(error.detail)) from error
+            return {
+                "number": issue.number,
+                "url": f"/{issue.repo_owner}/{issue.repo_name}/issues/{issue.number}",
+                "title": issue.title,
+            }
+
+        @gitedge_toolset.tool(name=f"{prefix}update_issue")
+        async def update_issue(
+            _ctx: RunContext[AgentDepsT],
+            repository: str,
+            number: int,
+            title: str | None = None,
+            body: str | None = None,
+            state: Literal["open", "closed"] | None = None,
+        ) -> UpdateResult:
+            """Update the title, Markdown description or open/closed state of a GitEdge issue."""
+            try:
+                issue = await self.service.update_issue(
+                    self.scope,
+                    repository,
+                    number,
+                    IssueUpdate(title=title, body=body, state=IssueState(state) if state else None),
+                )
+            except ApplicationError as error:
+                raise ModelRetry(str(error.detail)) from error
+            return {
+                "number": issue.number,
+                "url": f"/{issue.repo_owner}/{issue.repo_name}/issues/{issue.number}",
+                "title": issue.title,
+                "state": issue.state.value,
+            }
+
+        return gitedge_toolset
