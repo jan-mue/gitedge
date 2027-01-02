@@ -1,14 +1,14 @@
 id: no-object-annotations
 language: python
 severity: error
-message: Replace object in this annotation with a specific type, a protocol, or a type parameter.
+message: Replace object in this annotation with a specific type or a type parameter.
 note: |
   A parameter typed as object accepts every value, so the type checker cannot
   catch callers passing a value that lacks a required method. An object return
   type also hides which operations callers can use. The same applies to values
-  inside containers like dict[str, object]. Name the expected type,
-  use a Protocol for shared behavior, or use a type parameter to preserve the
-  input type in the result. Avoid replacing object with Any or adding a cast.
+  inside containers like dict[str, object]. Prefer an existing type that
+  describes the expected value. Use a type parameter when the result should
+  preserve the input type. Avoid replacing object with Any or adding a cast.
 ignores:
   - backend/app/_vendor/**/*.py
   - backend/migrations/versions/**/*.py
