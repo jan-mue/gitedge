@@ -61,7 +61,6 @@ from app.clients.users import SQLUserStore, UserStore
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox
 from app.services.activity import ActivityService
-from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
 from app.services.agent_runner import AgentFactory, AgentRunnerService
 from app.services.authorization import AuthorizationService
 from app.services.issues import IssueService
@@ -386,20 +385,6 @@ def get_issues(
 IssuesDep = Annotated[IssueService, Depends(get_issues)]
 
 
-def get_agent_collaboration(
-    repositories: RepositoryStoreDep,
-    users: UserStoreDep,
-    authorization: AuthorizationDep,
-    pulls: PullsDep,
-    issues: IssuesDep,
-) -> AgentCollaborationService:
-    """Resolve the server-side GitEdge capability's authorization and domain services."""
-    return AgentCollaborationService(repositories, users, authorization, pulls, issues)
-
-
-AgentCollaborationDep = Annotated[AgentCollaborationService, Depends(get_agent_collaboration)]
-
-
 @asynccontextmanager
 async def get_vercel_client() -> AsyncGenerator[SandboxClient | None]:
     """Give the Vercel capability a dedicated, correctly scoped client."""
@@ -455,20 +440,13 @@ def get_setup_deps(sandbox: SetupSandboxDep) -> SetupAgentDeps:
 SetupDepsDep = Annotated[SetupAgentDeps, Depends(get_setup_deps)]
 
 
-def get_gitedge_scope(request: AgentRunRequest) -> GitEdgeScope:
-    """Construct immutable GitEdge scope from the server-authorized turn input."""
-    return GitEdgeScope(
-        user_id=request.user_id,
-        conversation_id=uuid.UUID(request.conversation_id),
-        repository_ids=tuple(request.repository_ids),
-    )
-
-
 def get_agent_factory(
     credentials: AgentCredentialStoreDep,
     setup: SetupDepsDep,
     sandbox: CodingSandboxDep,
-    collaboration: AgentCollaborationDep,
+    users: UserStoreDep,
+    pulls: PullsDep,
+    issues: IssuesDep,
     repositories: RepositoryStoreDep,
 ) -> AgentFactory:
     """Share handler resources, binding identity and model only after authorization."""
@@ -480,10 +458,14 @@ def get_agent_factory(
         ) as model:
             if request.coding:
                 coding = CodingAgentDeps(
-                    sandbox=sandbox, collaboration=collaboration, gitedge_scope=get_gitedge_scope(request)
+                    sandbox=sandbox,
+                    user=await users.get(request.user_id),
+                    conversation_id=uuid.UUID(request.conversation_id),
+                    pulls=pulls,
+                    issues=issues,
+                    repositories=await repositories.get_by_ids(request.repository_ids),
                 )
-                selected = await repositories.get_by_ids(request.repository_ids)
-                agent = create_coding_agent(coding, model, selected, request.instructions)
+                agent = create_coding_agent(coding, model, request.instructions)
                 yield cast("Agent", agent), coding, model
             else:
                 yield cast("Agent", create_setup_agent(setup, model, request.instructions)), setup, model

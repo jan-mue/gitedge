@@ -7,10 +7,10 @@ from pydantic import HttpUrl
 from pydantic_ai.workspaces import Workspace
 from uncalled_for import FailedDependency, Provided
 
-from app.agents.dependencies import AgentCollaborationDep, RepositoriesDep, inject
+from app.agents.dependencies import PullsDep, RepositoriesDep, UserStoreDep, inject
 from app.clients.agent_repositories import configure_git, git_environment, prepare_environment
 from app.config import Settings, settings
-from app.services.agent_collaboration import GitEdgeScope
+from app.schemas.repositories import PullRequestCreate
 from tests.git import FIRST_SUPERUSER, push_repo
 
 if TYPE_CHECKING:
@@ -30,9 +30,13 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
     push_repo(backend_url, f"{owner}/{name}.git")
 
     @inject
-    async def verify(sources: RepositoriesDep = Provided, collaboration: AgentCollaborationDep = Provided) -> None:
-        if isinstance(collaboration, FailedDependency):
-            raise collaboration.error
+    async def verify(
+        sources: RepositoriesDep = Provided, pulls: PullsDep = Provided, users: UserStoreDep = Provided
+    ) -> None:
+        if isinstance(pulls, FailedDependency):
+            raise pulls.error
+        if isinstance(users, FailedDependency):
+            raise users.error
         if isinstance(sources, FailedDependency):
             raise sources.error
         repository = await sources.repository_store.get_by_owner_and_name(owner, name)
@@ -49,9 +53,8 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         root = f"/workspace/{repository.id}"
         branch = "docs/native-readme-update"
 
-        scope = GitEdgeScope(user_id=repository.owner_id, repository_ids=(repository.id,), conversation_id=uuid.uuid4())
-        selected = f"{owner}/{name}"
-        env, secrets = git_environment(scope.user_id, [repository], write=True)
+        user = await users.get(repository.owner_id)
+        env, secrets = git_environment(user.id, [repository], write=True)
 
         async def git(*args: str) -> str:
             result = await workspace.run(["git", "-C", root, *args], env=env | secrets)
@@ -101,9 +104,16 @@ async def test_publication_preserves_real_git_commits_and_uncommitted_changes(
         assert all(commit.author == "Native Git Author" for commit in commits.data[:2])
         assert all(commit.author_email == "native@example.com" for commit in commits.data[:2])
 
-        readme = await collaboration.create_pull_request(scope, selected, "README", "Both commits", "main", branch)
-        partial = await collaboration.create_pull_request(
-            scope, selected, "First", "First commit", "main", "docs/first-only"
+        conversation_id = uuid.uuid4()
+        readme = await pulls.create_pull_request(
+            owner, name, PullRequestCreate(title="README", head_branch=branch), user, conversation_id=conversation_id
+        )
+        partial = await pulls.create_pull_request(
+            owner,
+            name,
+            PullRequestCreate(title="First", head_branch="docs/first-only"),
+            user,
+            conversation_id=conversation_id,
         )
         assert readme.number != partial.number
         assert (readme.head_branch, partial.head_branch) == (branch, "docs/first-only")

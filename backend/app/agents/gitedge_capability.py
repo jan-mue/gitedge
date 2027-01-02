@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, TypedDict, override
 
@@ -12,10 +13,12 @@ from pydantic_ai.toolsets import FunctionToolset
 
 from app.entities.issues import IssueState
 from app.exceptions import ApplicationError
-from app.schemas.repositories import IssueCreate, IssueUpdate, PullRequestUpdate
+from app.schemas.repositories import IssueCreate, IssueUpdate, PullRequestCreate, PullRequestUpdate
 
 if TYPE_CHECKING:
-    from app.services.agent_collaboration import AgentCollaborationService, GitEdgeScope
+    from app.entities.users import User
+    from app.services.issues import IssueService
+    from app.services.pull_requests import PullRequestService
 
 
 class IssueResult(TypedDict):
@@ -42,8 +45,17 @@ class UpdateResult(IssueResult):
 class GitEdgeDeps:
     """Services and repository access authorized for the current run."""
 
-    collaboration: AgentCollaborationService = field(repr=False)
-    gitedge_scope: GitEdgeScope
+    user: User = field(repr=False)
+    conversation_id: uuid.UUID
+    issues: IssueService = field(repr=False)
+    pulls: PullRequestService = field(repr=False)
+
+
+def _repository_parts(repository: str) -> tuple[str, str]:
+    owner, _, name = repository.partition("/")
+    if not owner or not name or "/" in name:
+        raise ModelRetry("Use a repository in owner/name format")
+    return owner, name
 
 
 # The collaboration tools share one database session within a run.
@@ -62,16 +74,19 @@ async def create_pull_request(
     """Open or reuse a GitEdge PR between two published branches.
 
     Args:
-        ctx: The current run's authorized collaboration service and repository scope.
-        repository: Selected repository in owner/name format.
+        ctx: The current run's authenticated user and services.
+        repository: Repository in owner/name format.
         title: PR title; commit messages are created with Git, not this tool.
         body: Markdown description, including actual validation results.
         head_branch: The branch already pushed to GitEdge.
         base_branch: Base branch; defaults to the repository's default branch.
     """
     try:
-        pull = await ctx.deps.collaboration.create_pull_request(
-            ctx.deps.gitedge_scope, repository, title, body, base_branch, head_branch
+        request = PullRequestCreate(title=title, body=body, head_branch=head_branch)
+        if base_branch:
+            request.base_branch = base_branch
+        pull = await ctx.deps.pulls.create_pull_request(
+            *_repository_parts(repository), request, ctx.deps.user, conversation_id=ctx.deps.conversation_id
         )
     except ApplicationError as error:
         raise ModelRetry(str(error.detail)) from error
@@ -94,11 +109,11 @@ async def update_pull_request(
 ) -> UpdateResult:
     """Update a GitEdge PR title, body or state. Push commits separately."""
     try:
-        pull = await ctx.deps.collaboration.update_pull_request(
-            ctx.deps.gitedge_scope,
-            repository,
+        pull = await ctx.deps.pulls.update_pull_request(
+            *_repository_parts(repository),
             number,
             PullRequestUpdate(title=title, body=body, state=IssueState(state) if state else None),
+            ctx.deps.user,
         )
     except ApplicationError as error:
         raise ModelRetry(str(error.detail)) from error
@@ -112,12 +127,15 @@ async def update_pull_request(
 
 @gitedge_toolset.tool
 async def create_issue(ctx: RunContext[GitEdgeDeps], repository: str, title: str, body: str) -> IssueResult:
-    """Create a GitEdge issue in a selected repository."""
+    """Create a GitEdge issue in an owner/name repository."""
     if ctx.tool_call_id is None:
         raise UserError("Issue creation needs a stable tool call ID")
     try:
-        issue = await ctx.deps.collaboration.create_issue(
-            ctx.deps.gitedge_scope, repository, IssueCreate(title=title, body=body), ctx.tool_call_id
+        issue = await ctx.deps.issues.create_issue(
+            *_repository_parts(repository),
+            IssueCreate(title=title, body=body),
+            ctx.deps.user,
+            issue_id=uuid.uuid5(ctx.deps.conversation_id, f"issue:{ctx.tool_call_id}"),
         )
     except ApplicationError as error:
         raise ModelRetry(str(error.detail)) from error
@@ -139,11 +157,11 @@ async def update_issue(
 ) -> UpdateResult:
     """Update the title, Markdown description or open/closed state of a GitEdge issue."""
     try:
-        issue = await ctx.deps.collaboration.update_issue(
-            ctx.deps.gitedge_scope,
-            repository,
+        issue = await ctx.deps.issues.update_issue(
+            *_repository_parts(repository),
             number,
             IssueUpdate(title=title, body=body, state=IssueState(state) if state else None),
+            ctx.deps.user,
         )
     except ApplicationError as error:
         raise ModelRetry(str(error.detail)) from error
@@ -157,7 +175,7 @@ async def update_issue(
 
 @dataclass(kw_only=True)
 class GitEdge(AbstractCapability[GitEdgeDeps]):
-    """Manage issues and pull requests in the user's selected GitEdge repositories."""
+    """Manage issues and pull requests with the user's GitEdge permissions."""
 
     id: str | None = gitedge_toolset.id
     description: str | None = "Manage GitEdge issues and pull requests."
@@ -171,12 +189,13 @@ class GitEdge(AbstractCapability[GitEdgeDeps]):
             "Stage intended changes with git add and commit with git commit. Git identity is configured. "
             "Do not commit .gitedge/agents setup metadata. "
             "Run git pull --ff-only and git push -u origin <branch> directly in the shell. "
-            "Git credentials are temporary. Never print or store them. For each requested PR, push its branch, "
+            "Git credentials are temporary. Never print or store them. If the PR branch is local, push it first, "
             "then call create_pull_request with that head_branch. "
             "Push follow-up commits to the same branch. PR tools only manage PR metadata. "
             "Include only actual validation results. "
             "Use update_pull_request, create_issue and update_issue for "
-            "follow-up collaboration. Repositories use owner/name and must belong to this environment. "
+            "follow-up collaboration. Issue and PR tools accept any owner/name repository where the user "
+            "has permission. Shell Git credentials cover only repositories attached to this environment. "
             "Return every resulting PR or issue URL to the user."
         )
 

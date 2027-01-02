@@ -18,7 +18,6 @@ from app.agents.coding import CodingAgentDeps
 from app.agents.dependencies import (
     SetupDepsDep,
     get_agent_factory,
-    get_gitedge_scope,
     get_sandbox,
     inject,
 )
@@ -27,7 +26,6 @@ from app.agents.setup import SetupAgentDeps
 from app.config import settings
 from app.sandboxes.vercel import VercelSandbox, VercelSandboxBackend
 from app.schemas.agent_runs import AgentRunRequest
-from app.services.agent_collaboration import GitEdgeScope
 from app.services.agent_runner import AgentRunnerService
 
 if TYPE_CHECKING:
@@ -132,16 +130,6 @@ async def test_chained_dependencies_cache_resources_and_close_on_call_loop(mocke
     vercel.aclose.assert_awaited_once()
 
 
-def test_gitedge_composes_with_workspace_resources(mocker: MockerFixture) -> None:
-    sandbox = mocker.Mock()
-    collaboration = mocker.Mock()
-    scope = GitEdgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(sandbox=sandbox, collaboration=collaboration, gitedge_scope=scope)
-    assert deps.sandbox is sandbox
-    assert deps.collaboration is collaboration
-    assert deps.gitedge_scope is scope
-
-
 async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixture) -> None:
     error = ConnectionError("dependency unavailable")
     failed = FailedDependency("runner", error)
@@ -151,23 +139,6 @@ async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixt
             "run",
             runner=failed,  # ty: ignore[invalid-argument-type] - exercise failed injection
         )
-
-
-def test_gitedge_scope_uses_server_selected_request_identity() -> None:
-    request = AgentRunRequest(
-        run_id=str(uuid.uuid4()),
-        conversation_id=str(uuid.uuid4()),
-        user_id=uuid.uuid4(),
-        prompt="Inspect the repository",
-        model="ollama:real-model",
-        instructions="Project conventions",
-        repository_ids=[uuid.uuid4()],
-        coding=True,
-    )
-    scope = get_gitedge_scope(request)
-    assert scope.user_id == request.user_id
-    assert scope.conversation_id == uuid.UUID(request.conversation_id)
-    assert scope.repository_ids == tuple(request.repository_ids)
 
 
 @pytest.mark.parametrize("coding", [False, True])
@@ -188,11 +159,14 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
     account = mocker.patch("app.agents.dependencies.account_model", return_value=context)
     sandbox = VercelSandbox(client=mocker.create_autospec(SandboxClient, instance=True))
     setup = SetupAgentDeps(sandbox=sandbox)
-    collaboration = mocker.Mock()
+    users = mocker.Mock()
+    users.get = mocker.AsyncMock(return_value=mocker.Mock(id=request.user_id))
+    pulls = mocker.Mock()
+    issues = mocker.Mock()
     credentials = mocker.Mock()
     repositories = mocker.Mock()
     repositories.get_by_ids = mocker.AsyncMock(return_value=[])
-    factory = get_agent_factory(credentials, setup, sandbox, collaboration, repositories)
+    factory = get_agent_factory(credentials, setup, sandbox, users, pulls, issues, repositories)
     account.assert_not_called()
     async with factory(request) as (agent, deps, resolved):
         assert resolved is model
@@ -200,10 +174,15 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
         if coding:
             assert isinstance(deps, CodingAgentDeps)
             repositories.get_by_ids.assert_awaited_once_with(request.repository_ids)
-            assert deps.gitedge_scope == get_gitedge_scope(request)
-            assert deps.collaboration is collaboration
+            users.get.assert_awaited_once_with(request.user_id)
+            assert deps.user is users.get.return_value
+            assert deps.conversation_id == uuid.UUID(request.conversation_id)
+            assert deps.pulls is pulls
+            assert deps.issues is issues
+            assert deps.repositories is repositories.get_by_ids.return_value
             assert deps.sandbox is sandbox
         else:
+            users.get.assert_not_awaited()
             repositories.get_by_ids.assert_not_awaited()
             assert deps is setup
     context.__aexit__.assert_awaited_once()

@@ -9,7 +9,6 @@ from app.entities.activity import ActivityKind, ActivityTargetType
 from app.entities.issues import Issue, IssueState
 from app.exceptions import InvalidInputError
 from app.schemas.repositories import IssueCreate, IssuePublic, IssuesListPublic, IssueUpdate
-from app.services.repositories import ensure_repository
 from app.utils.markdown import render_markdown
 
 if TYPE_CHECKING:
@@ -85,7 +84,8 @@ class IssueService:
         Returns:
             The created issue.
         """
-        repository = await ensure_repository(self.repository_store, owner, name)
+        repository = await self.repository_store.get_by_owner_and_name(owner, name)
+        await self.authorization.require(repository, current_user, "issues:write")
 
         if issue_id is not None:
             existing = await self.issue_store.find(issue_id)
@@ -154,9 +154,9 @@ class IssueService:
         Raises:
             ApplicationError: If the issue is not found, the state is invalid, or the user is not allowed to edit.
         """
-        issue = await self._find_issue(owner, name, number)
         repository = await self.repository_store.get_by_owner_and_name(owner, name)
         await self.authorization.require(repository, current_user, "issues:write")
+        issue = await self.issue_store.get_by_number(repository.id, number)
         if issue.author_id != current_user.id:
             await self.authorization.require(repository, current_user, "issues:moderate")
 

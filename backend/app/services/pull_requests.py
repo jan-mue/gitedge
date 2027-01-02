@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -22,12 +23,9 @@ from app.schemas.repositories import (
     PullRequestsListPublic,
     PullRequestUpdate,
 )
-from app.services.repositories import ensure_repository
 from app.utils.markdown import render_markdown
 
 if TYPE_CHECKING:
-    import uuid
-
     from app.clients.git.merges import GitMergeClient
     from app.clients.pull_requests import PullRequestStore
     from app.clients.repositories import RepositoryStore
@@ -95,7 +93,13 @@ class PullRequestService:
         )
 
     async def create_pull_request(
-        self, owner: str, name: str, body: PullRequestCreate, current_user: User, *, pull_id: uuid.UUID | None = None
+        self,
+        owner: str,
+        name: str,
+        body: PullRequestCreate,
+        current_user: User,
+        *,
+        conversation_id: uuid.UUID | None = None,
     ) -> PullRequestPublic:
         """Create a new pull request.
 
@@ -104,14 +108,19 @@ class PullRequestService:
             name: Repository name.
             body: Pull request creation data.
             current_user: The authenticated user.
-            pull_id: Optional stable identity for a durable tool call.
+            conversation_id: Reuse a published branch pair on retries within this conversation.
 
         Returns:
             The created pull request.
         """
-        repository = await ensure_repository(self.repository_store, owner, name)
+        repository = await self.repository_store.get_by_owner_and_name(owner, name)
+        await self.authorization.require(repository, current_user, "pull_requests:write")
 
-        if pull_id is not None:
+        pull_id = None
+        if conversation_id is not None:
+            if "base_branch" not in body.model_fields_set:
+                body = body.model_copy(update={"base_branch": repository.default_branch})
+            pull_id = uuid.uuid5(conversation_id, f"pull:{repository.id}:{body.head_branch}:{body.base_branch}")
             existing = await self.pull_request_store.find(pull_id)
             if existing is not None:
                 if (
@@ -123,6 +132,13 @@ class PullRequestService:
                     raise ConflictError("PR identity belongs to a different publication")
                 existing.author = current_user
                 return self._to_public(existing, owner, name)
+            base, head = await self.repository_service.branch_heads(
+                repository.owner.name, repository.name, body.base_branch, body.head_branch
+            )
+            if not base or not head:
+                raise InvalidInputError("Push both branches before opening a PR")
+            if base == head:
+                raise InvalidInputError("The branches point to the same commit")
 
         pull_request = PullRequest(
             **({"id": pull_id} if pull_id is not None else {}),
@@ -311,9 +327,9 @@ class PullRequestService:
         """
         if body.state == IssueState.MERGED:
             return await self.merge_pull_request(owner, name, number, PullRequestMerge(), current_user)
-        pull_request = await self._find_pull_request(owner, name, number)
         repository = await self.repository_store.get_by_owner_and_name(owner, name)
         await self.authorization.require(repository, current_user, "pull_requests:write")
+        pull_request = await self.pull_request_store.get_by_number(repository.id, number)
         if pull_request.author_id != current_user.id:
             await self.authorization.require(repository, current_user, "pull_requests:moderate")
 

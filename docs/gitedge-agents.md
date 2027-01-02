@@ -119,8 +119,10 @@ work resumes from its journal instead of holding the old development worker open
 `AgentRunnerService` receives an agent factory scoped to one invocation.
 After authorization and workspace preparation, the factory opens the account
 model and supplies either `SetupAgentDeps` or `CodingAgentDeps`. Only coding
-agents receive the `GitEdge` capability. The tools read the collaboration service, user
-identity and selected repositories from the current run context.
+agents receive the `GitEdge` capability. Issue and pull request tools use the
+account's permissions on any GitEdge repository, including repositories outside
+the environment. Opening a PR requires published branches in the target repository.
+Shell Git credentials remain limited to repositories attached to the environment.
 The tools are `create_pull_request`,
 `update_pull_request`, `create_issue` and `update_issue`.
 The Vercel capability and workspace adapter

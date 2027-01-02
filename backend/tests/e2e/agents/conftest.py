@@ -117,8 +117,8 @@ def publication_tools(monkeypatch: pytest.MonkeyPatch) -> PublicationTools:
         selected_workspace = workspace
         directory = "/workspace"
         if isinstance(deps, CodingAgentDeps):
-            assert len(deps.gitedge_scope.repository_ids) == 1
-            directory = f"/workspace/{deps.gitedge_scope.repository_ids[0]}"
+            assert len(deps.repositories) == 1
+            directory = f"/workspace/{deps.repositories[0].id}"
             selected_workspace = sandbox_module.SmolSandboxBackend(ref=workspace.ref, working_dir=directory)
         toolsets: list[AbstractToolset[DepsT]] = [
             toolset.filtered(lambda _ctx, tool: tool.name in allowed) for toolset in agent.toolsets

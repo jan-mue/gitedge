@@ -11,7 +11,6 @@ from app.config import settings
 from app.entities.repositories import Repository
 from app.sandboxes.vercel import VercelSandbox
 from app.schemas.agent_git import AgentGitToken
-from app.services.agent_collaboration import GitEdgeScope
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -31,14 +30,16 @@ async def test_coding_agent_configures_a_distinct_git_header_per_repository(
         ids.append(repo.id)
     repositories = await fake_stores.repository.get_by_ids(ids)
     client = mocker.create_autospec(SandboxClient, instance=True)
-    scope = GitEdgeScope(user_id=user.id, conversation_id=uuid.uuid4(), repository_ids=tuple(ids))
     deps = CodingAgentDeps(
         sandbox=VercelSandbox(client=client),
-        collaboration=mocker.Mock(),
-        gitedge_scope=scope,
+        pulls=mocker.Mock(),
+        issues=mocker.Mock(),
+        user=user,
+        conversation_id=uuid.uuid4(),
+        repositories=repositories,
     )
 
-    agent = create_coding_agent(deps, TestModel(), repositories)
+    agent = create_coding_agent(deps, TestModel())
     shell = next(item for item in agent.root_capability.capabilities if isinstance(item, Shell))
     assert shell.env
     assert shell.secret_env
@@ -50,9 +51,8 @@ async def test_coding_agent_configures_a_distinct_git_header_per_repository(
         )
         header = shell.secret_env[f"GIT_CONFIG_VALUE_{index}"]
         assert AgentGitToken.decode(header.removeprefix("Authorization: Bearer ")) == AgentGitToken(
-            user_id=scope.user_id, repository_id=repo.id, write=True
+            user_id=user.id, repository_id=repo.id, write=True
         )
 
     assert agent.deps_type is CodingAgentDeps
-    assert deps.gitedge_scope is scope
     client.get_or_create_sandbox.assert_not_awaited()

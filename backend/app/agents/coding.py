@@ -25,15 +25,14 @@ class CodingAgentDeps(GitEdgeDeps):
     """Coding-only dependencies always include authorized GitEdge access."""
 
     sandbox: AbstractCapability[CodingAgentDeps]
+    repositories: list[Repository]
 
 
-def create_coding_agent(
-    deps: CodingAgentDeps, model: Model, repositories: list[Repository], instructions: str = ""
-) -> Agent[CodingAgentDeps, str]:
+def create_coding_agent(deps: CodingAgentDeps, model: Model, instructions: str = "") -> Agent[CodingAgentDeps, str]:
     """Build only the coding agent's capabilities, with no setup dependency branches."""
     coder = Coder[CodingAgentDeps](sub_agents=False)
     shell = next(capability for capability in coder.capabilities if isinstance(capability, Shell))
-    shell.env, shell.secret_env = git_environment(deps.gitedge_scope.user_id, repositories, write=True)
+    shell.env, shell.secret_env = git_environment(deps.user.id, deps.repositories, write=True)
     return Agent(
         model,
         name="GitEdge Coding",
