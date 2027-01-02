@@ -96,3 +96,9 @@ invalid:
     value: typing.Annotated["object", "description"]
   - |
     type Payload = "list[object]"
+  - |
+    def serialize(obj: object) -> str: ...
+  - |
+    def merge(other: object) -> None: ...
+  - |
+    def convert(coltype: object) -> str: ...

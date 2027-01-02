@@ -14,40 +14,32 @@ ignores:
   - backend/migrations/versions/**/*.py
 rule:
   any:
-    - kind: assignment
-      has:
-        field: type
-        regex: '^(typing\.|typing_extensions\.)?TypeAlias$'
-    - kind: type
-      inside:
-        any:
-          - kind: type_alias_statement
-          - kind: assignment
-          - kind: function_definition
-          - matches: checked-parameter
-  has:
-    regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
+    - kind: identifier
+      pattern: object
+    - kind: string_content
+      regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
+  inside:
+    stopBy: end
     any:
-      - kind: identifier
-      - kind: string_content
-    stopBy:
+      - kind: type
+      - kind: assignment
+        has:
+          field: type
+          regex: '^(typing\.|typing_extensions\.)?TypeAlias$'
+  not:
+    inside:
+      stopBy: end
       any:
         - kind: call
         - kind: attribute
+        - kind: typed_parameter
+          regex: '^\*'
+        - kind: parameters
+          follows:
+            regex: ^__(eq|ne|contains)__$
         - matches: literal
         - matches: annotation-metadata
 utils:
-  checked-parameter:
-    not:
-      regex: '^\*'
-    inside:
-      kind: parameters
-      not:
-        inside:
-          kind: function_definition
-          has:
-            field: name
-            regex: ^__(eq|ne|contains)__$
   literal:
     regex: '^(typing\.|typing_extensions\.)?Literal\s*\['
     any:
