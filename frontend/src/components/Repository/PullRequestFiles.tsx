@@ -136,33 +136,11 @@ export const PullRequestFiles = ({
         </div>
       )}
       {stale && (
-        <div className="rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">
-          <p className="font-medium">The branches changed since you started this review.</p>
-          <p className="mt-1 text-muted-foreground">
-            Your earlier draft is saved below. Start a new draft to comment on the current diff.
-          </p>
-          <details className="my-3">
-            <summary>Earlier draft ({draft?.comments?.length ?? 0} line comments)</summary>
-            <p className="mt-2 whitespace-pre-wrap">{draft?.body}</p>
-            {draft?.comments?.map((comment, index) => (
-              <p className="mt-2 whitespace-pre-wrap" key={index}>
-                <strong>
-                  {comment.path}:{comment.line} ({comment.side})
-                </strong>
-                {"\n"}
-                {comment.body}
-              </p>
-            ))}
-          </details>
-          <Button
-            variant="repository"
-            size="compact"
-            disabled={busy}
-            onClick={() => saveDraft.mutate({ path, body: draftBody([], draft?.body ?? "") })}
-          >
-            Start review of current changes
-          </Button>
-        </div>
+        <StaleReviewNotice
+          draft={draft}
+          busy={busy}
+          onRestart={() => saveDraft.mutate({ path, body: draftBody([], draft.body ?? "") })}
+        />
       )}
       <DiffViewer
         diffSource={{ owner, repo, base: changes.base_commit ?? "", head: changes.head_commit ?? "" }}
@@ -304,6 +282,39 @@ export const PullRequestFiles = ({
     </div>
   )
 }
+
+const StaleReviewNotice = ({
+  draft,
+  busy,
+  onRestart,
+}: {
+  draft: ReviewDraft
+  busy: boolean
+  onRestart: () => void
+}) => (
+  <div className="rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">
+    <p className="font-medium">The branches changed since you started this review.</p>
+    <p className="mt-1 text-muted-foreground">
+      Your earlier draft is saved below. Start a new draft to comment on the current diff.
+    </p>
+    <details className="my-3">
+      <summary>Earlier draft ({draft.comments?.length ?? 0} line comments)</summary>
+      <p className="mt-2 whitespace-pre-wrap">{draft.body}</p>
+      {draft.comments?.map((comment, index) => (
+        <p className="mt-2 whitespace-pre-wrap" key={index}>
+          <strong>
+            {comment.path}:{comment.line} ({comment.side})
+          </strong>
+          {"\n"}
+          {comment.body}
+        </p>
+      ))}
+    </details>
+    <Button variant="repository" size="compact" disabled={busy} onClick={onRestart}>
+      Start review of current changes
+    </Button>
+  </div>
+)
 
 const stateLabel = {
   approved: "approved these changes",
