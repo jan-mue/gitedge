@@ -13,29 +13,6 @@ ignores:
   - backend/app/_vendor/**/*.py
   - backend/migrations/versions/**/*.py
 rule:
-  has:
-    any:
-      - kind: identifier
-        regex: ^object$
-      # Forward references are strings, including entire quoted type expressions.
-      - kind: string_content
-        regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
-    stopBy:
-      any:
-        - kind: call
-        - kind: attribute
-        - regex: '^(typing\.|typing_extensions\.)?Literal\s*\['
-          any:
-            - kind: generic_type
-            - kind: subscript
-        # Only the first argument of Annotated is a type.
-        - follows:
-            regex: ^,$
-          inside:
-            regex: '^(typing\.|typing_extensions\.)?Annotated\s*\['
-            stopBy:
-              not:
-                kind: type_parameter
   any:
     - kind: assignment
       has:
@@ -47,16 +24,40 @@ rule:
           - kind: type_alias_statement
           - kind: assignment
           - kind: function_definition
-          - any:
-              - kind: typed_parameter
-              - kind: typed_default_parameter
-            not:
-              regex: '^\*'
-            inside:
-              kind: parameters
-              not:
-                inside:
-                  kind: function_definition
-                  has:
-                    field: name
-                    regex: ^__(eq|ne|contains)__$
+          - matches: checked-parameter
+  has:
+    regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
+    any:
+      - kind: identifier
+      - kind: string_content
+    stopBy:
+      any:
+        - kind: call
+        - kind: attribute
+        - matches: literal
+        - matches: annotation-metadata
+utils:
+  checked-parameter:
+    not:
+      regex: '^\*'
+    inside:
+      kind: parameters
+      not:
+        inside:
+          kind: function_definition
+          has:
+            field: name
+            regex: ^__(eq|ne|contains)__$
+  literal:
+    regex: '^(typing\.|typing_extensions\.)?Literal\s*\['
+    any:
+      - kind: generic_type
+      - kind: subscript
+  annotation-metadata:
+    follows:
+      regex: ^,$
+    inside:
+      regex: '^(typing\.|typing_extensions\.)?Annotated\s*\['
+      stopBy:
+        not:
+          kind: type_parameter
