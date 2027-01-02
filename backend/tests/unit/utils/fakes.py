@@ -1382,7 +1382,7 @@ class FakeAgentCredentialStore(AgentCredentialStore):
         )
 
     @override
-    async def connection(self, user_id: uuid.UUID, provider: str, *, lock: bool = False) -> AgentCredential | None:
+    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
         return self.items.get((user_id, provider))
 
     @override

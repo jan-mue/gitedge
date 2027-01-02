@@ -29,8 +29,8 @@ class AgentCredentialStore(ABC):
         """Return connection metadata owned by one account."""
 
     @abstractmethod
-    async def connection(self, user_id: uuid.UUID, provider: str, *, lock: bool = False) -> AgentCredential | None:
-        """Find one account's provider connection, optionally locking OAuth rotation."""
+    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
+        """Find one account's provider connection."""
 
     @abstractmethod
     async def save(
@@ -74,14 +74,13 @@ class SQLAgentCredentialStore(AgentCredentialStore, SQLStore[AgentCredential]):
         )
 
     @override
-    async def connection(self, user_id: uuid.UUID, provider: str, *, lock: bool = False) -> AgentCredential | None:
-        """Find one account's connection, optionally locking OAuth rotation."""
-        statement = select(AgentCredential).where(
-            AgentCredential.user_id == user_id, AgentCredential.provider == provider
+    async def connection(self, user_id: uuid.UUID, provider: str) -> AgentCredential | None:
+        """Find one account's connection."""
+        return await self.db.scalar(
+            select(AgentCredential)
+            .where(AgentCredential.user_id == user_id, AgentCredential.provider == provider)
+            .execution_options(populate_existing=True)
         )
-        if lock:
-            statement = statement.with_for_update()
-        return await self.db.scalar(statement.execution_options(populate_existing=True))
 
     @override
     async def save(

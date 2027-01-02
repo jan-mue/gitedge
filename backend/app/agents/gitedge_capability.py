@@ -46,7 +46,8 @@ class GitEdgeDeps:
     gitedge_scope: GitEdgeScope
 
 
-gitedge_toolset = FunctionToolset[GitEdgeDeps](id="gitedge")
+# The collaboration tools share one database session within a run.
+gitedge_toolset = FunctionToolset[GitEdgeDeps](id="gitedge", sequential=True)
 
 
 @gitedge_toolset.tool

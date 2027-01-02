@@ -24,7 +24,8 @@ async def test_capability_uses_run_scope_and_exposes_matching_tool_names(mocker:
     assert toolset is gitedge_toolset
     assert toolset.id == capability.id == "gitedge"
     assert set(tools) == {"create_issue", "update_issue", "create_pull_request", "update_pull_request"}
-    for name in tools:
+    for name, tool in tools.items():
+        assert tool.tool_def.sequential
         assert name in capability.get_instructions()
     name = "create_issue"
     args = {"repository": "owner/repo", "title": "Issue", "body": "Details"}
