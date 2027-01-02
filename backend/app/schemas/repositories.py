@@ -123,6 +123,7 @@ class FileContent(GitEdgeBaseModel):
     size: int
     content: str
     highlighted_html: str
+    markdown_html: str | None = None
     css: str
     css_dark: str
     language: str

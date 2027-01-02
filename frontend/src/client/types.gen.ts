@@ -1038,6 +1038,10 @@ export type FileContent = {
      */
     highlighted_html: string;
     /**
+     * Markdown Html
+     */
+    markdown_html?: string | null;
+    /**
      * Css
      */
     css: string;

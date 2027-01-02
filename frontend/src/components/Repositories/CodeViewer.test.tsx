@@ -39,6 +39,34 @@ const file: FileContent = {
 const backLink = { owner: "owner", repo: "repo", mode: "branch" as const, refName: "main", path: "src" }
 
 describe("CodeViewer", () => {
+  test("opens Markdown in Preview and switches between rendered and highlighted content", async () => {
+    const markdown = {
+      ...file,
+      name: "guide.md",
+      path: "src/guide.md",
+      language: "Markdown",
+      content: "# Guide",
+      highlighted_html: "<pre># Guide</pre>",
+      markdown_html: "<h1>Guide</h1>",
+    }
+    const { user } = render(<CodeViewer file={markdown} backLink={backLink} />)
+    const preview = screen.getByRole("button", { name: "Preview" })
+    const code = screen.getByRole("button", { name: "Code" })
+
+    expect(preview).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("heading", { name: "Guide" })).toBeVisible()
+    expect(screen.queryByTestId("highlighted-content")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Blame" })).toBeVisible()
+
+    await user.click(code)
+    expect(code).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByTestId("highlighted-content")).toHaveTextContent("# Guide")
+    expect(screen.queryByRole("heading", { name: "Guide" })).not.toBeInTheDocument()
+
+    await user.click(preview)
+    expect(screen.getByRole("heading", { name: "Guide" })).toBeVisible()
+  })
+
   test("shows the file's last change above its contents while permalinks use the viewed revision", () => {
     render(
       <CodeViewer
@@ -62,6 +90,7 @@ describe("CodeViewer", () => {
       header.compareDocumentPosition(screen.getByTestId("file-name")) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(screen.getByText("Permalink")).toHaveAttribute("data-revision", "b".repeat(40))
+    expect(screen.queryByRole("button", { name: "Preview" })).not.toBeInTheDocument()
     expect(screen.getByTestId("highlighted-content")).toHaveTextContent("print(42)")
   })
 })

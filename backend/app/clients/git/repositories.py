@@ -77,6 +77,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_MARKDOWN_EXTENSIONS = (".md", ".markdown")
 _README_NAMES = frozenset(
     {
         "README.md",
@@ -867,10 +868,14 @@ class GitClient:
             blob, filename = self._get_blob_at_path(repo, commit_sha, file_path)
 
             raw_data = blob.data
+            markdown_html = None
             try:
                 content = raw_data.decode("utf-8")
             except UnicodeDecodeError:
                 content = "(binary file)"
+            else:
+                if filename.lower().endswith(_MARKDOWN_EXTENSIONS):
+                    markdown_html = await run_in_threadpool(render_markdown, content)
 
             try:
                 lexer = get_lexer_for_filename(filename)
@@ -910,6 +915,7 @@ class GitClient:
                 size=len(raw_data),
                 content=content,
                 highlighted_html=highlighted_html,
+                markdown_html=markdown_html,
                 css=css,
                 css_dark=css_dark,
                 language=lexer.name,
@@ -918,7 +924,7 @@ class GitClient:
             )
 
         return await self._cached_model(
-            key=f"blob:v2:{ref}:{file_path}",
+            key=f"blob:v3:{ref}:{file_path}",
             group=self._cache_group(owner, name),
             ttl=self._ttl_for_ref(ref),
             model=FileContent,
@@ -990,7 +996,7 @@ class GitClient:
                 raise NotFoundError(detail="README not found")
 
             filename, content = result
-            html = render_markdown(content) if filename.lower().endswith((".md", ".markdown")) else ""
+            html = render_markdown(content) if filename.lower().endswith(_MARKDOWN_EXTENSIONS) else ""
             return ReadmeContent(filename=filename, content=content, html=html)
 
         return await self._cached_model(
