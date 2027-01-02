@@ -364,7 +364,20 @@ async def test_get_blob(service: RepositoryService) -> None:
     assert file.language == "Python"
     assert 'print("hi")' in file.content
     assert "highlight" in file.highlighted_html
+    assert file.markdown_html is None
     assert file.line_count == 2
+
+
+@pytest.mark.parametrize("filename", ["guide.md", "notes.MARKDOWN"])
+async def test_get_blob_markdown(service: RepositoryService, filename: str) -> None:
+    content = "# Guide\n\n<script>alert(1)</script>"
+    _populate_single_file(service.git.backend, "owner/docs.git", filename, content.encode())
+
+    file = await service.get_blob(OWNER, "docs", "main", filename)
+    assert file.content == content
+    assert file.markdown_html is not None
+    assert "<h1>Guide</h1>" in file.markdown_html
+    assert "&lt;script&gt;" in file.markdown_html
 
 
 async def test_get_blob_binary(service: RepositoryService) -> None:

@@ -284,8 +284,13 @@ class TestFileViewer:
         expect(page.get_by_test_id("file-viewer")).to_be_visible(timeout=15000)
         expect(page.get_by_test_id("file-name")).to_have_text("README.md")
 
-        content = page.get_by_test_id("highlighted-content")
-        expect(content).to_contain_text("Browse Test")
+        viewer = page.get_by_test_id("file-viewer")
+        heading = viewer.get_by_role("heading", name="Browse Test")
+        expect(heading).to_be_visible()
+        viewer.get_by_role("button", name="Code", exact=True).click()
+        expect(viewer.get_by_test_id("highlighted-content")).to_contain_text("# Browse Test")
+        viewer.get_by_role("button", name="Preview").click()
+        expect(heading).to_be_visible()
 
     def test_back_button_returns_to_tree(self, app_url: str, page: Page) -> None:
         """Test that the Back button returns to the file tree.

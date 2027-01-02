@@ -71,6 +71,7 @@ const SourceView = ({ owner, repo, mode, refName, path }: SourceViewProps) => {
       <div className="flex flex-col gap-4">
         <RepoBreadcrumbs owner={owner} repo={repo} path={path} mode={mode} refName={refName} />
         <CodeViewer
+          key={JSON.stringify([owner, repo, revision, path])}
           file={blob}
           commitSha={repoInfo?.last_commit?.sha}
           lastCommit={repoInfo?.last_commit}
