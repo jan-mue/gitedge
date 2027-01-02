@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/react"
 import type { AnyRouter } from "@tanstack/react-router"
 
 export function initSentry(router: AnyRouter): void {
-  const dsn = import.meta.env.VITE_SENTRY_DSN
+  const dsn = import.meta.env.SENTRY_DSN
   if (!dsn) return
 
   const apiUrl = import.meta.env.VITE_API_URL
@@ -11,7 +11,7 @@ export function initSentry(router: AnyRouter): void {
   Sentry.init({
     dsn,
     environment: import.meta.env.VITE_VERCEL_ENV,
-    release: import.meta.env.VITE_SENTRY_RELEASE || import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA || undefined,
+    release: import.meta.env.SENTRY_RELEASE || import.meta.env.VERCEL_GIT_COMMIT_SHA || undefined,
     integrations: [
       Sentry.tanstackRouterBrowserTracingIntegration(router),
       Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] }),

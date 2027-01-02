@@ -14,9 +14,16 @@ const commit = "0123456789abcdef0123456789abcdef01234567"
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.clearAllMocks()
 })
 
 describe("initSentry", () => {
+  test("does not initialize without a DSN", () => {
+    vi.stubEnv("SENTRY_DSN", "")
+    initSentry(createRouter({ routeTree: createRootRoute() }))
+    expect(Sentry.init).not.toHaveBeenCalled()
+  })
+
   test.each([
     [undefined, commit, commit],
     ["homelab-1.0", commit, "homelab-1.0"],
@@ -24,10 +31,12 @@ describe("initSentry", () => {
     [undefined, undefined, undefined],
     ["", "", undefined],
   ])("sets the release for explicit version %s and commit %s", (explicit, sha, release) => {
-    vi.stubEnv("VITE_SENTRY_DSN", "https://public@example.invalid/1")
-    vi.stubEnv("VITE_SENTRY_RELEASE", explicit)
-    vi.stubEnv("VITE_VERCEL_GIT_COMMIT_SHA", sha)
+    vi.stubEnv("SENTRY_DSN", "https://public@example.invalid/1")
+    vi.stubEnv("SENTRY_RELEASE", explicit)
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", sha)
     initSentry(createRouter({ routeTree: createRootRoute() }))
-    expect(Sentry.init).toHaveBeenCalledWith(expect.objectContaining({ release }))
+    expect(Sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ dsn: "https://public@example.invalid/1", release }),
+    )
   })
 })
