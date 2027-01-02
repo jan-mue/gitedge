@@ -17,6 +17,7 @@ from tests.unit.utils.git import seed_merge_repository
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
+    from pydantic import JsonValue
     from pytest import LogCaptureFixture
     from pytest_mock import MockerFixture
 
@@ -31,7 +32,7 @@ def create_token(
     *,
     scopes: list[str] | None = None,
     repository_ids: list[str] | None = None,
-) -> dict[str, object]:
+) -> dict[str, JsonValue]:
     options = client.get(f"{TOKENS_URL}repositories", headers=user_headers).json()
     if not options:
         client.post(
@@ -235,7 +236,7 @@ async def test_collision_retries_are_bounded_and_do_not_revoke_old_token(
         {"name": "key", "scopes": ["git:read"], "expires_at": "2020-01-01T00:00:00Z"},
     ],
 )
-def test_input_validation(client: TestClient, fake_stores: FakeStores, body: dict[str, object]) -> None:
+def test_input_validation(client: TestClient, fake_stores: FakeStores, body: dict[str, str | list[str]]) -> None:
     owner = add_user(fake_stores, "owner")
     assert client.post(TOKENS_URL, headers=headers(owner), json=body).status_code == 422
     assert not fake_stores.personal_access_tokens.items

@@ -1,11 +1,12 @@
 id: no-object-annotations
 language: python
 severity: error
-message: Replace the bare object annotation with a specific type, a protocol, or a type parameter.
+message: Replace object in this annotation with a specific type, a protocol, or a type parameter.
 note: |
   A parameter typed as object accepts every value, so the type checker cannot
   catch callers passing a value that lacks a required method. An object return
-  type also hides which operations callers can use. Name the expected type,
+  type also hides which operations callers can use. The same applies to values
+  inside containers like dict[str, object]. Name the expected type,
   use a Protocol for shared behavior, or use a type parameter to preserve the
   input type in the result. Avoid replacing object with Any or adding a cast.
 ignores:
@@ -13,22 +14,24 @@ ignores:
   - backend/migrations/versions/**/*.py
 rule:
   kind: type
-  regex: ^(object|"object"|'object')$
   any:
-    - inside:
-        kind: assignment
-        field: type
-    - inside:
-        kind: function_definition
-        field: return_type
-    - inside:
-        any:
+    - regex: ^("object"|'object')$
+    - has:
+        kind: identifier
+        regex: ^object$
+        stopBy:
+          any:
+            - kind: call
+            - kind: attribute
+  inside:
+    any:
+      - kind: assignment
+      - kind: function_definition
+      - any:
           - kind: typed_parameter
           - kind: typed_default_parameter
-        field: type
-        # Variadic arguments and intentionally unused callback parameters.
         not:
-          regex: '^[*_]'
+          regex: '^\*'
         inside:
           kind: parameters
           not:

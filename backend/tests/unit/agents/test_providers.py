@@ -15,6 +15,7 @@ from app.config import settings
 from tests.unit.utils.fakes import FakeAgentCredentialStore, FakeCacheClient
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
     from pytest_mock import MockerFixture
     from respx import Router
 
@@ -24,7 +25,7 @@ def _disable_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "AGENTS_OLLAMA_BASE_URL", None)
 
 
-def catalog(*models: tuple[str, str]) -> dict[str, object]:
+def catalog(*models: tuple[str, str]) -> dict[str, JsonValue]:
     return {
         "object": "list",
         "data": [

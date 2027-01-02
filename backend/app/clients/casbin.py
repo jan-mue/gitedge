@@ -32,7 +32,7 @@ class RelationshipAdapter(Adapter):
         super().__init__(db.bind, db_class=CasbinRule, db_session=db)
 
     @override
-    def filter_query(self, stmt: Select[tuple[object]], filter: RelationshipFilter) -> Select[tuple[object]]:
+    def filter_query(self, stmt: Select[tuple[CasbinRule]], filter: RelationshipFilter) -> Select[tuple[CasbinRule]]:
         """Fetch the actor's relationship closure in one query without loading a whole tenant."""
         if filter.domains is None:
             if not isinstance(filter.subject, str):
