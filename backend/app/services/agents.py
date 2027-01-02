@@ -5,8 +5,6 @@ from typing import TYPE_CHECKING
 
 from app.agents.catalog import agent_providers
 from app.agents.providers import available_models
-from app.clients.agent_invocations import AgentInvocationClient, RestateInvocationClient
-from app.clients.cache import NoopCacheClient
 from app.config import settings
 from app.entities.agents import AgentConversation, AgentEnvironment, AgentRun
 from app.exceptions import ConflictError, InvalidInputError, NotFoundError
@@ -17,6 +15,7 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
 
     from app.clients.agent_credentials import AgentCredentialStore
+    from app.clients.agent_invocations import AgentInvocationClient
     from app.clients.agents import AgentConversationStore, AgentEnvironmentStore, AgentRunStore
     from app.clients.cache import AbstractCacheClient
     from app.clients.repositories import RepositoryStore
@@ -41,20 +40,20 @@ class AgentService:
         runs: AgentRunStore,
         conversation_store: ConversationStore,
         credentials: AgentCredentialStore,
-        invocations: AgentInvocationClient | None = None,
-        cache: AbstractCacheClient | None = None,
+        invocations: AgentInvocationClient,
+        cache: AbstractCacheClient,
         *,
-        workspaces: AgentEnvironmentStore | None = None,
-        repositories: RepositoryStore | None = None,
-        authorization: AuthorizationService | None = None,
+        workspaces: AgentEnvironmentStore,
+        repositories: RepositoryStore,
+        authorization: AuthorizationService,
     ) -> None:
         """Inject storage, credentials, durable submissions, and workspace collaborators."""
-        self.invocations = invocations or RestateInvocationClient()
+        self.invocations = invocations
         self.conversations = conversations
         self.runs = runs
         self.conversation_store = conversation_store
         self.credentials = credentials
-        self.cache = cache or NoopCacheClient()
+        self.cache = cache
         self.workspaces = workspaces
         self.repositories = repositories
         self.authorization = authorization
@@ -68,8 +67,6 @@ class AgentService:
 
     async def environment(self, environment_id: uuid.UUID, user: User) -> AgentEnvironment:
         """Hide another user's environment and recheck every repository permission."""
-        if self.workspaces is None or self.repositories is None or self.authorization is None:
-            raise RuntimeError("Workspace storage is not configured")
         environment = await self.workspaces.find(environment_id)
         if environment is None or environment.user_id != user.id:
             raise NotFoundError("Environment not found")
@@ -79,8 +76,6 @@ class AgentService:
 
     async def create_environment(self, body: EnvironmentCreate, user: User) -> AgentEnvironment:
         """Create a private repository collection after checking every member."""
-        if self.workspaces is None or self.repositories is None or self.authorization is None:
-            raise RuntimeError("Workspace storage is not configured")
         repository_ids: list[uuid.UUID] = []
         for name in body.repositories:
             owner, separator, repository_name = name.partition("/")
@@ -102,21 +97,23 @@ class AgentService:
 
     async def list_environments(self, user: User) -> list[EnvironmentPublic]:
         """Return collections with their repository names, never internal storage keys."""
-        if self.workspaces is None:
-            raise RuntimeError("Workspace storage is not configured")
-        result = []
-        for item in await self.workspaces.environments(user.id):
-            view = EnvironmentPublic.model_validate(item)
-            view.repositories = await self.workspaces.repository_names(item.id)
-            result.append(view)
-        return result
+        environments = await self.workspaces.environments(user.id)
+        views = {item.id: EnvironmentPublic.model_validate(item) for item in environments}
+        if not views:
+            return []
+        memberships = await self.workspaces.memberships(list(views))
+        repository_ids = list(dict.fromkeys(repo_id for _, repo_id in memberships))
+        repositories = await self.repositories.get_by_ids(repository_ids)
+        names = {repo.id: f"{repo.owner.name}/{repo.name}" for repo in repositories}
+        for environment_id, repo_id in memberships:
+            if repo_id in names:
+                views[environment_id].repositories.append(names[repo_id])
+        return list(views.values())
 
     async def update_environment(
         self, environment_id: uuid.UUID, body: EnvironmentUpdate, user: User
     ) -> EnvironmentPublic:
         """Save setup configuration for future images without altering running forks."""
-        if self.workspaces is None:
-            raise RuntimeError("Workspace storage is not configured")
         environment = await self.environment(environment_id, user)
         await self.workspaces.update(environment, body.model_dump())
         return EnvironmentPublic.model_validate(environment)

@@ -1479,10 +1479,9 @@ class FakeAgentConversationStore(AgentConversationStore):
 class FakeAgentEnvironmentStore(AgentEnvironmentStore):
     """In-memory environments and repository memberships for service tests."""
 
-    def __init__(self, repositories: FakeRepositoryStore) -> None:
+    def __init__(self) -> None:
         self.items: dict[uuid.UUID, AgentEnvironment] = {}
         self.members: dict[uuid.UUID, list[uuid.UUID]] = {}
-        self.repository_store = repositories
 
     def seed(self, environment: AgentEnvironment, repositories: list[uuid.UUID] | None = None) -> None:
         self.items[environment.id] = environment
@@ -1540,9 +1539,12 @@ class FakeAgentEnvironmentStore(AgentEnvironmentStore):
         self.seed(environment, repositories)
 
     @override
-    async def repository_names(self, environment_id: uuid.UUID) -> list[str]:
-        members = [await self.repository_store.get(key) for key in await self.repositories(environment_id)]
-        return [f"{repo.owner.name}/{repo.name}" for repo in members]
+    async def memberships(self, environment_ids: list[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        return [
+            (environment_id, repository_id)
+            for environment_id in environment_ids
+            for repository_id in self.members.get(environment_id, [])
+        ]
 
 
 class FakeAgentRunStore(AgentRunStore):
@@ -1811,7 +1813,7 @@ def build_fake_stores() -> FakeStores:
         notifications=FakeNotificationStore(repository),
         agent_conversations=FakeAgentConversationStore(),
         agent_credentials=FakeAgentCredentialStore(),
-        agent_environments=FakeAgentEnvironmentStore(repository),
+        agent_environments=FakeAgentEnvironmentStore(),
         agent_runs=FakeAgentRunStore(),
         agent_invocations=FakeAgentInvocationClient(),
         agent_events=FakeAgentEventStore(),

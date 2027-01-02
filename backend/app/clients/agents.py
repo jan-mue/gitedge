@@ -11,7 +11,6 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 
 from app.clients.database import CrudStore, SQLStore
-from app.clients.repositories import SQLRepositoryStore
 from app.config import settings
 from app.entities.agents import (
     AgentConversation,
@@ -323,8 +322,8 @@ class AgentEnvironmentStore(CrudStore[AgentEnvironment]):
         """Persist an environment and its ordered repository members."""
 
     @abstractmethod
-    async def repository_names(self, environment_id: uuid.UUID) -> list[str]:
-        """Resolve member repositories for display."""
+    async def memberships(self, environment_ids: list[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """List environment and repository ID pairs for the selected environments."""
 
 
 class SQLAgentEnvironmentStore(AgentEnvironmentStore, SQLStore[AgentEnvironment]):
@@ -361,8 +360,11 @@ class SQLAgentEnvironmentStore(AgentEnvironmentStore, SQLStore[AgentEnvironment]
         )
 
     @override
-    async def repository_names(self, environment_id: uuid.UUID) -> list[str]:
-        """Resolve collection members for display through their existing stores."""
-        repositories = SQLRepositoryStore(self.db)
-        members = [await repositories.get(key) for key in await self.repositories(environment_id)]
-        return [f"{repo.owner.name}/{repo.name}" for repo in members]
+    async def memberships(self, environment_ids: list[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """Read repository memberships for the entire environment list in one query."""
+        rows = await self.db.execute(
+            select(AgentEnvironmentRepository.environment_id, AgentEnvironmentRepository.repository_id)
+            .where(AgentEnvironmentRepository.environment_id.in_(environment_ids))
+            .order_by(AgentEnvironmentRepository.created_at, AgentEnvironmentRepository.id)
+        )
+        return [(environment_id, repository_id) for environment_id, repository_id in rows]
