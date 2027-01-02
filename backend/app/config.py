@@ -2,14 +2,18 @@
 
 import json
 import logging
+import platform
 import secrets
+import sys
 import warnings
 from enum import StrEnum
+from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import (
     EmailStr,
+    Field,
     HttpUrl,
     PostgresDsn,
     computed_field,
@@ -61,6 +65,13 @@ def _preview_hosts(raw: str | None) -> list[str]:
     return hosts
 
 
+def default_sandbox() -> Literal["vercel", "smol", "docker"]:
+    """Use Docker where Smol's virtualization is unavailable, such as an Intel Mac."""
+    if sys.platform == "darwin" and platform.machine().lower() in {"x86_64", "i386"}:
+        return "docker"
+    return "smol"
+
+
 class LogLevel(StrEnum):
     """Standard library logging level names."""
 
@@ -81,6 +92,19 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
+    AGENTS_SANDBOX: Literal["vercel", "smol", "docker"] = Field(default_factory=default_sandbox)
+    AGENTS_SANDBOX_IMAGE: str | None = None
+    AGENTS_GIT_BASE_URL: HttpUrl | None = None
+    AGENTS_SMOL_IMAGE: str = "node:22.18.0-bookworm"
+    AGENTS_SMOL_CPUS: int = Field(default=2, gt=0)
+    AGENTS_SMOL_MEMORY_MB: int = Field(default=2048, gt=0)
+    AGENTS_SMOL_ALLOW_INTERNET_ACCESS: bool = False
+    AGENTS_SMOL_CHECKPOINT_DIR: Path = Path.home() / ".gitedge" / "checkpoints"
+    AGENTS_DOCKER_IMAGE: str = "node:22.18.0-bookworm"
+    AGENTS_DOCKER_CPUS: int = Field(default=2, gt=0)
+    AGENTS_DOCKER_MEMORY_MB: int = Field(default=2048, gt=0)
+    AGENTS_DOCKER_ALLOW_INTERNET_ACCESS: bool = False
+    AGENTS_SANDBOX_TIMEOUT: int = 1800
     AGENTS_MAX_ACTIVE_RUNS: int = 5
     AGENTS_MAX_REQUESTS: int = 100
     AGENTS_OLLAMA_BASE_URL: str | None = None
@@ -111,6 +135,25 @@ class Settings(BaseSettings):
     SENTRY_RELEASE: str | None = None
     SENTRY_SAMPLE_RATE: float = 1.0
     DATABASE_URL: PostgresDsn
+
+    @property
+    def docker_image(self) -> str:
+        """Use the shared image when configured, otherwise the local Docker image."""
+        return self.AGENTS_SANDBOX_IMAGE or self.AGENTS_DOCKER_IMAGE
+
+    @property
+    def smol_image(self) -> str:
+        """Smol pulls from a registry and cannot use a local Docker tag."""
+        return self.AGENTS_SANDBOX_IMAGE or self.AGENTS_SMOL_IMAGE
+
+    @model_validator(mode="after")
+    def _validate_agent_git_url(self) -> Self:
+        url = self.AGENTS_GIT_BASE_URL
+        if url and (url.username or url.password or url.query or url.fragment):
+            raise ValueError("AGENTS_GIT_BASE_URL must not include credentials, a query or a fragment")
+        if url and self.VERCEL_ENV != "development" and url.scheme != "https":
+            raise ValueError("AGENTS_GIT_BASE_URL must use HTTPS outside development")
+        return self
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

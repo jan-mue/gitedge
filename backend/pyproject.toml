@@ -1,7 +1,7 @@
 [project]
 name = "gitedge"
 version = "0.1.0"
-description = "Serverless Git forge"
+description = "Serverless Git hosting platform"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 classifiers = [
@@ -12,6 +12,7 @@ dependencies = [
     "ag-ui-protocol==1.0.0",
     "aiobotocore==3.10.0",
     "alembic==1.20.1",
+    "anyio==4.16.0",
     "botocore==1.43.117",
     "casbin-async-sqlalchemy-adapter==1.17.0",
     "cryptography==51.0.1",
@@ -28,6 +29,7 @@ dependencies = [
     "pwdlib[argon2,bcrypt]==0.4.2",
     "pycasbin==2.8.0",
     "pydantic[email]==2.14.4",
+    "pydantic-ai-harness[coder,skills,smol]==1.0.0",
     "pydantic-ai-slim[ag-ui,anthropic,google,openai]==2.84.0",
     "pydantic-settings==2.16.4",
     "pygments==2.21.1",
@@ -36,6 +38,10 @@ dependencies = [
     "redis[hiredis]==8.2.1",
     "restate-sdk[client,pydantic-ai,serde]==1.6.0",
     "sentry-sdk==2.78.0",
+    """\
+    smolmachines==1.38.1; (platform_machine=='arm64' and sys_platform=='darwin') or (platform_machine=='aarch64' and \
+    sys_platform=='linux') or (platform_machine=='x86_64' and sys_platform=='linux')\
+    """,
     "sqlalchemy[asyncio]==2.1.10",
     "tenacity==9.1.4",
     "uncalled-for==0.7.0",
@@ -146,6 +152,7 @@ per_rule_ignores.DEP002 = [
     "uvicorn",          # Used by run_app_locally.py, outside the scanned app/ source
 ]
 known_first_party = [ "app" ]
+package_module_name_map.smolmachines = "smol"
 
 [tool.vulture]
 paths = [ "app" ]
@@ -179,6 +186,11 @@ ignore_names = [
     "RESTATE_ADMIN_URL",
     # Group: Agent session field serialized through the API
     "pinned",
+    # Group: Agent and workspace serialized fields
+    "mark_read",
+    "request_context",
+    "secret_env",        # Read by the Pydantic AI shell capability
+    "turnstile",
     # Group: RepositoryChanges TypedDict keys
     "pack_deletes",
     "pack_uploads",

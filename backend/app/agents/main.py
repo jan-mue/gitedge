@@ -1,4 +1,4 @@
-"""Restate endpoint for one durable chat run."""
+"""Restate endpoint for one durable setup or coding run."""
 
 import re
 from functools import cache
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import restate
 from uncalled_for import FailedDependency, Provided
 
-from app.agents.dependencies import AgentDepsDep, AgentRunnerServiceDep, inject
+from app.agents.dependencies import AgentRunnerServiceDep, inject
 from app.config import settings
 
 if TYPE_CHECKING:
@@ -44,14 +44,11 @@ async def run(
     ctx: restate.Context,
     run_id: str,
     runner: AgentRunnerServiceDep = Provided,
-    deps: AgentDepsDep = Provided,
 ) -> str:
-    """Delegate the authorized run to the durable agent runner service."""
+    """Delegate one authorized setup or coding run to the durable workspace runner."""
     if isinstance(runner, FailedDependency):
         raise runner.error
-    if isinstance(deps, FailedDependency):
-        raise deps.error
-    return await runner.run(ctx, run_id, deps)
+    return await runner.run(ctx, run_id)
 
 
 @cache

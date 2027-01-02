@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from app.agents.chat import ConversationTitle, generate_conversation_title
+from app.agents.titles import ConversationTitle, generate_conversation_title
 
 if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage

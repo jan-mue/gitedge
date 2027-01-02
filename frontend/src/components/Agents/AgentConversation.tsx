@@ -2,7 +2,7 @@ import type { Message } from "@ag-ui/client"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { code } from "@streamdown/code"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowUp, Check, ChevronDown, CircleCheck, Copy, Loader2, Search, Square } from "lucide-react"
+import { ArrowUp, Check, ChevronDown, CircleCheck, Copy, Loader2, Search, Square, Terminal } from "lucide-react"
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { Streamdown } from "streamdown"
@@ -27,6 +27,7 @@ import {
   ChatItem,
   Message as ChatMessage,
   ChatScroller,
+  CommandOutput,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -46,7 +47,9 @@ import { focusListOption } from "@/lib/list-navigation"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
 import type { ReasoningEffort, RunPublic } from "./api"
-import { type ReasoningTiming, useAgentRun } from "./use-agent-run"
+import { type CommandLog, type ReasoningTiming, useAgentRun } from "./use-agent-run"
+
+type ToolCall = { id: string; function: { name: string; arguments: string } }
 
 const promptSchema = z.object({ prompt: z.string().trim().min(1).max(100000) })
 const STREAMDOWN_PLUGINS = { code }
@@ -288,7 +291,7 @@ export const AgentComposer = ({
   reasoningEffort: ReasoningEffort
   onModelChange: (value: string) => void
   onReasoningEffortChange: (value: ReasoningEffort) => void
-  onSend: (prompt: string) => Promise<unknown>
+  onSend: (prompt: string) => Promise<boolean>
   pending: boolean
   onStop?: () => void
   placeholder?: string
@@ -298,11 +301,11 @@ export const AgentComposer = ({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   const send = async (values: { prompt: string }) => {
+    if (!model || sending || pending) return
     setSending(true)
     setError("")
     try {
-      await onSend(values.prompt)
-      form.reset()
+      if (await onSend(values.prompt)) form.reset()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to send message")
     } finally {
@@ -423,7 +426,7 @@ const UserMessage = ({ text }: { text: string }) => {
     setTimeout(() => setCopied(false), 1500)
   }
   return (
-    <ChatMessage align="end">
+    <ChatMessage align="end" role="article" aria-label="user message">
       <MessageContent>
         <Bubble>
           <BubbleContent>{text}</BubbleContent>
@@ -438,38 +441,117 @@ const UserMessage = ({ text }: { text: string }) => {
   )
 }
 
-const MessageView = memo(function MessageView({
-  role,
-  text,
+const toolCommand = (call: ToolCall) => {
+  try {
+    const parsed = JSON.parse(call.function.arguments) as Record<string, unknown>
+    const command = parsed.command ?? parsed.cmd ?? parsed.script
+    if (typeof command === "string") return command
+  } catch {
+    // Arguments stream in; fall back to the tool name until they parse.
+  }
+  return call.function.name
+}
+
+const logText = (log?: CommandLog) =>
+  log
+    ? Object.values(log.lines)
+        .sort((left, right) => left.sequence - right.sequence)
+        .map((line) => line.chunk)
+        .join("")
+    : ""
+
+const ToolRun = ({ call, result, log }: { call: ToolCall; result?: Message; log?: CommandLog }) => {
+  const [open, setOpen] = useState(false)
+  const command = toolCommand(call)
+  const failed = result ? "error" in result && !!result.error : false
+  const output = [logText(log), result ? messageText(result) : ""].filter(Boolean).join("\n")
+  const running = !result
+  const line = (
+    <TraceLine status={running ? "running" : failed ? "error" : undefined}>
+      <TraceIcon>
+        {running ? <Loader2 className="size-4 animate-spin text-primary" /> : <Terminal className="size-4" />}
+      </TraceIcon>
+      <TraceTitle>{running ? `Running ${command}` : failed ? `Failed to run ${command}` : `Ran ${command}`}</TraceTitle>
+    </TraceLine>
+  )
+  if (!output) return <Trace>{line}</Trace>
+  return (
+    <Trace>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CommandOutput output={output} status={failed ? "error" : "success"} />
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+const ToolResult = ({ text }: { text: string }) => {
+  const [open, setOpen] = useState(false)
+  return (
+    <Trace>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <Terminal className="size-4" />
+            </TraceIcon>
+            <TraceTitle>Tool result</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CommandOutput output={text} status="success" />
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+const MessageView = ({
+  message,
   streaming,
-  timing,
+  toolResults,
+  logs,
+  reasoningTimes,
 }: {
-  role: Message["role"]
-  text: string
+  message: Message
   streaming: boolean
-  timing?: ReasoningTiming
-}) {
-  if (role === "reasoning") {
-    if (!text && !streaming) return null
+  toolResults: Map<string, Message>
+  logs: Map<string, CommandLog>
+  reasoningTimes: Record<string, ReasoningTiming>
+}) => {
+  const text = messageText(message)
+  if (message.role === "reasoning")
     return (
       <ChatMessage align="start">
         <MessageContent>
-          <ReasoningLine text={text} streaming={streaming} timing={timing} />
+          <ReasoningLine text={text} streaming={streaming} timing={reasoningTimes[message.id]} />
         </MessageContent>
       </ChatMessage>
     )
-  }
-  if (role === "user") return <UserMessage text={text} />
-  if (role !== "assistant") return null
+  if (message.role === "tool")
+    return (
+      <ChatMessage align="start">
+        <MessageContent>
+          <ToolResult text={text} />
+        </MessageContent>
+      </ChatMessage>
+    )
+  if (message.role === "user") return <UserMessage text={text} />
+  const toolCalls = "toolCalls" in message ? message.toolCalls : undefined
   return (
     <ChatMessage align="start">
       <MessageContent>
+        {toolCalls?.map((call) => (
+          <ToolRun key={call.id} call={call as ToolCall} result={toolResults.get(call.id)} log={logs.get(call.id)} />
+        ))}
         {text && (
           <Streamdown
             className="break-words text-sm leading-relaxed"
             isAnimating={streaming}
             animated
-            caret="block"
+            caret={streaming ? "block" : undefined}
             plugins={STREAMDOWN_PLUGINS}
           >
             {text}
@@ -478,44 +560,52 @@ const MessageView = memo(function MessageView({
       </MessageContent>
     </ChatMessage>
   )
-})
+}
 
 const MessageList = ({
   messages,
+  logs,
   loading,
   streaming,
   reasoningTimes,
 }: {
   messages: Message[]
+  logs: CommandLog[]
   loading: boolean
   streaming: boolean
   reasoningTimes: Record<string, ReasoningTiming>
 }) => {
-  let lastUserIndex = -1
-  messages.forEach((message, index) => {
-    if (message.role === "user") lastUserIndex = index
-  })
+  const toolResults = useMemo(() => {
+    const results = new Map<string, Message>()
+    for (const message of messages)
+      if (message.role === "tool" && "toolCallId" in message) results.set(message.toolCallId, message)
+    return results
+  }, [messages])
+  const toolCallIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const message of messages)
+      if (message.role === "assistant" && "toolCalls" in message)
+        for (const call of message.toolCalls ?? []) ids.add(call.id)
+    return ids
+  }, [messages])
+  const logById = useMemo(() => new Map(logs.map((log) => [log.commandId, log])), [logs])
+  const visible = messages.filter(
+    (message) => !(message.role === "tool" && "toolCallId" in message && toolCallIds.has(message.toolCallId)),
+  )
   return (
     <>
       {loading && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
-      {messages.map((message, index) => {
-        const text = messageText(message)
-        if (message.role === "reasoning" && index < lastUserIndex) return null
-        return (
-          <ChatItem
-            key={message.id}
-            messageId={message.id}
-            scrollAnchor={message.role === "user" && index < lastUserIndex}
-          >
-            <MessageView
-              role={message.role}
-              text={text}
-              streaming={streaming && index === messages.length - 1}
-              timing={reasoningTimes[message.id]}
-            />
-          </ChatItem>
-        )
-      })}
+      {visible.map((message, index) => (
+        <ChatItem key={message.id} messageId={message.id}>
+          <MessageView
+            message={message}
+            streaming={streaming && index === visible.length - 1}
+            toolResults={toolResults}
+            logs={logById}
+            reasoningTimes={reasoningTimes}
+          />
+        </ChatItem>
+      ))}
     </>
   )
 }
@@ -604,6 +694,7 @@ export const AgentConversation = memo(function AgentConversation({
       await query.invalidateQueries({ queryKey: agentsRunsQueryKey({ path: { conversation_id: conversationId } }) })
       await query.invalidateQueries({ queryKey: agentsConversationsQueryKey() })
     }
+    return true
   }
   const cancel = useMutation({
     ...agentsCancelRunMutation(),
@@ -613,7 +704,6 @@ export const AgentConversation = memo(function AgentConversation({
     },
   })
   const messages = live.messages.length >= historyMessages.length ? live.messages : historyMessages
-  const lastUserMessageId = messages.filter((message) => message.role === "user").slice(-1)[0]?.id
   const tokens = useMemo(() => estimateTokens(messages), [messages])
   const error =
     (history.error ? extractErrorMessage(history.error) : "") ||
@@ -622,9 +712,10 @@ export const AgentConversation = memo(function AgentConversation({
     (cancel.error ? extractErrorMessage(cancel.error) : "")
   return (
     <>
-      <ChatScroller scrollOn={lastUserMessageId}>
+      <ChatScroller>
         <MessageList
           messages={messages}
+          logs={live.logs}
           loading={history.isPending}
           streaming={live.streaming}
           reasoningTimes={live.reasoningTimes}

@@ -1,6 +1,6 @@
 # GitEdge
 
-A serverless Git forge deployed on Vercel. GitEdge runs a Git smart HTTP server
+A serverless Git hosting platform deployed on Vercel. GitEdge runs a Git smart HTTP server
 (clone, fetch, push) on the edge and ships a web UI for browsing repositories and
 managing issues and pull requests.
 

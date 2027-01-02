@@ -12,7 +12,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.clients.database import CrudStore, SQLStore
 from app.config import settings
-from app.entities.agents import AgentConversation, AgentConversationMessage, AgentRun
+from app.entities.agents import (
+    AgentConversation,
+    AgentConversationMessage,
+    AgentEnvironment,
+    AgentEnvironmentRepository,
+    AgentRun,
+)
 from app.entities.users import User
 from app.exceptions import ConflictError
 
@@ -298,3 +304,67 @@ class SQLAgentRunStore(AgentRunStore, SQLStore[AgentRun]):
             .order_by(AgentRun.created_at)
             .limit(1)
         )
+
+
+class AgentEnvironmentStore(CrudStore[AgentEnvironment]):
+    """Repository collections and reusable setup images."""
+
+    @abstractmethod
+    async def environments(self, user_id: uuid.UUID) -> list[AgentEnvironment]:
+        """List environments owned by a user."""
+
+    @abstractmethod
+    async def repositories(self, environment_id: uuid.UUID) -> list[uuid.UUID]:
+        """List repository members for permission checks and setup."""
+
+    @abstractmethod
+    async def create_environment(self, environment: AgentEnvironment, repositories: list[uuid.UUID]) -> None:
+        """Persist an environment and its ordered repository members."""
+
+    @abstractmethod
+    async def memberships(self, environment_ids: list[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """List environment and repository ID pairs for the selected environments."""
+
+
+class SQLAgentEnvironmentStore(AgentEnvironmentStore, SQLStore[AgentEnvironment]):
+    """Keep environment and membership persistence outside the service layer."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        """Use the request or durable invocation's database session."""
+        super().__init__(db, AgentEnvironment)
+
+    @override
+    async def environments(self, user_id: uuid.UUID) -> list[AgentEnvironment]:
+        """List only environments owned by the authenticated user."""
+        return list(await self.db.scalars(select(AgentEnvironment).where(AgentEnvironment.user_id == user_id)))
+
+    @override
+    async def create_environment(self, environment: AgentEnvironment, repositories: list[uuid.UUID]) -> None:
+        """Persist a collection and its members atomically."""
+        self.db.add(environment)
+        self.db.add_all(
+            [AgentEnvironmentRepository(environment_id=environment.id, repository_id=repo) for repo in repositories]
+        )
+        await self.db.commit()
+        await self.db.refresh(environment)
+
+    @override
+    async def repositories(self, environment_id: uuid.UUID) -> list[uuid.UUID]:
+        """Read members for permission rechecks before each run."""
+        return list(
+            await self.db.scalars(
+                select(AgentEnvironmentRepository.repository_id).where(
+                    AgentEnvironmentRepository.environment_id == environment_id
+                )
+            )
+        )
+
+    @override
+    async def memberships(self, environment_ids: list[uuid.UUID]) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """Read repository memberships for the entire environment list in one query."""
+        rows = await self.db.execute(
+            select(AgentEnvironmentRepository.environment_id, AgentEnvironmentRepository.repository_id)
+            .where(AgentEnvironmentRepository.environment_id.in_(environment_ids))
+            .order_by(AgentEnvironmentRepository.created_at, AgentEnvironmentRepository.id)
+        )
+        return [(environment_id, repository_id) for environment_id, repository_id in rows]

@@ -9,10 +9,41 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 ReasoningEffort = Literal["none", "low", "medium", "high"]
 
 
+class EnvironmentCreate(BaseModel):
+    """Create a repository collection and its setup instructions."""
+
+    name: str = Field(min_length=1, max_length=200)
+    repositories: list[str] = Field(min_length=1, max_length=20)
+    setup_script: str = Field(default="", max_length=100_000)
+    instructions: str = Field(default="", max_length=100_000)
+
+
+class EnvironmentPublic(BaseModel):
+    """Environment metadata without provider credentials."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    snapshot_id: str | None
+    setup_script: str
+    instructions: str
+    repositories: list[str] = Field(default_factory=list)
+
+
+class EnvironmentUpdate(BaseModel):
+    """Edit setup configuration; the next setup run publishes a new base image."""
+
+    name: str = Field(min_length=1, max_length=200)
+    setup_script: str = Field(default="", max_length=100_000)
+    instructions: str = Field(default="", max_length=100_000)
+
+
 class ConversationCreate(BaseModel):
-    """Start a private chat conversation."""
+    """Start a setup or coding conversation inside an environment."""
 
     title: str = Field(min_length=1, max_length=200)
+    environment_id: uuid.UUID
+    kind: Literal["setup", "coding"] = "coding"
 
 
 class ConversationPublic(BaseModel):
@@ -20,7 +51,10 @@ class ConversationPublic(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
+    environment_id: uuid.UUID | None = None
     title: str
+    kind: Literal["setup", "coding"] = "coding"
+    snapshot_id: str | None = None
     pinned: bool = False
     archived: bool = False
     active_run: uuid.UUID | None = None

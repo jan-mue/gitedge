@@ -719,13 +719,21 @@ export type ContributorActivity = {
 /**
  * ConversationCreate
  *
- * Start a private chat conversation.
+ * Start a setup or coding conversation inside an environment.
  */
 export type ConversationCreate = {
     /**
      * Title
      */
     title: string;
+    /**
+     * Environment Id
+     */
+    environment_id: string;
+    /**
+     * Kind
+     */
+    kind?: 'setup' | 'coding';
 };
 
 /**
@@ -739,9 +747,21 @@ export type ConversationPublic = {
      */
     id: string;
     /**
+     * Environment Id
+     */
+    environment_id?: string | null;
+    /**
      * Title
      */
     title: string;
+    /**
+     * Kind
+     */
+    kind?: 'setup' | 'coding';
+    /**
+     * Snapshot Id
+     */
+    snapshot_id?: string | null;
     /**
      * Pinned
      */
@@ -1009,6 +1029,82 @@ export type DocumentPart = {
      */
     metadata?: unknown | null;
     [key: string]: unknown;
+};
+
+/**
+ * EnvironmentCreate
+ *
+ * Create a repository collection and its setup instructions.
+ */
+export type EnvironmentCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Repositories
+     */
+    repositories: Array<string>;
+    /**
+     * Setup Script
+     */
+    setup_script?: string;
+    /**
+     * Instructions
+     */
+    instructions?: string;
+};
+
+/**
+ * EnvironmentPublic
+ *
+ * Environment metadata without provider credentials.
+ */
+export type EnvironmentPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Snapshot Id
+     */
+    snapshot_id: string | null;
+    /**
+     * Setup Script
+     */
+    setup_script: string;
+    /**
+     * Instructions
+     */
+    instructions: string;
+    /**
+     * Repositories
+     */
+    repositories?: Array<string>;
+};
+
+/**
+ * EnvironmentUpdate
+ *
+ * Edit setup configuration; the next setup run publishes a new base image.
+ */
+export type EnvironmentUpdate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Setup Script
+     */
+    setup_script?: string;
+    /**
+     * Instructions
+     */
+    instructions?: string;
 };
 
 /**
@@ -8247,3 +8343,76 @@ export type agentsCancelRunResponses = {
 };
 
 export type agentsCancelRunResponse = agentsCancelRunResponses[keyof agentsCancelRunResponses];
+
+export type agentsEnvironmentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/environments';
+};
+
+export type agentsEnvironmentsResponses = {
+    /**
+     * Response Agents-Environments
+     *
+     * Successful Response
+     */
+    200: Array<EnvironmentPublic>;
+};
+
+export type agentsEnvironmentsResponse = agentsEnvironmentsResponses[keyof agentsEnvironmentsResponses];
+
+export type agentsCreateEnvironmentData = {
+    body: EnvironmentCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agents/environments';
+};
+
+export type agentsCreateEnvironmentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsCreateEnvironmentError = agentsCreateEnvironmentErrors[keyof agentsCreateEnvironmentErrors];
+
+export type agentsCreateEnvironmentResponses = {
+    /**
+     * Successful Response
+     */
+    201: EnvironmentPublic;
+};
+
+export type agentsCreateEnvironmentResponse = agentsCreateEnvironmentResponses[keyof agentsCreateEnvironmentResponses];
+
+export type agentsUpdateEnvironmentData = {
+    body: EnvironmentUpdate;
+    path: {
+        /**
+         * Environment Id
+         */
+        environment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agents/environments/{environment_id}';
+};
+
+export type agentsUpdateEnvironmentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type agentsUpdateEnvironmentError = agentsUpdateEnvironmentErrors[keyof agentsUpdateEnvironmentErrors];
+
+export type agentsUpdateEnvironmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: EnvironmentPublic;
+};
+
+export type agentsUpdateEnvironmentResponse = agentsUpdateEnvironmentResponses[keyof agentsUpdateEnvironmentResponses];

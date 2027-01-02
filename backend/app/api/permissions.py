@@ -8,7 +8,7 @@ from fastapi.params import Depends as Dependency
 
 from app.api.dependencies import AuthorizationServiceDep, CommentStoreDep, OptionalUser, RepositoryUser
 from app.entities.users import User
-from app.exceptions import AuthenticationError
+from app.exceptions import AuthenticationError, PermissionDeniedError
 from app.services.personal_access_tokens import AuthenticatedToken
 
 if TYPE_CHECKING:
@@ -63,6 +63,9 @@ def token_authentication(request: Request) -> AuthenticatedToken | None:
 
 async def require_token_access(request: Request, repository_id: uuid.UUID, operation: str) -> None:
     """Intersect a token's repository selection and operation permissions."""
+    grant = getattr(request.state, "agent_git", None)
+    if grant and (grant.repository_id != repository_id or (operation == "git:write" and not grant.write)):
+        raise PermissionDeniedError("Git credential does not cover this operation")
     authenticated = token_authentication(request)
     if authenticated is not None:
         await authenticated.require(repository_id, operation)

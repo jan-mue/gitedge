@@ -17,6 +17,9 @@ from app.schemas.agents import (
     ConversationUpdate,
     CredentialCreate,
     CredentialPublic,
+    EnvironmentCreate,
+    EnvironmentPublic,
+    EnvironmentUpdate,
     ProviderPublic,
     RunCreate,
     RunPublic,
@@ -101,7 +104,7 @@ async def events(
     user: CurrentUser,
     agents: AgentServiceDep,
     streams: AgentStreamsStoreDep,
-    last_event_id: Annotated[str, Header()] = "0-0",
+    last_event_id: Annotated[str, Header(pattern=r"^[0-9]{1,20}-[0-9]{1,20}$")] = "0-0",
 ) -> StreamingResponse:
     """Replay stored AG-UI protocol events from Last-Event-ID."""
     await status(run_id, user, agents)
@@ -169,3 +172,23 @@ async def cancel_run(
             failure = RunErrorEvent(message="Agent run cancelled", code="RunCancelled")
             await streams.append(str(run_id), "terminal", failure.model_dump_json(by_alias=True))
     return RunPublic.model_validate(agent_run)
+
+
+@router.get("/environments")
+async def environments(user: CurrentUser, agents: AgentServiceDep) -> list[EnvironmentPublic]:
+    """List private repository collections used by setup and coding chats."""
+    return await agents.list_environments(user)
+
+
+@router.post("/environments", status_code=201)
+async def create_environment(body: EnvironmentCreate, user: CurrentUser, agents: AgentServiceDep) -> EnvironmentPublic:
+    """Create a repository environment for a setup chat."""
+    return EnvironmentPublic.model_validate(await agents.create_environment(body, user))
+
+
+@router.put("/environments/{environment_id}")
+async def update_environment(
+    environment_id: uuid.UUID, body: EnvironmentUpdate, user: CurrentUser, agents: AgentServiceDep
+) -> EnvironmentPublic:
+    """Edit a setup script and instructions for the next setup run."""
+    return await agents.update_environment(environment_id, body, user)

@@ -25,8 +25,10 @@ from app.clients.agent_invocations import AgentInvocationClient, RestateInvocati
 from app.clients.agent_streams import AgentStreamStore
 from app.clients.agents import (
     AgentConversationStore,
+    AgentEnvironmentStore,
     AgentRunStore,
     SQLAgentConversationStore,
+    SQLAgentEnvironmentStore,
     SQLAgentRunStore,
 )
 from app.clients.authorization import AuthorizationStore, SQLAuthorizationStore
@@ -60,6 +62,7 @@ from app.config import settings
 from app.entities.users import User
 from app.exceptions import AuthenticationError, InvalidPersonalAccessTokenError, PermissionDeniedError
 from app.permissions import account_can
+from app.schemas import agent_git
 from app.schemas.token import TokenPayload
 from app.services.activity import ActivityService
 from app.services.agents import AgentService
@@ -149,6 +152,14 @@ def get_agent_invocations() -> AgentInvocationClient:
 AgentInvocationClientDep = Annotated[AgentInvocationClient, Depends(get_agent_invocations)]
 
 
+def get_agent_environment_store(session: SessionDep) -> AgentEnvironmentStore:
+    """Build the environment store from the request database session."""
+    return SQLAgentEnvironmentStore(session)
+
+
+AgentEnvironmentStoreDep = Annotated[AgentEnvironmentStore, Depends(get_agent_environment_store)]
+
+
 def get_agent_service(
     conversations: AgentConversationStoreDep,
     runs: AgentRunStoreDep,
@@ -156,9 +167,22 @@ def get_agent_service(
     credentials: AgentCredentialStoreDep,
     invocations: AgentInvocationClientDep,
     cache: CacheClientDep,
+    workspaces: AgentEnvironmentStoreDep,
+    repositories: RepositoryStoreDep,
+    authorization: AuthorizationServiceDep,
 ) -> AgentService:
     """Wire agent stores using request-scoped dependencies."""
-    return AgentService(conversations, runs, conversation_store, credentials, invocations, cache)
+    return AgentService(
+        conversations,
+        runs,
+        conversation_store,
+        credentials,
+        invocations,
+        cache,
+        workspaces=workspaces,
+        repositories=repositories,
+        authorization=authorization,
+    )
 
 
 AgentServiceDep = Annotated[AgentService, Depends(get_agent_service)]
@@ -908,15 +932,20 @@ async def get_git_user(
     """Authenticate Git credentials; the permission dependency enforces the operation."""
     if sum(value is not None for value in (presented_key, bearer, basic)) > 1:
         raise InvalidPersonalAccessTokenError()
+    if bearer is not None and bearer.startswith("gitedge_pat_"):
+        presented_key = bearer
     if presented_key is not None:
         authenticated = await tokens.authenticate(presented_key)
         request.state.personal_access_token = authenticated
         return authenticated.user
     if bearer is not None:
-        if bearer.startswith("gitedge_pat_"):
-            authenticated = await tokens.authenticate(bearer)
-            request.state.personal_access_token = authenticated
-            return authenticated.user
+        if bearer.startswith(agent_git.PREFIX):
+            grant = agent_git.AgentGitToken.decode(bearer)
+            user = await users.find(grant.user_id)
+            if user is None or not user.is_active:
+                raise InvalidPersonalAccessTokenError()
+            request.state.agent_git = grant
+            return user
         return await get_current_user(users, bearer)
     if basic is not None:
         if basic.password.startswith("gitedge_pat_"):
