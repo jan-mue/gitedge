@@ -13,30 +13,50 @@ ignores:
   - backend/app/_vendor/**/*.py
   - backend/migrations/versions/**/*.py
 rule:
-  kind: type
-  any:
-    - regex: ^("object"|'object')$
-    - has:
-        kind: identifier
-        regex: ^object$
-        stopBy:
-          any:
-            - kind: call
-            - kind: attribute
-  inside:
+  has:
     any:
-      - kind: assignment
-      - kind: function_definition
-      - any:
-          - kind: typed_parameter
-          - kind: typed_default_parameter
-        not:
-          regex: '^\*'
-        inside:
-          kind: parameters
-          not:
+      - kind: identifier
+        regex: ^object$
+      # Forward references are strings, including entire quoted type expressions.
+      - kind: string_content
+        regex: '(^|[\[,(|])\s*object\s*($|[\]),|])'
+    stopBy:
+      any:
+        - kind: call
+        - kind: attribute
+        - regex: '^(typing\.|typing_extensions\.)?Literal\s*\['
+          any:
+            - kind: generic_type
+            - kind: subscript
+        # Only the first argument of Annotated is a type.
+        - follows:
+            regex: ^,$
+          inside:
+            regex: '^(typing\.|typing_extensions\.)?Annotated\s*\['
+            stopBy:
+              not:
+                kind: type_parameter
+  any:
+    - kind: assignment
+      has:
+        field: type
+        regex: '^(typing\.|typing_extensions\.)?TypeAlias$'
+    - kind: type
+      inside:
+        any:
+          - kind: type_alias_statement
+          - kind: assignment
+          - kind: function_definition
+          - any:
+              - kind: typed_parameter
+              - kind: typed_default_parameter
+            not:
+              regex: '^\*'
             inside:
-              kind: function_definition
-              has:
-                field: name
-                regex: ^__(eq|ne|contains)__$
+              kind: parameters
+              not:
+                inside:
+                  kind: function_definition
+                  has:
+                    field: name
+                    regex: ^__(eq|ne|contains)__$

@@ -20,6 +20,22 @@ valid:
     assert isinstance(sentinel, object)
   - |
     def run[T](value: T) -> T: ...
+  - |
+    label: str = "object"
+  - |
+    type Kind = Literal["object", "array"]
+  - |
+    Kind: typing.TypeAlias = typing.Literal["object"]
+  - |
+    value: "dict[str, Myobject]"
+  - |
+    value: Annotated[str, "object"]
+  - |
+    def forward(**kwargs: "dict[str, object]") -> None: ...
+  - |
+    value: typing.Annotated[str, "object"]
+  - |
+    Label: TypeAlias = Annotated[str, "object"]
 invalid:
   - |
     def run(sandbox: object, **kwargs: object) -> None: ...
@@ -58,3 +74,25 @@ invalid:
     def handle(_arg: object | None) -> None: ...
   - |
     callback: Callable[[object], None]
+  - |
+    def parse(data: "dict[str, object]") -> None: ...
+  - |
+    values: dict[str, "object"]
+  - |
+    def build() -> 'object | None': ...
+  - |
+    type Payload = object
+  - |
+    type Payload = dict[str, object]
+  - |
+    Payload: TypeAlias = object
+  - |
+    Payload: typing.TypeAlias = dict[str, object]
+  - |
+    Payload: TypeAlias = "dict[str, object]"
+  - |
+    value: Annotated["object", "description"]
+  - |
+    value: typing.Annotated["object", "description"]
+  - |
+    type Payload = "list[object]"
