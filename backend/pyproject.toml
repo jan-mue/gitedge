@@ -189,6 +189,7 @@ ignore_names = [
     # Group: Agent and workspace serialized fields
     "mark_read",
     "request_context",
+    "secret_env",        # Read by the Pydantic AI shell capability
     "turnstile",
     # Group: RepositoryChanges TypedDict keys
     "pack_deletes",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pydantic_ai import Agent
@@ -29,21 +29,20 @@ class CodingAgentDeps(GitEdgeDeps):
 
 
 def create_coding_agent(deps: CodingAgentDeps, model: Model, instructions: str = "") -> Agent[CodingAgentDeps, str]:
-    """Build a coding agent with temporary Git credentials for the selected repositories."""
-    env, secrets = git_environment(deps.user.id, deps.repositories, write=True)
-
-    def with_git(cap: AbstractCapability[CodingAgentDeps]) -> AbstractCapability[CodingAgentDeps]:
-        if not isinstance(cap, Shell):
-            return cap
-        return replace(cap, env={**(cap.env or {}), **env}, secret_env={**(cap.secret_env or {}), **secrets})
-
-    coder = Coder[CodingAgentDeps](sub_agents=False).visit_and_replace(with_git)
-    if coder is None:
-        raise RuntimeError("Missing coding capabilities")
+    """Build only the coding agent's capabilities, with no setup dependency branches."""
+    coder = Coder[CodingAgentDeps](sub_agents=False)
+    shell = next(capability for capability in coder.capabilities if isinstance(capability, Shell))
+    shell.env, shell.secret_env = git_environment(deps.user.id, deps.repositories, write=True)
     return Agent(
         model,
         name="GitEdge Coding",
         deps_type=CodingAgentDeps,
-        capabilities=[deps.sandbox, coder, GitEdge(), RestateToolOrdering(), RestateWorkspaceErrors()],
+        capabilities=[
+            deps.sandbox,
+            coder,
+            GitEdge(),
+            RestateToolOrdering(),
+            RestateWorkspaceErrors(),
+        ],
         instructions=instructions,
     )
