@@ -119,8 +119,9 @@ work resumes from its journal instead of holding the old development worker open
 `AgentRunnerService` receives an agent factory scoped to one invocation.
 After authorization and workspace preparation, the factory opens the account
 model and supplies either `SetupAgentDeps` or `CodingAgentDeps`. Only coding
-agents receive the `GitEdge` capability. It binds the user's identity and selected
-repositories to each turn. The default tools are `gitedge_create_pull_request`,
+agents receive the `GitEdge` capability. The tools read the collaboration service, user
+identity and selected repositories from the current run context.
+The default tools are `gitedge_create_pull_request`,
 `gitedge_update_pull_request`, `gitedge_create_issue` and `gitedge_update_issue`.
 The Vercel capability and workspace adapter
 live in `app/sandboxes/vercel.py`; Smol and Docker use the upstream

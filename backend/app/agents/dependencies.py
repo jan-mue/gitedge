@@ -21,7 +21,6 @@ from upstash_redis.asyncio import Redis as UpstashRedis
 from vercel.sandbox import SandboxClient
 
 from app.agents.coding import CodingAgentDeps, create_coding_agent
-from app.agents.gitedge import GitEdge
 from app.agents.providers import account_model
 from app.agents.setup import SetupAgentDeps, create_setup_agent
 from app.clients.activity import ActivityStore, SQLActivityStore
@@ -481,7 +480,7 @@ def get_agent_factory(
         ) as model:
             if request.coding:
                 coding = CodingAgentDeps(
-                    sandbox=sandbox, gitedge=GitEdge(service=collaboration, scope=get_gitedge_scope(request))
+                    sandbox=sandbox, collaboration=collaboration, gitedge_scope=get_gitedge_scope(request)
                 )
                 selected = await repositories.get_by_ids(request.repository_ids)
                 agent = create_coding_agent(coding, model, selected, request.instructions)

@@ -7,7 +7,6 @@ from pydantic_ai_harness.shell import Shell
 from vercel.sandbox import SandboxClient
 
 from app.agents.coding import CodingAgentDeps, create_coding_agent
-from app.agents.gitedge import GitEdge
 from app.config import settings
 from app.entities.repositories import Repository
 from app.sandboxes.vercel import VercelSandbox
@@ -35,7 +34,8 @@ async def test_coding_agent_configures_a_distinct_git_header_per_repository(
     scope = GitEdgeScope(user_id=user.id, conversation_id=uuid.uuid4(), repository_ids=tuple(ids))
     deps = CodingAgentDeps(
         sandbox=VercelSandbox(client=client),
-        gitedge=GitEdge(service=mocker.Mock(), scope=scope),
+        collaboration=mocker.Mock(),
+        gitedge_scope=scope,
     )
 
     agent = create_coding_agent(deps, TestModel(), repositories)
@@ -54,5 +54,5 @@ async def test_coding_agent_configures_a_distinct_git_header_per_repository(
         )
 
     assert agent.deps_type is CodingAgentDeps
-    assert deps.gitedge.scope is scope
+    assert deps.gitedge_scope is scope
     client.get_or_create_sandbox.assert_not_awaited()

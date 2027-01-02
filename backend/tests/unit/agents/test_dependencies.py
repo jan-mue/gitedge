@@ -22,7 +22,6 @@ from app.agents.dependencies import (
     get_sandbox,
     inject,
 )
-from app.agents.gitedge import GitEdge
 from app.agents.main import run
 from app.agents.setup import SetupAgentDeps
 from app.config import settings
@@ -137,10 +136,10 @@ def test_gitedge_composes_with_workspace_resources(mocker: MockerFixture) -> Non
     sandbox = mocker.Mock()
     collaboration = mocker.Mock()
     scope = GitEdgeScope(user_id=uuid.uuid4(), conversation_id=uuid.uuid4(), repository_ids=(uuid.uuid4(),))
-    deps = CodingAgentDeps(sandbox=sandbox, gitedge=GitEdge(service=collaboration, scope=scope))
+    deps = CodingAgentDeps(sandbox=sandbox, collaboration=collaboration, gitedge_scope=scope)
     assert deps.sandbox is sandbox
-    assert deps.gitedge.service is collaboration
-    assert deps.gitedge.scope is scope
+    assert deps.collaboration is collaboration
+    assert deps.gitedge_scope is scope
 
 
 async def test_dependency_failure_is_raised_for_restate_retry(mocker: MockerFixture) -> None:
@@ -201,8 +200,8 @@ async def test_factory_binds_authorized_scope_and_shares_resources(mocker: Mocke
         if coding:
             assert isinstance(deps, CodingAgentDeps)
             repositories.get_by_ids.assert_awaited_once_with(request.repository_ids)
-            assert deps.gitedge.scope == get_gitedge_scope(request)
-            assert deps.gitedge.service is collaboration
+            assert deps.gitedge_scope == get_gitedge_scope(request)
+            assert deps.collaboration is collaboration
             assert deps.sandbox is sandbox
         else:
             repositories.get_by_ids.assert_not_awaited()

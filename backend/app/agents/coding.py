@@ -9,6 +9,7 @@ from pydantic_ai import Agent
 from pydantic_ai_harness.coder import Coder
 from pydantic_ai_harness.shell import Shell
 
+from app.agents.gitedge import GitEdge, GitEdgeDeps
 from app.agents.restate import RestateToolOrdering, RestateWorkspaceErrors
 from app.clients.agent_repositories import git_environment
 
@@ -16,16 +17,14 @@ if TYPE_CHECKING:
     from pydantic_ai.capabilities import AbstractCapability
     from pydantic_ai.models import Model
 
-    from app.agents.gitedge import GitEdge
     from app.entities.repositories import Repository
 
 
 @dataclass(kw_only=True)
-class CodingAgentDeps:
+class CodingAgentDeps(GitEdgeDeps):
     """Coding-only dependencies always include authorized GitEdge access."""
 
     sandbox: AbstractCapability[CodingAgentDeps]
-    gitedge: GitEdge[CodingAgentDeps]
 
 
 def create_coding_agent(
@@ -34,7 +33,7 @@ def create_coding_agent(
     """Build only the coding agent's capabilities, with no setup dependency branches."""
     coder = Coder[CodingAgentDeps](sub_agents=False)
     shell = next(capability for capability in coder.capabilities if isinstance(capability, Shell))
-    shell.env, shell.secret_env = git_environment(deps.gitedge.scope.user_id, repositories, write=True)
+    shell.env, shell.secret_env = git_environment(deps.gitedge_scope.user_id, repositories, write=True)
     return Agent(
         model,
         name="GitEdge Coding",
@@ -42,7 +41,7 @@ def create_coding_agent(
         capabilities=[
             deps.sandbox,
             coder,
-            deps.gitedge,
+            GitEdge(),
             RestateToolOrdering(),
             RestateWorkspaceErrors(),
         ],
